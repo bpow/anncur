@@ -29,6 +29,8 @@ export interface RunConfig {
   kinds: BodyProfile[];
   validate: (body: StructuredBody) => readonly { instancePath: string; message: string }[];
   instructions?: string;
+  /** Batches that this one must not replace; the server answers 409 if it would (ADR 0051). */
+  keep?: readonly string[];
   /** Print the batch instead of posting it. */
   dryRun?: boolean;
   fetch?: typeof fetch;
@@ -46,7 +48,10 @@ export interface RunOutcome {
 
 /** Resume only when both the destination and the inputs that affect a run still match. */
 export function runKey(
-  config: Pick<RunConfig, 'group' | 'endpoint' | 'kinds' | 'instructions'> & { apiUrl: string },
+  config: Pick<RunConfig, 'group' | 'endpoint' | 'kinds' | 'instructions'> & {
+    apiUrl: string;
+    content?: string;
+  },
 ): string {
   const identity = {
     api: new URL(config.apiUrl).href.replace(/\/+$/, ''),
@@ -64,8 +69,39 @@ export function runKey(
     instructions: config.instructions?.trim() ?? '',
     prompt: PROMPT_VERSION,
     engine: ENGINE_VERSION,
+    ...(config.content ? { content: config.content } : {}),
   };
   return `run-${createHash('sha256').update(stableStringify(identity)).digest('hex')}`;
+}
+
+/** A normalized URI as the API takes it in a query, where a DOI's `<`, `[` or `%` is not valid. */
+function queryUri(uri: string): string {
+  if (!uri.startsWith('doi:')) return uri.replace(/[[\]|^`\\]/g, encodeURIComponent);
+  // The server decodes a doi.org link, and only that.
+  return `doi:https://doi.org/${uri.slice(4).split('/').map(encodeURIComponent).join('/')}`;
+}
+
+/**
+ * The batches with items to review that one for these kinds may replace,
+ * by the documents `uris` lead to. It is `certain` to when the article's
+ * own address, the first, leads to any: that address picks the document.
+ */
+export async function batchesInPlace(
+  uris: readonly string[],
+  { api, group, kinds }: Pick<RunConfig, 'api' | 'group' | 'kinds'>,
+): Promise<{ batches: string[]; certain: boolean }> {
+  const key = rerunKey(kinds);
+  const found = new Set<string>();
+  for (const [i, uri] of uris.entries()) {
+    const { items } = unwrap(
+      await api.GET('/x/suggestion-batches', {
+        params: { query: { group, uri: queryUri(uri), pending: true, limit: 200 } },
+      }),
+    );
+    for (const b of items) if (b.engine.name === ENGINE_NAME && b.key === key) found.add(b.id);
+    if (i === 0 && items.length) return { batches: [...found], certain: true };
+  }
+  return { batches: [...found], certain: false };
 }
 
 export async function suggestFor(article: Article, config: RunConfig): Promise<RunOutcome> {
@@ -104,6 +140,7 @@ export async function suggestFor(article: Article, config: RunConfig): Promise<R
       nickname: `${config.endpoint.model} / prompt ${PROMPT_VERSION}`,
     },
     key: rerunKey(config.kinds),
+    ...(config.keep?.length ? { keep: [...config.keep] } : {}),
     items,
   };
   if (config.dryRun) return { ...outcome, body };
