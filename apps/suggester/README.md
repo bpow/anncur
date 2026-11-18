@@ -1,6 +1,6 @@
 # @anncur/suggester
 
-Runs a language model over PubMed Central articles, away from the sidebar, and posts what it suggests to Anncur as a suggestion batch for a group to review ([ADR 0037](../../docs/adr/0037-suggestion-batches.md)). It talks to Anncur only through the public API, with an access token ([ADR 0038](../../docs/adr/0038-access-tokens-and-service-accounts.md)). It shares the extraction pipeline with the sidebar (`@anncur/extract`), so batches come out the same either way.
+Runs a language model over articles (from PubMed Central, saved pages or PDFs), away from the sidebar, and posts what it suggests to Anncur as a suggestion batch for a group to review ([ADR 0037](../../docs/adr/0037-suggestion-batches.md)). It talks to Anncur only through the public API, with an access token ([ADR 0038](../../docs/adr/0038-access-tokens-and-service-accounts.md)). It shares the extraction pipeline with the sidebar (`@anncur/extract`), so batches come out the same either way.
 
 ## Setting up
 
@@ -19,11 +19,11 @@ ANNCUR_TOKEN=cat_… pnpm --filter @anncur/suggester suggest -- \
   --state suggester-state.json
 ```
 
-- **Articles.** `--pmcid` and `--list` (whitespace-separated PMC ids) fetch each article from PMC's open-access BioC service. `--bioc file.json` reads a BioC JSON file instead. Articles outside the open-access subset are reported and skipped.
+- **Articles.** `--pmcid` and `--list` (whitespace-separated PMC ids) fetch each article from PMC's open-access BioC service. `--bioc file.json` reads a BioC JSON file instead. Articles outside the open-access subset are reported and skipped. `--html FILE --url URL` reads one article page saved from a browser, and `--pdf FILE [--url URL]` one PDF, as `text` does. A run takes one such file, a page or a PDF, alongside any of the others. A page is read in the encoding it declares, else as UTF-8. The model is told to ignore a page's navigation and an article's references. A file with no text, such as a scanned PDF, is reported and skipped. So is a second copy of an article, such as its saved page beside its PMC text, when the first copy's batch, from the same run or in the `--state` file, still has suggestions to review, since the second batch would replace them; `--force` replaces one from an earlier run.
 - **Kinds.** `--profile` names a profile by its IRI or the end of it (`individual`, `case-family/1`). Kinds that others link to are asked about first, and the facts name the individuals from the same batch.
 - **Engines.** `--endpoint` is any OpenAI-compatible server. For a hosted one, `--api-key-env NAME` sends the key in that environment variable. Every article's text goes to that endpoint, so choose it as you would for the sidebar.
-- **State.** `--state` records which articles a run has posted, so an interrupted or nightly run picks up where it stopped. Changing the API destination, group, model endpoint, profiles, guidance, model or prompt runs an article again; `--force` runs it regardless. The batch's rerun key replaces the pending items of the previous run with the same kinds, while decided items stay. Older state files remain readable; their first run with the new fingerprint processes the articles again.
-- **Trying it out.** `--dry-run` prints each batch instead of posting it, and needs no token if the deployment's profiles are public.
+- **State.** `--state` records which articles a run has posted, so an interrupted or nightly run picks up where it stopped. Changing the API destination, group, model endpoint, profiles, guidance, model or prompt runs an article again; `--force` runs it regardless. A saved page or PDF is recorded by its URL with its content, so a changed file runs again, and so does going back to an earlier version. The batch's rerun key replaces the pending items of the previous run with the same kinds, while decided items stay. Older state files remain readable; their first run with the new fingerprint processes the articles again.
+- **Trying it out.** `--dry-run` prints each batch instead of posting it, second copies included, and needs no token if the deployment's profiles are public.
 
 Scheduling is the caller's choice: run it from cron or a Kubernetes CronJob, away from peak times.
 

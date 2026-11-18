@@ -3,7 +3,8 @@
  * Suggested annotations for articles (PMC, publishers' pages, PDFs), posted for a group to
  * review in Anncur (ADR 0037, 0038). Commands:
  *
- *   run    --pmcid … --profile … --endpoint URL --model NAME --group ID
+ *   run    --pmcid … | --bioc FILE | --html FILE [--url URL] | --pdf FILE [--url URL]
+ *          --profile … --endpoint URL --model NAME --group ID
  *          a model behind an OpenAI-compatible endpoint suggests, and the batch is posted
  *   text   --pmcid … | --bioc FILE | --html FILE [--url URL] | --pdf FILE [--url URL] [--save FILE] [--out FILE]
  *          the article as numbered passages (JSON), for an assistant to read
@@ -31,8 +32,6 @@ import { outputSchema } from '@anncur/extract';
 import { linkFieldsOf, summarizeIndividuals, type BodyProfile } from '@anncur/model';
 import { articleFromBioc, fetchBioc, type Article } from './bioc.ts';
 import { checkDraft, type Draft } from './draft.ts';
-import { articleFromHtml, decodeHtml } from './html.ts';
-import { articleFromPdf } from './pdf.ts';
 import {
   loadProfiles,
   profileForKind,
@@ -40,7 +39,8 @@ import {
   termResolver,
   type Profiles,
 } from './profiles.ts';
-import { runKey, suggestFor } from './run.ts';
+import { batchesInPlace, runKey, suggestFor } from './run.ts';
+import { documentKeys, savedSource, type Source } from './sources.ts';
 import { State } from './state.ts';
 import { LookupUnavailable, resolveDraft } from './resolve.ts';
 
@@ -60,8 +60,8 @@ const { values, positionals } = parseArgs({
     pmcid: { type: 'string', multiple: true, default: [] },
     list: { type: 'string' },
     bioc: { type: 'string', multiple: true, default: [] },
-    html: { type: 'string' },
-    pdf: { type: 'string' },
+    html: { type: 'string', multiple: true, default: [] },
+    pdf: { type: 'string', multiple: true, default: [] },
     url: { type: 'string' },
     'bioc-url': { type: 'string' },
     save: { type: 'string' },
@@ -101,14 +101,8 @@ const biocOptions = () => (values['bioc-url'] ? { base: values['bioc-url'] } : {
 
 /** The one article a command is about: a saved page, a PDF, a BioC file, or a PMC id fetched from the service. */
 async function oneArticle(pmcid?: string): Promise<{ article: Article; raw: unknown }> {
-  if (values.pdf) {
-    const data = new Uint8Array(await readFile(values.pdf));
-    return { article: await articleFromPdf(data, values.url), raw: undefined };
-  }
-  if (values.html) {
-    const html = decodeHtml(await readFile(values.html));
-    return { article: articleFromHtml(html, values.url), raw: undefined };
-  }
+  const saved = savedSource(values);
+  if (saved) return { article: (await saved()).article, raw: undefined };
   const file = values.bioc[0];
   const raw = file
     ? (JSON.parse(await readFile(file, 'utf8')) as unknown)
@@ -288,13 +282,7 @@ const commands: Record<string, () => Promise<number>> = {
     if (!values.profile.length) throw new Error('name at least one --profile, such as individual');
     const { all, validate } = await profiles(api);
     const kinds = values.profile.map((k) => profileForKind(all, k));
-    const run = runKey({
-      apiUrl: required('api'),
-      group,
-      endpoint,
-      kinds,
-      ...(values.instructions ? { instructions: values.instructions } : {}),
-    });
+    const apiUrl = required('api');
     const state = await State.open(values.state);
 
     const ids = [...values.pmcid];
@@ -302,38 +290,81 @@ const commands: Record<string, () => Promise<number>> = {
       const listed = await readFile(values.list, 'utf8');
       ids.push(...listed.split(/\s+/).filter((l) => /^PMC\d+$/i.test(l)));
     }
-    const sources: (() => Promise<Article>)[] = [
-      ...values.bioc.map(
-        (file) => async () => articleFromBioc(JSON.parse(await readFile(file, 'utf8'))),
-      ),
-      ...ids.map(
-        (id) => async () => articleFromBioc(await fetchBioc(id.toUpperCase(), biocOptions())),
-      ),
+    const saved = savedSource(values);
+    const fromBioc = (json: unknown): Source => {
+      const article = articleFromBioc(json);
+      return { article, key: article.id };
+    };
+    const sources: (() => Promise<Source>)[] = [
+      ...(saved ? [saved] : []),
+      ...values.bioc.map((file) => async () => fromBioc(JSON.parse(await readFile(file, 'utf8')))),
+      ...ids.map((id) => async () => fromBioc(await fetchBioc(id.toUpperCase(), biocOptions()))),
     ];
-    if (!sources.length) throw new Error('name articles with --pmcid, --list or --bioc');
+    if (!sources.length)
+      throw new Error('name articles with --pmcid, --list, --bioc, --html or --pdf');
 
     let failures = 0;
+    /** Batches of this run, which even --force does not replace. */
+    const posted = new Set<string>();
     for (const load of sources) {
-      let article: Article;
+      let source: Source;
       try {
-        article = await load();
+        source = await load();
+        if (!source.article.passages.length) {
+          throw new Error(`${source.article.id} has no text to read, as in a scanned PDF`);
+        }
       } catch (err) {
         failures++;
         console.error(`skipped: ${(err as Error).message}`);
         continue;
       }
-      if (!values.force && state.isDone(article.id, run)) {
+      const { article, key, content, guidance } = source;
+      const instructions = [values.instructions?.trim(), guidance].filter(Boolean).join('\n\n');
+      const run = runKey({
+        apiUrl,
+        group,
+        endpoint,
+        kinds,
+        instructions,
+        ...(content ? { content } : {}),
+      });
+      if (!values.force && state.isDone(key, run)) {
         console.error(`${article.id}: done already`);
         continue;
       }
+      /** Batches from other copies of the article. */
+      let keep: string[] = [];
+      const skip = () => {
+        const twins = keep.map((batch) => `${batch} from ${state.sourceOf(batch)}`).join(', ');
+        console.error(
+          `${article.id}: skipped, as it would replace suggestions still to review for the same document: batch ${twins}` +
+            (keep.some((batch) => posted.has(batch)) ? '' : '; --force replaces them'),
+        );
+      };
       try {
+        if (!values['dry-run']) {
+          const { batches, certain } = await batchesInPlace(documentKeys(article), {
+            api,
+            group,
+            kinds,
+          });
+          keep = batches.filter((batch) => {
+            const from = state.sourceOf(batch);
+            return posted.has(batch) || (!values.force && from !== undefined && from !== key);
+          });
+          if (keep.length && (certain || state.wasRefused(key, run, keep))) {
+            skip();
+            continue;
+          }
+        }
         const outcome = await suggestFor(article, {
           api,
           group,
           endpoint,
           kinds,
           validate,
-          ...(values.instructions ? { instructions: values.instructions } : {}),
+          ...(instructions ? { instructions } : {}),
+          keep,
           dryRun: values['dry-run'],
           onProgress: (p) => {
             if (p.done === p.total) {
@@ -347,11 +378,17 @@ const commands: Record<string, () => Promise<number>> = {
           ...(outcome.skipped.length ? [`not asked about ${outcome.skipped.join(', ')}`] : []),
         ];
         if (values['dry-run']) print(outcome.body ?? null);
-        else await state.record(article.id, run, outcome.batch);
+        else await state.record(key, run, outcome.batch);
+        if (outcome.batch) posted.add(outcome.batch);
         console.error(
           `${article.id}: ${notes.join('; ')}${outcome.batch ? `, posted as batch ${outcome.batch}` : ''}`,
         );
       } catch (err) {
+        if (keep.length && err instanceof ApiError && err.problem.status === 409) {
+          await state.record(key, run, undefined, keep);
+          skip();
+          continue;
+        }
         failures++;
         console.error(`${article.id}: failed: ${(err as Error).message}`);
       }
