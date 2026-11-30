@@ -1,7 +1,7 @@
 /**
  * Document identity (docs/document-identity.md, ADR 0014): resolving the
- * URIs a page reports to one document, merging documents that turn out to
- * share a URI, and finding the document a target source belongs to.
+ * URIs a page reports to one document and finding the document a target
+ * source belongs to. Merging is in merge.ts.
  */
 import type { Kysely } from 'kysely';
 import {
@@ -177,54 +177,6 @@ export async function resolveDocumentForUris(
     .where('id', '=', documentId)
     .execute();
   return { documentId, created };
-}
-
-/**
- * Fold documents into one: for an operator who has established that they
- * are the same (docs/document-identity.md, section 6). Not reachable from
- * the API.
- */
-export async function mergeDocuments(
-  trx: Kysely<Database>,
-  survivor: string,
-  others: string[],
-  actorId: string | null,
-): Promise<void> {
-  const moved = await trx
-    .updateTable('annotations')
-    .set({ document_id: survivor })
-    .where('document_id', 'in', others)
-    .returning('id')
-    .execute();
-  await trx
-    .updateTable('targets')
-    .set({ document_id: survivor })
-    .where('document_id', 'in', others)
-    .execute();
-  await trx
-    .updateTable('document_uris')
-    .set({ document_id: survivor })
-    .where('document_id', 'in', others)
-    .execute();
-  await trx
-    .updateTable('suggestion_batches')
-    .set({ document_id: survivor })
-    .where('document_id', 'in', others)
-    .execute();
-  await trx.deleteFrom('documents').where('id', 'in', others).execute();
-  if (moved.length > 0) {
-    await trx
-      .insertInto('annotation_events')
-      .values(
-        moved.map((a) => ({
-          annotation_id: a.id,
-          document_id: survivor,
-          kind: 'updated' as const,
-          actor_id: actorId,
-        })),
-      )
-      .execute();
-  }
 }
 
 /** The document a target's source belongs to, created when the URI is new; undefined for URIs that identify no web resource. */
