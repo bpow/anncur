@@ -84,11 +84,13 @@ Search by URI (`GET /x/search?uri=`) normalizes the query URI, resolves it to a 
 
 ## 6. Merging
 
-When one page reports URIs belonging to two or more documents, the documents may well be the same, but the page is also the only witness, and any authenticated user can serve a page. Merging on that evidence would let one request fold two unrelated documents into one for everybody, irreversibly (security review, finding 2). So the server records the conflict in its log (the chosen document, the others, the claimant page and the URIs) and does not merge; an operator who has established that the documents are one merges them by hand with `mergeDocuments` in `apps/api/src/documents/service.ts`, which in one transaction:
+When one page reports URIs belonging to two or more documents, the documents may well be the same, but the page is also the only witness, and any authenticated user can serve a page. Merging on that evidence would let one request fold two unrelated documents into one for everybody, irreversibly (security review, finding 2). So the server records the conflict in its log (the chosen document, the others, the claimant page and the URIs) and does not merge; an operator who has established that the documents are one merges them with `document:merge` (`apps/api/src/documents/merge-cli.ts`; usage in the [operator guide](operator-guide.md)). It takes groups of documents, either named by hand or read from the `document-conflicts.tsv` that hypis2anncur's `push --register-documents` writes, checks each group against the database as it is now, and describes it; with `--yes` it merges each group in its own transaction with `mergeDocuments` (`apps/api/src/documents/merge.ts`), which:
 
-1. Keeps the oldest document.
-2. Re-points `annotations.document_id`, `targets.document_id` and `document_uris.document_id` of the others to it, and deletes the others.
-3. Writes an `annotation_events` row of kind `updated` for each re-pointed annotation so that open sidebars refresh.
+1. Keeps the oldest document, and gives it the oldest of the others' titles when it has none.
+2. Re-points `annotations.document_id`, `targets.document_id`, `document_uris.document_id` and `suggestion_batches.document_id` of the others to it, and deletes the others. `HANDLING` in `merge.ts` lists every column that references `documents`, and a test compares it with the database's foreign keys.
+3. Writes an `annotation_events` row of kind `updated` for each re-pointed annotation that is not deleted, so that sidebars open on the surviving document refresh. A sidebar open on a merged-away document keeps watching that document's id and sees nothing more until it is reloaded.
+
+Once a group's transaction has committed, the command logs one line naming the survivor, the others and the URIs moved.
 
 Merging is irreversible by design; the guards in section 4 and the `claimant_normalized` column exist so that a bad merge can be diagnosed and repaired by hand.
 

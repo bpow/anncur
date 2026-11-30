@@ -7,6 +7,8 @@
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PUBLIC_PRINCIPAL_ID } from '../db/index.js';
+import { mergeDocuments } from '../documents/merge.js';
+import { findDocumentIdByUri } from '../documents/service.js';
 import {
   alice,
   annotationOn,
@@ -309,6 +311,42 @@ describe.skipIf(!databaseUrl)('events', () => {
     expect(Number(replayed.id)).toBeGreaterThan(Number(createdEvent.id));
     const replayedToo = await late.next();
     expect(replayedToo.data.annotation?.body?.value).toBe('second');
+  });
+
+  it('tells a stream on the surviving page about annotations a merge moves to it', async () => {
+    const kept = 'https://example.org/merge-kept';
+    const moved = 'https://example.org/merge-moved';
+    const onKept = await ctx.as(alice, {
+      method: 'POST',
+      url: '/annotations/',
+      headers: LD_JSON,
+      payload: annotationOn(kept, 'already here'),
+    });
+    expect(onKept.statusCode).toBe(201);
+    const stream = await openStream(
+      base,
+      `/x/events?uri=${encodeURIComponent(kept)}`,
+      await ctx.token(alice),
+    );
+    streams.push(stream);
+    const res = await ctx.as(alice, {
+      method: 'POST',
+      url: '/annotations/',
+      headers: LD_JSON,
+      payload: annotationOn(moved, 'moves over'),
+    });
+    expect(res.statusCode).toBe(201);
+    const id = res.json<{ id: string }>().id.split('/').pop() as string;
+    const documentOf = async (uri: string) => (await findDocumentIdByUri(ctx.db, uri)) as string;
+    await ctx.db
+      .transaction()
+      .execute(async (trx) =>
+        mergeDocuments(trx, await documentOf(kept), [await documentOf(moved)], null),
+      );
+    const event = await stream.next();
+    expect(event.event).toBe('annotation.updated');
+    expect(event.data.id).toBe(id);
+    expect(event.data.annotation?.body?.value).toBe('moves over');
   });
 
   /** The newest event id so far, and the events after it once `make` has run. */
