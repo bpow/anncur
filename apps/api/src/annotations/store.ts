@@ -31,6 +31,8 @@ export interface SearchFilters {
   parent?: string | undefined;
   /** Readable by this principal; the route only accepts the caller's own. */
   principal?: string | undefined;
+  tag?: string | undefined;
+  term?: string | undefined;
   since?: string | undefined;
   until?: string | undefined;
 }
@@ -556,6 +558,34 @@ function applyFilters(query: AnnotationQuery, f: SearchFilters): AnnotationQuery
   if (f.creator !== undefined) q = q.where('annotations.created_by', '=', f.creator);
   if (f.parent !== undefined) q = q.where('annotations.parent_id', '=', f.parent);
   if (f.principal !== undefined) q = q.where(hasPermission([f.principal], 'read'));
+  if (f.tag !== undefined) {
+    const tag = f.tag;
+    q = q.where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('bodies')
+          .select('bodies.id')
+          .whereRef('bodies.annotation_id', '=', 'annotations.id')
+          .where('bodies.text_value', '=', tag)
+          .where(sql<boolean>`bodies.body -> 'purpose' @> '"tagging"'::jsonb`),
+      ),
+    );
+  }
+  if (f.term !== undefined) {
+    const term = f.term;
+    q = q.where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('bodies')
+          .select('bodies.id')
+          .whereRef('bodies.annotation_id', '=', 'annotations.id')
+          .where('bodies.body_type', '=', 'StructuredBody')
+          .where(
+            sql<boolean>`jsonb_path_exists(bodies.body, '$.value.** ? (@.id == $term)', jsonb_build_object('term', ${term}::text))`,
+          ),
+      ),
+    );
+  }
   if (f.motivation !== undefined) {
     q = q.where(sql<boolean>`${f.motivation} = any(annotations.motivation)`);
   }
