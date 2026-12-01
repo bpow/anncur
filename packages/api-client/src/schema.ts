@@ -159,6 +159,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/x/annotations/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete many annotations
+         * @description Soft-deletes each listed annotation the caller may delete. The others are skipped: `not-found` if the caller cannot read it, `forbidden` if they cannot delete it, `deleted` if it already is. Replies are not deleted with their parent.
+         */
+        post: operations["bulkDeleteAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore deleted annotations
+         * @description Undoes the deletion of each listed annotation the caller may delete. The others are skipped: `not-found` if the caller cannot read it, `forbidden` if they cannot delete it, `not-deleted` if it is not deleted. A restored annotation is reported on the event stream as `annotation.updated`.
+         */
+        post: operations["bulkRestoreAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-acl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the permissions of many annotations
+         * @description On each listed annotation the caller may share, removes the `revoke` rows, then adds the `grant` rows. Moving annotations from one group to another is a revoke of the first group and a grant to the second. The creator's own permissions are never revoked, and `public` and `authenticated` may only be granted `read`. Annotations are skipped as for `bulkDeleteAnnotations`, `forbidden` meaning the caller cannot share it.
+         */
+        post: operations["bulkUpdateAcl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/x/profiles": {
         parameters: {
             query?: never;
@@ -808,6 +868,43 @@ export interface components {
             /** Format: uuid */
             principal: string;
             permission: components["schemas"]["Permission"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description Up to 500 distinct annotation identifiers. */
+        AnnotationIds: string[];
+        BulkIds: {
+            ids: components["schemas"]["AnnotationIds"];
+        } & {
+            [key: string]: unknown;
+        };
+        AclRevoke: {
+            /** Format: uuid */
+            principal: string;
+            /** @description The permission to remove; without it, all of the principal's. */
+            permission?: components["schemas"]["Permission"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description At least one of `revoke` and `grant` is required. */
+        BulkAclRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            revoke?: components["schemas"]["AclRevoke"][];
+            grant?: components["schemas"]["AclGrant"][];
+        } & {
+            [key: string]: unknown;
+        };
+        BulkSkip: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reason: "not-found" | "forbidden" | "deleted" | "not-deleted";
+        } & {
+            [key: string]: unknown;
+        };
+        BulkResult: {
+            done: string[];
+            skipped: components["schemas"]["BulkSkip"][];
         } & {
             [key: string]: unknown;
         };
@@ -1547,6 +1644,15 @@ export interface components {
         };
     };
     responses: {
+        /** @description Which annotations were changed, and which were skipped and why */
+        BulkResult: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["BulkResult"];
+            };
+        };
         /** @description The request is malformed or fails schema validation */
         BadRequest: {
             headers: {
@@ -1674,6 +1780,12 @@ export type SearchResults = components['schemas']['SearchResults'];
 export type PrincipalKind = components['schemas']['PrincipalKind'];
 export type PrincipalRef = components['schemas']['PrincipalRef'];
 export type AclGrant = components['schemas']['AclGrant'];
+export type AnnotationIds = components['schemas']['AnnotationIds'];
+export type BulkIds = components['schemas']['BulkIds'];
+export type AclRevoke = components['schemas']['AclRevoke'];
+export type BulkAclRequest = components['schemas']['BulkAclRequest'];
+export type BulkSkip = components['schemas']['BulkSkip'];
+export type BulkResult = components['schemas']['BulkResult'];
 export type AclEntry = components['schemas']['AclEntry'];
 export type BodyProfileInput = components['schemas']['BodyProfileInput'];
 export type BodyProfile = components['schemas']['BodyProfile'];
@@ -1739,6 +1851,7 @@ export type Target = components['schemas']['Target'];
 export type Permission = components['schemas']['Permission'];
 export type Annotation = components['schemas']['Annotation'];
 export type AnnotationInput = components['schemas']['AnnotationInput'];
+export type ResponseBulkResult = components['responses']['BulkResult'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
 export type ResponseUnauthorized = components['responses']['Unauthorized'];
 export type ResponseForbidden = components['responses']['Forbidden'];
@@ -1979,6 +2092,10 @@ export interface operations {
                 state?: components["schemas"]["AnchoringState"];
                 /** @description Replies to this annotation. */
                 parent?: string;
+                /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
+                principal?: string;
+                /** @description `true` for deleted annotations instead of live ones, limited to those the caller may delete (and so restore). */
+                deleted?: boolean;
                 /** @description Modified at or after this time. */
                 since?: string;
                 /** @description Modified before this time. */
@@ -2005,6 +2122,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
     getAcl: {
@@ -2115,6 +2233,61 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    bulkDeleteAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkIds"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    bulkRestoreAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkIds"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    bulkUpdateAcl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkAclRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableContent"];
         };
     };
     listProfiles: {
