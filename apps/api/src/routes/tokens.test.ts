@@ -149,6 +149,13 @@ describe.skipIf(!databaseUrl)('access tokens', () => {
       ).statusCode,
     ).toBe(403);
     expect((await bearer(reader.token, batch())).statusCode).toBe(403);
+    const bulkShare = {
+      method: 'POST' as const,
+      url: '/x/annotations/bulk-acl',
+      payload: { ids: [id], grant: [{ principal: group, permission: 'read' }] },
+    };
+    expect((await bearer(write.token, bulkShare)).statusCode).toBe(200);
+    expect((await bearer(reader.token, bulkShare)).statusCode).toBe(403);
     expect((await bearer(write.token, { method: 'GET', url: '/x/groups' })).statusCode).toBe(403);
   });
 
