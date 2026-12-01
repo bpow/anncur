@@ -52,19 +52,6 @@ export interface ListResult {
   items: AnnotationRecord[];
 }
 
-export type BulkSkipReason = 'not-found' | 'forbidden' | 'deleted' | 'not-deleted';
-
-export interface BulkTarget {
-  id: string;
-  document_id: string | null;
-  created_by: string;
-}
-
-export interface BulkOutcome {
-  done: string[];
-  skipped: { id: string; reason: BulkSkipReason }[];
-}
-
 type AnnotationQuery = SelectQueryBuilder<Database, 'annotations', object>;
 
 const principalArray = (ids: string[]) => sql`${ids}::uuid[]`;
@@ -369,86 +356,6 @@ export class AnnotationStore {
           kind: 'deleted',
           actor_id: caller.userId,
         })
-        .execute();
-    });
-  }
-
-  /**
-   * Locks the listed annotations and passes on, in one transaction, those the
-   * caller holds `permission` on and whose deletion state is `deleted`; the
-   * rest are reported as skipped (ADR 0042). One the caller cannot read is
-   * `not-found`, as it would be on its own.
-   */
-  async bulk(
-    ids: string[],
-    caller: UserCaller,
-    permission: Permission,
-    deleted: boolean,
-    apply: (trx: Kysely<Database>, targets: BulkTarget[]) => Promise<void>,
-  ): Promise<BulkOutcome> {
-    return this.db.transaction().execute(async (trx) => {
-      const rows = await trx
-        .selectFrom('annotations')
-        .select([
-          'annotations.id',
-          'annotations.document_id',
-          'annotations.created_by',
-          'annotations.deleted_at',
-          hasPermission(caller.principalIds, 'read').as('readable'),
-          hasPermission(caller.principalIds, permission).as('permitted'),
-        ])
-        .where('annotations.id', 'in', ids)
-        .orderBy('annotations.id')
-        .forUpdate()
-        .execute();
-      const byId = new Map(rows.map((row) => [row.id, row]));
-      const outcome: BulkOutcome = { done: [], skipped: [] };
-      const targets: BulkTarget[] = [];
-      for (const id of ids) {
-        const row = byId.get(id);
-        let reason: BulkSkipReason | undefined;
-        if (!row?.readable) reason = 'not-found';
-        else if (!row.permitted) reason = 'forbidden';
-        else if ((row.deleted_at !== null) !== deleted)
-          reason = deleted ? 'not-deleted' : 'deleted';
-        if (reason !== undefined || !row) {
-          outcome.skipped.push({ id, reason: reason ?? 'not-found' });
-          continue;
-        }
-        targets.push({ id, document_id: row.document_id, created_by: row.created_by });
-        outcome.done.push(id);
-      }
-      if (targets.length > 0) await apply(trx, targets);
-      return outcome;
-    });
-  }
-
-  /** Soft-deletes, or restores, the listed annotations the caller may delete. */
-  async bulkSetDeleted(ids: string[], caller: UserCaller, deleted: boolean): Promise<BulkOutcome> {
-    return this.bulk(ids, caller, 'delete', !deleted, async (trx, targets) => {
-      await trx
-        .updateTable('annotations')
-        .set({
-          deleted_at: deleted ? sql`now()` : null,
-          updated_at: sql`now()`,
-          version: sql`version + 1`,
-        })
-        .where(
-          'id',
-          'in',
-          targets.map((t) => t.id),
-        )
-        .execute();
-      await trx
-        .insertInto('annotation_events')
-        .values(
-          targets.map((t) => ({
-            annotation_id: t.id,
-            document_id: t.document_id,
-            kind: deleted ? ('deleted' as const) : ('updated' as const),
-            actor_id: caller.userId,
-          })),
-        )
         .execute();
     });
   }
