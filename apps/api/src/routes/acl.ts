@@ -48,6 +48,46 @@ export async function listAcl(db: Kysely<Database>, annotationId: string): Promi
   });
 }
 
+/** `public` and `authenticated` may be given `read` and nothing else: anyone would hold it. */
+export function checkPseudoGrants(grants: { principal: string; permission: Permission }[]): void {
+  for (const g of grants) {
+    if (
+      (g.principal === PUBLIC_PRINCIPAL_ID || g.principal === AUTHENTICATED_PRINCIPAL_ID) &&
+      g.permission !== 'read'
+    ) {
+      throw unprocessable(`${g.permission} cannot be granted to everyone; only read can`);
+    }
+  }
+}
+
+export async function checkPrincipals(db: Kysely<Database>, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  const found = await db.selectFrom('principals').select('id').where('id', 'in', ids).execute();
+  const known = new Set(found.map((p) => p.id));
+  const missing = ids.filter((id) => !known.has(id));
+  if (missing.length > 0) throw badRequest(`unknown principal ${missing.join(', ')}`);
+}
+
+/** Records an ACL change as an `updated` event for each annotation, in the caller's transaction. */
+export async function recordAclChanges(
+  trx: Kysely<Database>,
+  changes: { annotationId: string; documentId: string | null }[],
+  actorId: string,
+): Promise<void> {
+  if (changes.length === 0) return;
+  await trx
+    .insertInto('annotation_events')
+    .values(
+      changes.map((c) => ({
+        annotation_id: c.annotationId,
+        document_id: c.documentId,
+        kind: 'updated' as const,
+        actor_id: actorId,
+      })),
+    )
+    .execute();
+}
+
 export function aclHandlers(ctx: AppContext): Handlers {
   const { db, store } = ctx;
 
@@ -60,43 +100,6 @@ export function aclHandlers(ctx: AppContext): Handlers {
     return { caller, record };
   }
 
-  /** `public` and `authenticated` may be given `read` and nothing else: anyone would hold it. */
-  function checkPseudoGrants(grants: { principal: string; permission: Permission }[]): void {
-    for (const g of grants) {
-      if (
-        (g.principal === PUBLIC_PRINCIPAL_ID || g.principal === AUTHENTICATED_PRINCIPAL_ID) &&
-        g.permission !== 'read'
-      ) {
-        throw unprocessable(`${g.permission} cannot be granted to everyone; only read can`);
-      }
-    }
-  }
-
-  async function checkPrincipals(ids: string[]): Promise<void> {
-    if (ids.length === 0) return;
-    const found = await db.selectFrom('principals').select('id').where('id', 'in', ids).execute();
-    const known = new Set(found.map((p) => p.id));
-    const missing = ids.filter((id) => !known.has(id));
-    if (missing.length > 0) throw badRequest(`unknown principal ${missing.join(', ')}`);
-  }
-
-  async function recordChange(
-    trx: Kysely<Database>,
-    annotationId: string,
-    documentId: string | null,
-    actorId: string,
-  ) {
-    await trx
-      .insertInto('annotation_events')
-      .values({
-        annotation_id: annotationId,
-        document_id: documentId,
-        kind: 'updated',
-        actor_id: actorId,
-      })
-      .execute();
-  }
-
   return {
     async getAcl(request) {
       const { record } = await loadShareable(request);
@@ -107,7 +110,7 @@ export function aclHandlers(ctx: AppContext): Handlers {
       const { caller, record } = await loadShareable(request);
       const grants = request.body as AclGrant[];
       checkPseudoGrants(grants);
-      await checkPrincipals([...new Set(grants.map((g) => g.principal))]);
+      await checkPrincipals(db, [...new Set(grants.map((g) => g.principal))]);
       await db.transaction().execute(async (trx) => {
         await trx
           .deleteFrom('acl')
@@ -146,7 +149,11 @@ export function aclHandlers(ctx: AppContext): Handlers {
           )
           .onConflict((oc) => oc.doNothing())
           .execute();
-        await recordChange(trx, record.id, record.document_id, caller.userId);
+        await recordAclChanges(
+          trx,
+          [{ annotationId: record.id, documentId: record.document_id }],
+          caller.userId,
+        );
       });
       return listAcl(db, record.id);
     },
@@ -155,7 +162,7 @@ export function aclHandlers(ctx: AppContext): Handlers {
       const { caller, record } = await loadShareable(request);
       const grant = request.body as AclGrant;
       checkPseudoGrants([grant]);
-      await checkPrincipals([grant.principal]);
+      await checkPrincipals(db, [grant.principal]);
       await db.transaction().execute(async (trx) => {
         await trx
           .insertInto('acl')
@@ -167,7 +174,11 @@ export function aclHandlers(ctx: AppContext): Handlers {
           })
           .onConflict((oc) => oc.doNothing())
           .execute();
-        await recordChange(trx, record.id, record.document_id, caller.userId);
+        await recordAclChanges(
+          trx,
+          [{ annotationId: record.id, documentId: record.document_id }],
+          caller.userId,
+        );
       });
       const entries = await listAcl(db, record.id);
       const entry = entries.find(
@@ -193,7 +204,11 @@ export function aclHandlers(ctx: AppContext): Handlers {
           .where('principal_id', '=', principalId)
           .where('permission', '=', permission)
           .execute();
-        await recordChange(trx, record.id, record.document_id, caller.userId);
+        await recordAclChanges(
+          trx,
+          [{ annotationId: record.id, documentId: record.document_id }],
+          caller.userId,
+        );
       });
       return reply.code(204).send();
     },
