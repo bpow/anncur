@@ -28,7 +28,9 @@ tags:
   - name: acl
     description: Per-annotation access control (ADR 0006)
   - name: bulk
-    description: Deleting, restoring and sharing many annotations at once (ADR 0042)
+    description: >-
+      Deleting, restoring, sharing, tagging, transferring and exporting many annotations at once
+      (ADR 0042, ADR 0043)
   - name: profiles
     description: Body profile registry
   - name: documents
@@ -593,6 +595,109 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
+  /x/annotations/bulk-replace-term:
+    post:
+      operationId: bulkReplaceTerm
+      tags: [bulk]
+      summary: Replace an ontology term in many annotations
+      description: >-
+        In the structured bodies of each listed annotation the caller may update, replaces every
+        term object (`{id, label}`) whose id is `from` with `to`. Without `to.label`, the loaded
+        ontology's label is used. `from` and `to.id` must share a CURIE prefix. Annotations that
+        don't name `from` are skipped as `unchanged`; others are skipped as for
+        `bulkDeleteAnnotations`, `forbidden` meaning the caller cannot update it (ADR 0043).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTermRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /x/annotations/bulk-tags:
+    post:
+      operationId: bulkUpdateTags
+      tags: [bulk]
+      summary: Add and remove tags on many annotations
+      description: >-
+        On each listed annotation the caller may update, removes the `remove` tags and adds the
+        `add` tags it lacks. A tag is a `TextualBody` with purpose `tagging`. Annotations left as
+        they were are skipped as `unchanged` (ADR 0043).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTagsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /x/annotations/bulk-transfer:
+    post:
+      operationId: bulkTransferAnnotations
+      tags: [bulk]
+      summary: Transfer annotations to another user
+      description: >-
+        Administrators only. Makes the active user `to` the creator of each listed annotation,
+        deleted ones included, whatever its ACL: they gain the creator's four permissions and the
+        previous creator loses all of theirs. Annotations `to` already created are skipped as
+        `unchanged`, and ids that name no annotation as `not-found` (ADR 0043).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTransferRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /x/annotations/export:
+    post:
+      operationId: exportAnnotations
+      tags: [bulk]
+      summary: Export annotations
+      description: >-
+        Returns the listed annotations the caller may read, deleted ones left out, as a W3C
+        `AnnotationCollection` (`jsonld`) or as a table with one row per structured body (`tsv`,
+        ADR 0043). Nothing changes; it is a POST so that 500 ids fit.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+      responses:
+        '200':
+          description: The export, offered as a download
+          content:
+            application/ld+json:
+              schema:
+                $ref: '#/components/schemas/ExportCollection'
+            text/tab-separated-values:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /x/profiles:
     get:
       operationId: listProfiles
@@ -2010,7 +2115,7 @@ components:
           format: uuid
         reason:
           type: string
-          enum: [not-found, forbidden, deleted, not-deleted]
+          enum: [not-found, forbidden, deleted, not-deleted, unchanged]
     BulkResult:
       type: object
       required: [done, skipped]
@@ -2024,6 +2129,91 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BulkSkip'
+    BulkTermRequest:
+      type: object
+      required: [ids, from, to]
+      additionalProperties: false
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        from:
+          $ref: '#/components/schemas/TermId'
+        to:
+          type: object
+          required: [id]
+          additionalProperties: false
+          properties:
+            id:
+              $ref: '#/components/schemas/TermId'
+            label:
+              type: string
+              minLength: 1
+              maxLength: 500
+    BulkTagsRequest:
+      type: object
+      required: [ids]
+      additionalProperties: false
+      description: At least one of `add` and `remove` is required.
+      minProperties: 2
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        add:
+          $ref: '#/components/schemas/TagList'
+        remove:
+          $ref: '#/components/schemas/TagList'
+    TagList:
+      type: array
+      minItems: 1
+      maxItems: 20
+      items:
+        type: string
+        minLength: 1
+        maxLength: 100
+        pattern: '\S'
+    BulkTransferRequest:
+      type: object
+      required: [ids, to]
+      additionalProperties: false
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        to:
+          description: The user who becomes the creator.
+          type: string
+          format: uuid
+    ExportRequest:
+      type: object
+      required: [ids, format]
+      additionalProperties: false
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        format:
+          type: string
+          enum: [jsonld, tsv]
+    ExportCollection:
+      type: object
+      required: ['@context', type, total, first]
+      properties:
+        '@context':
+          type: string
+        type:
+          const: AnnotationCollection
+        total:
+          type: integer
+        first:
+          type: object
+          required: [type, items]
+          properties:
+            type:
+              const: AnnotationPage
+            startIndex:
+              type: integer
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Annotation'
     AclEntry:
       type: object
       required: [principal, permission]

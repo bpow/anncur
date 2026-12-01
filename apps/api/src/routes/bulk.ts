@@ -1,22 +1,49 @@
 /**
- * Bulk delete, restore and ACL changes (ADR 0042). Each request lists up to
- * 500 annotations; each is checked against its own ACL, and those the
- * caller cannot act on are reported as skipped.
+ * Bulk operations over a list of up to 500 annotations (ADR 0042, ADR 0043).
+ * Each annotation is checked against its own ACL, and those the caller
+ * cannot act on, or that would not change, are reported as skipped.
  */
+import { sql } from 'kysely';
 import type { components } from '@anncur/api-client';
-import type { Permission } from '@anncur/model';
+import {
+  PERMISSIONS,
+  annotationsToTsv,
+  replaceTerm,
+  termPrefix,
+  type Body,
+  type Permission,
+  type StructuredBody,
+} from '@anncur/model';
 import { runBulk, touch } from '../annotations/bulk.js';
-import { requireUser } from '../auth/plugin.js';
+import { toAnnotation } from '../annotations/serialize.js';
+import { requireAdmin, requireUser } from '../auth/plugin.js';
+import { badRequest } from '../problems.js';
 import { checkPrincipals, checkPseudoGrants, recordAclChanges } from './acl.js';
 import type { AppContext, Handlers } from './context.js';
+import { ANNOTATION_PROFILE } from './protocol.js';
 
 type BulkIds = components['schemas']['BulkIds'];
 type BulkAclRequest = components['schemas']['BulkAclRequest'];
+type BulkTermRequest = components['schemas']['BulkTermRequest'];
+type BulkTagsRequest = components['schemas']['BulkTagsRequest'];
+type BulkTransferRequest = components['schemas']['BulkTransferRequest'];
+type ExportRequest = components['schemas']['ExportRequest'];
 
 const LIVE = { deleted: false } as const;
 
 export function bulkHandlers(ctx: AppContext): Handlers {
-  const { db } = ctx;
+  const { db, store, profiles, config } = ctx;
+
+  /** The label of a loaded ontology's term, if its ontology is loaded and has it. */
+  async function labelOf(id: string): Promise<string | undefined> {
+    const row = await db
+      .selectFrom('ontology_terms')
+      .select('label')
+      .where('ontology', '=', termPrefix(id).toLowerCase())
+      .where('id', '=', id)
+      .executeTakeFirst();
+    return row?.label;
+  }
 
   return {
     async bulkDeleteAnnotations(request) {
@@ -81,6 +108,186 @@ export function bulkHandlers(ctx: AppContext): Handlers {
         );
         return targets.map((t) => t.id);
       });
+    },
+
+    async bulkReplaceTerm(request) {
+      const caller = requireUser(request);
+      const { ids, from, to } = request.body as BulkTermRequest;
+      if (termPrefix(from) !== termPrefix(to.id)) {
+        throw badRequest(`${to.id} is not in the same ontology as ${from}`);
+      }
+      if (from === to.id && to.label === undefined) {
+        throw badRequest('the replacement is the same term');
+      }
+      const label = to.label ?? (await labelOf(to.id));
+      if (label === undefined) {
+        throw badRequest(`${to.id} is not a loaded term; give its label`);
+      }
+      return runBulk(db, ids, caller, { permission: 'update', ...LIVE }, async (trx, targets) => {
+        const rows = await trx
+          .selectFrom('bodies')
+          .select(['id', 'annotation_id', 'body'])
+          .where(
+            'annotation_id',
+            'in',
+            targets.map((t) => t.id),
+          )
+          .where('body_type', '=', 'StructuredBody')
+          .execute();
+        const updates: { id: string; annotationId: string; body: StructuredBody }[] = [];
+        for (const row of rows) {
+          const body = row.body as unknown as StructuredBody;
+          const result = replaceTerm(body.value, from, { id: to.id, label });
+          if (result.changed) {
+            updates.push({
+              id: row.id,
+              annotationId: row.annotation_id,
+              body: { ...body, value: result.value },
+            });
+          }
+        }
+        await profiles.validateBodies(updates.map((u) => u.body as Body));
+        for (const u of updates) {
+          await trx
+            .updateTable('bodies')
+            .set({ body: JSON.stringify(u.body) })
+            .where('id', '=', u.id)
+            .execute();
+        }
+        const changed = new Set(updates.map((u) => u.annotationId));
+        return touch(
+          trx,
+          targets.filter((t) => changed.has(t.id)),
+          'updated',
+          caller.userId,
+        );
+      });
+    },
+
+    async bulkUpdateTags(request) {
+      const caller = requireUser(request);
+      const { ids, add = [], remove = [] } = request.body as BulkTagsRequest;
+      const adding = [...new Set(add)].filter((t) => !remove.includes(t));
+      return runBulk(db, ids, caller, { permission: 'update', ...LIVE }, async (trx, targets) => {
+        const targetIds = targets.map((t) => t.id);
+        const changed = new Set<string>();
+        const isTag = sql<boolean>`body -> 'purpose' @> '"tagging"'::jsonb`;
+        if (remove.length > 0) {
+          const removed = await trx
+            .deleteFrom('bodies')
+            .where('annotation_id', 'in', targetIds)
+            .where('text_value', 'in', remove)
+            .where(isTag)
+            .returning('annotation_id')
+            .execute();
+          for (const r of removed) changed.add(r.annotation_id);
+        }
+        if (adding.length > 0) {
+          const existing = await trx
+            .selectFrom('bodies')
+            .select(['annotation_id', 'text_value'])
+            .where('annotation_id', 'in', targetIds)
+            .where('text_value', 'in', adding)
+            .where(isTag)
+            .execute();
+          const has = new Set(existing.map((e) => `${e.annotation_id}\n${e.text_value}`));
+          const last = await trx
+            .selectFrom('bodies')
+            .select(['annotation_id', (eb) => eb.fn.max('position').as('position')])
+            .where('annotation_id', 'in', targetIds)
+            .groupBy('annotation_id')
+            .execute();
+          const next = new Map(last.map((l) => [l.annotation_id, Number(l.position) + 1]));
+          const values = targetIds.flatMap((id) => {
+            let position = next.get(id) ?? 0;
+            return adding
+              .filter((tag) => !has.has(`${id}\n${tag}`))
+              .map((tag) => ({
+                annotation_id: id,
+                position: position++,
+                body: JSON.stringify({ type: 'TextualBody', value: tag, purpose: 'tagging' }),
+              }));
+          });
+          if (values.length > 0) {
+            await trx.insertInto('bodies').values(values).execute();
+            for (const v of values) changed.add(v.annotation_id);
+          }
+        }
+        return touch(
+          trx,
+          targets.filter((t) => changed.has(t.id)),
+          'updated',
+          caller.userId,
+        );
+      });
+    },
+
+    async bulkTransferAnnotations(request) {
+      const caller = requireAdmin(request);
+      const { ids, to } = request.body as BulkTransferRequest;
+      const user = await db
+        .selectFrom('users')
+        .select('principal_id')
+        .where('principal_id', '=', to)
+        .where('status', '=', 'active')
+        .executeTakeFirst();
+      if (!user) throw badRequest(`${to} is not an active user`);
+      return runBulk(
+        db,
+        ids,
+        caller,
+        { permission: 'admin', deleted: 'any' },
+        async (trx, targets) => {
+          const moving = targets.filter((t) => t.created_by !== to);
+          if (moving.length === 0) return [];
+          for (const t of moving) {
+            await trx
+              .deleteFrom('acl')
+              .where('annotation_id', '=', t.id)
+              .where('principal_id', '=', t.created_by)
+              .execute();
+          }
+          await trx
+            .insertInto('acl')
+            .values(
+              moving.flatMap((t) =>
+                PERMISSIONS.map((permission) => ({
+                  annotation_id: t.id,
+                  principal_id: to,
+                  permission,
+                  granted_by: caller.userId,
+                })),
+              ),
+            )
+            .onConflict((oc) => oc.doNothing())
+            .execute();
+          return touch(trx, moving, 'updated', caller.userId, { createdBy: to });
+        },
+      );
+    },
+
+    async exportAnnotations(request, reply) {
+      const { ids, format } = request.body as ExportRequest;
+      const records = await store.getMany(ids, request.caller);
+      const annotations = ids.flatMap((id) => {
+        const record = records.get(id);
+        return record && record.deleted_at === null ? [toAnnotation(record, config.publicUrl)] : [];
+      });
+      if (format === 'tsv') {
+        return reply
+          .type('text/tab-separated-values; charset=utf-8')
+          .header('content-disposition', 'attachment; filename="annotations.tsv"')
+          .send(annotationsToTsv(annotations));
+      }
+      return reply
+        .type('application/ld+json')
+        .header('content-disposition', 'attachment; filename="annotations.jsonld"')
+        .send({
+          '@context': ANNOTATION_PROFILE,
+          type: 'AnnotationCollection',
+          total: annotations.length,
+          first: { type: 'AnnotationPage', startIndex: 0, items: annotations },
+        });
     },
   };
 }

@@ -25,6 +25,8 @@ const ANNOTATIONS_READ = [
   'GET /x/search',
   'GET /x/annotations/:id/acl',
   'GET /x/events',
+  // Reads only; a POST so that the ids fit (ADR 0043).
+  'POST /x/annotations/export',
 ];
 
 /** The operations each scope allows, as `METHOD route`, in Fastify's route syntax. */
@@ -54,6 +56,8 @@ export const SCOPES: Record<string, readonly string[]> = {
     'POST /x/annotations/bulk-delete',
     'POST /x/annotations/bulk-restore',
     'POST /x/annotations/bulk-acl',
+    'POST /x/annotations/bulk-replace-term',
+    'POST /x/annotations/bulk-tags',
   ],
 };
 

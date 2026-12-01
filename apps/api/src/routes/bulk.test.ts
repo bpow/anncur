@@ -1,11 +1,16 @@
 /**
- * Bulk delete, restore and ACL changes (ADR 0042): per-annotation permission
- * checks with skipped ids reported, group moves through revoke and grant,
- * the creator's permissions kept, and one event per annotation changed.
+ * Bulk operations (ADR 0042, ADR 0043): per-annotation permission checks
+ * with skipped ids reported, group moves through revoke and grant, the
+ * creator's permissions kept, term replacement, tags, ownership transfer,
+ * export, and one event per annotation changed.
  */
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PROFILE_BASE } from '@anncur/model';
 import { PUBLIC_PRINCIPAL_ID } from '../db/index.js';
+import { parseOboGraph } from '../ontologies/obographs.js';
+import { importOntology } from '../ontologies/service.js';
+import { hpoFixture } from '../test/hpo-fixture.js';
 import {
   alice,
   annotationOn,
@@ -14,6 +19,7 @@ import {
   createGroup,
   createTestContext,
   databaseUrl,
+  root,
   type TestContext,
   type TestUser,
 } from '../test/harness.js';
@@ -29,17 +35,22 @@ interface BulkResult {
 describe.skipIf(!databaseUrl)('bulk operations', () => {
   let ctx: TestContext;
   let aliceId: string;
+  let bobId: string;
   let groupA: string;
   let groupB: string;
 
-  async function create(user: TestUser, text = 'bulk'): Promise<string> {
+  async function create(
+    user: TestUser,
+    text = 'bulk',
+    extra: Record<string, unknown> = {},
+  ): Promise<string> {
     const res = await ctx.as(user, {
       method: 'POST',
       url: '/annotations/',
       headers: LD_JSON,
-      payload: annotationOn(PAGE, text),
+      payload: annotationOn(PAGE, text, extra),
     });
-    expect(res.statusCode).toBe(201);
+    expect(res.statusCode, res.body).toBe(201);
     return res.json<{ id: string }>().id.split('/').pop() as string;
   }
 
@@ -91,6 +102,14 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
       expect((await ctx.as(user, { method: 'GET', url: '/x/me' })).statusCode).toBe(200);
     }
     aliceId = (await ctx.as(alice, { method: 'GET', url: '/x/me' })).json<{ id: string }>().id;
+    bobId = (await ctx.as(bob, { method: 'GET', url: '/x/me' })).json<{ id: string }>().id;
+    await ctx.as(root, { method: 'GET', url: '/x/me' });
+    await ctx.db
+      .updateTable('users')
+      .set({ is_admin: true })
+      .where('subject', '=', root.sub)
+      .execute();
+    await importOntology(ctx.db, 'hp', parseOboGraph(hpoFixture, 'HP'));
     groupA = await createGroup(ctx, 'group-a', [alice, bob]);
     groupB = await createGroup(ctx, 'group-b', [alice, carol]);
   });
@@ -199,5 +218,156 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
       ['read', 'update', 'delete', 'share'].map((p) => `${aliceId}/${p}`).sort(),
     );
     expect(await status(alice, id)).toBe(200);
+  });
+
+  async function bodiesOf(user: TestUser, id: string): Promise<unknown[]> {
+    const res = await ctx.as(user, { method: 'GET', url: `/annotations/${id}` });
+    const body = res.json<{ body?: unknown }>().body;
+    return Array.isArray(body) ? (body as unknown[]) : body === undefined ? [] : [body];
+  }
+
+  const individual = (hpos: unknown[]) => ({
+    motivation: 'describing',
+    body: {
+      type: 'StructuredBody',
+      profile: `${PROFILE_BASE}case-individual/1`,
+      purpose: 'describing',
+      value: {
+        case: 'Patient 3',
+        casePresentingHpos: hpos,
+        variants: [{ geneName: 'MYH7', variant: 'c.1208G>A' }],
+      },
+    },
+  });
+
+  it('replaces a term, taking its label from the loaded ontology', async () => {
+    const OLD = 'HP:0001638';
+    const NEW = 'HP:0001639';
+    const both = await create(
+      alice,
+      'both',
+      individual([
+        { id: OLD, label: 'Cardiomyopathy' },
+        { id: NEW, label: 'HCM (older label)' },
+      ]),
+    );
+    const one = await create(alice, 'one', individual([{ id: OLD, label: 'Cardiomyopathy' }]));
+    const none = await create(alice, 'none', individual([{ label: 'free text' }]));
+    const others = await create(bob, 'bob', individual([{ id: OLD, label: 'Cardiomyopathy' }]));
+    await grant(bob, others, aliceId, 'read');
+
+    const result = await ok(alice, 'replace-term', {
+      ids: [both, one, none, others],
+      from: OLD,
+      to: { id: NEW },
+    });
+    expect(result.done).toEqual([both, one]);
+    expect(result.skipped).toEqual([
+      { id: others, reason: 'forbidden' },
+      { id: none, reason: 'unchanged' },
+    ]);
+    const hpos = async (id: string) =>
+      ((await bodiesOf(alice, id))[0] as { value: { casePresentingHpos: unknown[] } }).value
+        .casePresentingHpos;
+    // The term already in the list stays, with its label.
+    expect(await hpos(both)).toEqual([{ id: NEW, label: 'HCM (older label)' }]);
+    expect(await hpos(one)).toEqual([{ id: NEW, label: 'Hypertrophic cardiomyopathy' }]);
+    expect(await eventsFor([one])).toEqual([`${one}/created`, `${one}/updated`]);
+
+    const refusals: [object, number][] = [
+      [{ ids: [one], from: NEW, to: { id: 'MONDO:0000001', label: 'x' } }, 400],
+      [{ ids: [one], from: NEW, to: { id: 'HP:9999999' } }, 400],
+      [{ ids: [one], from: NEW, to: { id: 'HP:12', label: 'Too short an id' } }, 422],
+    ];
+    for (const [payload, code] of refusals) {
+      expect((await bulk(alice, 'replace-term', payload)).statusCode, JSON.stringify(payload)).toBe(
+        code,
+      );
+    }
+    expect(await hpos(one)).toEqual([{ id: NEW, label: 'Hypertrophic cardiomyopathy' }]);
+  });
+
+  it('adds and removes tags, leaving annotations that already match', async () => {
+    const tagged = await create(alice, 'tagged', {
+      body: [
+        { type: 'TextualBody', value: 'comment', purpose: 'commenting' },
+        { type: 'TextualBody', value: 'old', purpose: 'tagging' },
+      ],
+    });
+    const plain = await create(alice, 'plain');
+    const tags = async (id: string) =>
+      (await bodiesOf(alice, id))
+        .filter((b) => (b as { purpose?: string }).purpose === 'tagging')
+        .map((b) => (b as { value: string }).value);
+
+    const first = await ok(alice, 'tags', {
+      ids: [tagged, plain],
+      add: ['review'],
+      remove: ['old'],
+    });
+    expect(first.done).toEqual([tagged, plain]);
+    expect(await tags(tagged)).toEqual(['review']);
+    expect(await tags(plain)).toEqual(['review']);
+    expect((await bodiesOf(alice, tagged))[0]).toMatchObject({ value: 'comment' });
+
+    const again = await ok(alice, 'tags', { ids: [tagged, plain], add: ['review'] });
+    expect(again.skipped.map((s) => s.reason)).toEqual(['unchanged', 'unchanged']);
+    const found = await ctx.as(alice, { method: 'GET', url: '/x/search?tag=review' });
+    expect(found.json<{ total: number }>().total).toBe(2);
+
+    expect((await bulk(alice, 'tags', { ids: [plain] })).statusCode).toBe(400);
+    expect((await bulk(alice, 'tags', { ids: [plain], add: [' '] })).statusCode).toBe(400);
+  });
+
+  it('lets administrators alone transfer annotations, deleted ones included', async () => {
+    const live = await create(alice, 'live');
+    await grant(alice, live, bobId, 'read');
+    const gone = await create(alice, 'gone');
+    await ok(alice, 'delete', { ids: [gone] });
+    const missing = randomUUID();
+
+    expect((await bulk(alice, 'transfer', { ids: [live], to: bobId })).statusCode).toBe(403);
+    expect((await bulk(root, 'transfer', { ids: [live], to: randomUUID() })).statusCode).toBe(400);
+
+    const result = await ok(root, 'transfer', { ids: [live, gone, missing], to: bobId });
+    expect(result.done).toEqual([live, gone]);
+    expect(result.skipped).toEqual([{ id: missing, reason: 'not-found' }]);
+    const owner = ['delete', 'read', 'share', 'update'];
+    expect(await aclOf(live)).toEqual(owner.map((p) => `${bobId}/${p}`).sort());
+    expect(await status(alice, live)).toBe(404);
+    const read = await ctx.as(bob, { method: 'GET', url: `/annotations/${live}` });
+    expect(read.json<{ creator: { id: string } }>().creator.id).toContain(bobId);
+    expect((await ok(bob, 'restore', { ids: [gone] })).done).toEqual([gone]);
+
+    const again = await ok(root, 'transfer', { ids: [live], to: bobId });
+    expect(again.skipped).toEqual([{ id: live, reason: 'unchanged' }]);
+  });
+
+  it('exports what the caller may read, as JSON-LD or TSV', async () => {
+    const mine = await create(alice, 'exported', individual([{ id: 'HP:0001639', label: 'HCM' }]));
+    const hidden = await create(bob, 'hidden');
+    const exported = (format: string, user: TestUser | null = alice) =>
+      ctx.as(user, {
+        method: 'POST',
+        url: '/x/annotations/export',
+        payload: { ids: [mine, hidden], format },
+      });
+
+    const jsonld = await exported('jsonld');
+    expect(jsonld.statusCode, jsonld.body).toBe(200);
+    expect(jsonld.headers['content-type']).toContain('application/ld+json');
+    const collection = jsonld.json<{ total: number; first: { items: { id: string }[] } }>();
+    expect(collection.total).toBe(1);
+    expect(collection.first.items[0]?.id).toContain(mine);
+
+    const tsv = await exported('tsv');
+    expect(tsv.headers['content-type']).toContain('text/tab-separated-values');
+    const [header, row, extra] = tsv.body.trimEnd().split('\n');
+    expect(header?.split('\t')).toEqual(expect.arrayContaining(['annotation', 'case']));
+    expect(row).toContain('HP:0001639 HCM');
+    expect(extra).toBeUndefined();
+
+    const anonymous = await exported('jsonld', null);
+    expect(anonymous.json<{ total: number }>().total).toBe(0);
   });
 });

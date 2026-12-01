@@ -156,6 +156,19 @@ describe.skipIf(!databaseUrl)('access tokens', () => {
     };
     expect((await bearer(write.token, bulkShare)).statusCode).toBe(200);
     expect((await bearer(reader.token, bulkShare)).statusCode).toBe(403);
+    const exported = await bearer(reader.token, {
+      method: 'POST',
+      url: '/x/annotations/export',
+      payload: { ids: [id], format: 'tsv' },
+    });
+    expect(exported.statusCode, exported.body).toBe(200);
+    const tagged = {
+      method: 'POST' as const,
+      url: '/x/annotations/bulk-tags',
+      payload: { ids: [id], add: ['migrated'] },
+    };
+    expect((await bearer(write.token, tagged)).statusCode).toBe(200);
+    expect((await bearer(reader.token, tagged)).statusCode).toBe(403);
     expect((await bearer(write.token, { method: 'GET', url: '/x/groups' })).statusCode).toBe(403);
   });
 
