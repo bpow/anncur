@@ -4,20 +4,9 @@
  * with alice's own token. Bob is signed in once beforehand, without a
  * browser, so that he exists as a user to add.
  */
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
-import { accessToken, embedded, passwordFor } from '../../api/src/test/e2e-auth.ts';
-
-/** Fails on any WCAG 2.1 A/AA or best-practice rule axe reports (docs/accessibility.md). */
-async function expectNoViolations(page: Page, label: string): Promise<void> {
-  const results = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])
-    .analyze();
-  const summary = results.violations.map(
-    (v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`,
-  );
-  expect(summary, `axe violations on ${label}`).toEqual([]);
-}
+import { expect, test } from '@playwright/test';
+import { accessToken } from '../../api/src/test/e2e-auth.ts';
+import { expectNoViolations, signInAsAlice } from './helpers.ts';
 
 test('the landing and sign-in pages have no axe violations', async ({ page }) => {
   await page.goto('/');
@@ -33,27 +22,7 @@ test('alice creates a group and adds bob', async ({ page, request }) => {
 
   // The groups page needs a user: the guard sends alice to the provider.
   await page.goto('/groups');
-  if (embedded) {
-    // The site's own sign-in page (ADR 0028).
-    await page.getByLabel('Email or user name').fill('alice');
-    await page.getByLabel('Password').fill(passwordFor('alice'));
-    await expectNoViolations(page, 'the sign-in page');
-    await page.getByRole('button', { name: 'Sign in' }).click();
-  } else {
-    // Zitadel's form is server-rendered: a fill before hydration is wiped, so
-    // fill again until Continue is enabled.
-    const next = page.getByRole('button', { name: 'Continue' });
-    for (const [field, value] of [
-      [page.getByLabel('Loginname'), 'alice'],
-      [page.getByLabel('Password', { exact: true }), 'alice'],
-    ] as const) {
-      await expect(async () => {
-        await field.fill(value);
-        await expect(next).toBeEnabled({ timeout: 1000 });
-      }).toPass();
-      await next.click();
-    }
-  }
+  await signInAsAlice(page);
   await expect(page).toHaveURL(/\/groups$/);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await expectNoViolations(page, 'the groups page');
