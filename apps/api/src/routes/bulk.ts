@@ -5,6 +5,7 @@
  */
 import type { components } from '@anncur/api-client';
 import type { Permission } from '@anncur/model';
+import { runBulk, touch } from '../annotations/bulk.js';
 import { requireUser } from '../auth/plugin.js';
 import { checkPrincipals, checkPseudoGrants, recordAclChanges } from './acl.js';
 import type { AppContext, Handlers } from './context.js';
@@ -12,19 +13,26 @@ import type { AppContext, Handlers } from './context.js';
 type BulkIds = components['schemas']['BulkIds'];
 type BulkAclRequest = components['schemas']['BulkAclRequest'];
 
+const LIVE = { deleted: false } as const;
+
 export function bulkHandlers(ctx: AppContext): Handlers {
-  const { db, store } = ctx;
+  const { db } = ctx;
+
   return {
     async bulkDeleteAnnotations(request) {
       const caller = requireUser(request);
       const { ids } = request.body as BulkIds;
-      return store.bulkSetDeleted(ids, caller, true);
+      return runBulk(db, ids, caller, { permission: 'delete', deleted: false }, (trx, targets) =>
+        touch(trx, targets, 'deleted', caller.userId, { deleted: true }),
+      );
     },
 
     async bulkRestoreAnnotations(request) {
       const caller = requireUser(request);
       const { ids } = request.body as BulkIds;
-      return store.bulkSetDeleted(ids, caller, false);
+      return runBulk(db, ids, caller, { permission: 'delete', deleted: true }, (trx, targets) =>
+        touch(trx, targets, 'updated', caller.userId, { deleted: false }),
+      );
     },
 
     async bulkUpdateAcl(request) {
@@ -32,7 +40,7 @@ export function bulkHandlers(ctx: AppContext): Handlers {
       const { ids, revoke = [], grant = [] } = request.body as BulkAclRequest;
       checkPseudoGrants(grant);
       await checkPrincipals(db, [...new Set([...revoke, ...grant].map((g) => g.principal))]);
-      return store.bulk(ids, caller, 'share', false, async (trx, targets) => {
+      return runBulk(db, ids, caller, { permission: 'share', ...LIVE }, async (trx, targets) => {
         for (const r of revoke) {
           // The creator keeps their own permissions, as in replaceAcl.
           const from = targets.filter((t) => t.created_by !== r.principal).map((t) => t.id);
@@ -71,6 +79,7 @@ export function bulkHandlers(ctx: AppContext): Handlers {
           targets.map((t) => ({ annotationId: t.id, documentId: t.document_id })),
           caller.userId,
         );
+        return targets.map((t) => t.id);
       });
     },
   };
