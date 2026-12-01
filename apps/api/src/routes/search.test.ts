@@ -130,6 +130,8 @@ describe.skipIf(!databaseUrl)('search', () => {
     const future = new Date(Date.now() + 60_000).toISOString();
     expect((await search(`since=${encodeURIComponent(future)}`)).total).toBe(0);
     expect((await search(`until=${encodeURIComponent(future)}`)).total).toBe(5);
+    expect((await search('tag=review')).total).toBe(1);
+    expect((await search('tag=powerhouse')).total).toBe(0);
   });
 
   it('pages with offset and a total, in either order', async () => {
@@ -139,6 +141,34 @@ describe.skipIf(!databaseUrl)('search', () => {
     const desc = await search('limit=1');
     expect(desc.items[0]?.id).toBe(ids[4]);
     const bad = await ctx.as(alice, { method: 'GET', url: '/x/search?limit=0' });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('finds structured bodies by an ontology term they name', async () => {
+    const res = await ctx.as(alice, {
+      method: 'POST',
+      url: '/annotations/',
+      headers: LD_JSON,
+      payload: annotationOn('https://elsewhere.example/terms', 'Patient 3', {
+        motivation: 'describing',
+        body: {
+          type: 'StructuredBody',
+          profile: `${PROFILE_BASE}case-individual/1`,
+          purpose: 'describing',
+          value: {
+            case: 'Patient 3',
+            casePresentingHpos: [{ id: 'HP:0001639', label: 'Hypertrophic cardiomyopathy' }],
+            variants: [{ geneName: 'MYH7', variant: 'c.1208G>A' }],
+          },
+        },
+      }),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect((await search('term=HP:0001639')).items.map((i) => i.id)).toEqual([
+      res.json<{ id: string }>().id,
+    ]);
+    expect((await search('term=HP:0000001')).total).toBe(0);
+    const bad = await ctx.as(alice, { method: 'GET', url: '/x/search?term=not a curie' });
     expect(bad.statusCode).toBe(400);
   });
 });

@@ -15,6 +15,8 @@ interface SearchQuery {
   state?: AnchoringState;
   parent?: string;
   principal?: string;
+  tag?: string;
+  term?: string;
   deleted?: boolean;
   since?: string;
   until?: string;
@@ -46,6 +48,8 @@ export function searchHandlers(ctx: AppContext): Handlers {
         state: q.state,
         parent: q.parent,
         principal: q.principal,
+        tag: q.tag,
+        term: q.term,
         deleted: q.deleted,
         since: q.since,
         until: q.until,
