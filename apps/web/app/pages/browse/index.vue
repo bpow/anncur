@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import type { Group } from '@anncur/api-client';
+import { annotationUuid } from '@anncur/model';
+import { computed, reactive, ref, watch } from 'vue';
 import { definePageMeta, navigateTo, useRoute } from '#imports';
 import { useApi } from '../../api/client';
 import AnnotationSummary from '../../components/AnnotationSummary.vue';
+import BulkActions from '../../components/BulkActions.vue';
 import ResultPager from '../../components/ResultPager.vue';
 import ProblemAlert from '../../components/ProblemAlert.vue';
 import { useRequest } from '../../composables/request';
@@ -19,6 +22,7 @@ const FILTERS = [
   'creator',
   'state',
   'parent',
+  'principal',
   'since',
   'until',
 ] as const;
@@ -34,11 +38,12 @@ const query = computed(() => {
   for (const key of FILTERS) if (str(key)) q[key] = str(key);
   q['sort'] = str('sort') === 'modified' ? 'modified' : 'created';
   q['order'] = str('order') === 'asc' ? 'asc' : 'desc';
+  if (str('deleted') === 'true') q['deleted'] = 'true';
   return q;
 });
 const offset = computed(() => Number(route.query['offset'] ?? 0) || 0);
 
-const form = reactive<Record<Filter | 'sort' | 'order', string>>({
+const form = reactive<Record<Filter | 'sort' | 'order', string> & { deleted: boolean }>({
   uri: '',
   text: '',
   motivation: '',
@@ -47,10 +52,12 @@ const form = reactive<Record<Filter | 'sort' | 'order', string>>({
   creator: '',
   state: '',
   parent: '',
+  principal: '',
   since: '',
   until: '',
   sort: 'created',
   order: 'desc',
+  deleted: false,
 });
 watch(
   query,
@@ -58,6 +65,7 @@ watch(
     for (const key of FILTERS) form[key] = q[key] ?? '';
     form.sort = q['sort'] ?? 'created';
     form.order = q['order'] ?? 'desc';
+    form.deleted = q['deleted'] === 'true';
   },
   { immediate: true },
 );
@@ -68,6 +76,7 @@ const results = useRequest(
       params: {
         query: {
           ...(query.value as Record<string, string> & { sort?: 'created' | 'modified' }),
+          deleted: query.value['deleted'] === 'true',
           limit: LIMIT,
           offset: offset.value,
         },
@@ -81,10 +90,49 @@ function submit(): void {
   for (const key of FILTERS) if (form[key].trim()) next[key] = form[key].trim();
   if (form.sort !== 'created') next['sort'] = form.sort;
   if (form.order !== 'desc') next['order'] = form.order;
+  if (form.deleted) next['deleted'] = 'true';
   void navigateTo({ path: '/browse', query: next });
 }
 const page = (next: number) =>
   navigateTo({ path: '/browse', query: { ...route.query, offset: next } });
+
+const groups = useRequest(() => api.GET('/x/groups', { params: { query: { limit: 200 } } }));
+const groupList = computed<Group[]>(() => groups.data.value?.items ?? []);
+/** Search only accepts the caller's own groups; an administrator also lists the others. */
+const memberOf = computed(() => groupList.value.filter((g) => g.role !== undefined));
+
+/** Selected annotation ids; kept across pages, dropped when the filters change. */
+const selected = ref(new Set<string>());
+// A string, so that paging, which recomputes `query` with equal values, keeps the selection.
+watch(
+  () => JSON.stringify(query.value),
+  () => (selected.value = new Set()),
+);
+const pageIds = computed(() => (results.data.value?.items ?? []).map((a) => annotationUuid(a.id)));
+const allOnPage = computed(
+  () => pageIds.value.length > 0 && pageIds.value.every((id) => selected.value.has(id)),
+);
+
+function toggle(id: string, on: boolean): void {
+  const next = new Set(selected.value);
+  if (on) next.add(id);
+  else next.delete(id);
+  selected.value = next;
+}
+
+function togglePage(on: boolean): void {
+  const next = new Set(selected.value);
+  for (const id of pageIds.value) {
+    if (on) next.add(id);
+    else next.delete(id);
+  }
+  selected.value = next;
+}
+
+async function bulkDone(): Promise<void> {
+  selected.value = new Set();
+  await results.run();
+}
 </script>
 
 <template>
@@ -130,6 +178,13 @@ const page = (next: number) =>
         <input v-model="form.parent" type="text" />
       </label>
       <label class="field">
+        Shared with group
+        <select v-model="form.principal">
+          <option value="">any</option>
+          <option v-for="g in memberOf" :key="g.id" :value="g.id">{{ g.name }}</option>
+        </select>
+      </label>
+      <label class="field">
         Modified since
         <input v-model="form.since" type="datetime-local" />
       </label>
@@ -150,6 +205,9 @@ const page = (next: number) =>
           <option value="desc">newest first</option>
           <option value="asc">oldest first</option>
         </select>
+      </label>
+      <label class="field checkbox">
+        <span><input v-model="form.deleted" type="checkbox" /> Deleted annotations</span>
       </label>
       <datalist id="motivations">
         <option
@@ -186,12 +244,32 @@ const page = (next: number) =>
         :limit="LIMIT"
         @change="page"
       />
-      <AnnotationSummary
-        v-for="annotation in results.data.value.items"
-        :key="annotation.id"
-        :annotation="annotation"
-        link
+      <BulkActions
+        :ids="[...selected]"
+        :groups="groupList"
+        :deleted="query['deleted'] === 'true'"
+        :from-group="query['principal']"
+        @done="bulkDone"
       />
+      <label v-if="pageIds.length > 0" class="select-page">
+        <input
+          type="checkbox"
+          :checked="allOnPage"
+          @change="togglePage(($event.target as HTMLInputElement).checked)"
+        />
+        Select all on this page
+      </label>
+      <div v-for="annotation in results.data.value.items" :key="annotation.id" class="selectable">
+        <input
+          type="checkbox"
+          :aria-label="`Select ${annotationUuid(annotation.id)}`"
+          :checked="selected.has(annotationUuid(annotation.id))"
+          @change="
+            toggle(annotationUuid(annotation.id), ($event.target as HTMLInputElement).checked)
+          "
+        />
+        <AnnotationSummary :annotation="annotation" :link="query['deleted'] !== 'true'" />
+      </div>
       <p v-if="results.data.value.items.length === 0" class="muted">No annotations match.</p>
       <ResultPager
         v-if="results.data.value.total > LIMIT"
@@ -219,6 +297,24 @@ const page = (next: number) =>
 
 .filters .wide {
   grid-column: span 2;
+}
+
+.selectable {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.6rem;
+  align-items: start;
+}
+
+.selectable > input {
+  margin-top: 1rem;
+}
+
+.select-page {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0.5rem 0;
 }
 
 .filters .actions {
