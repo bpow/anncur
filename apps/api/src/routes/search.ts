@@ -1,6 +1,7 @@
 import type { AnchoringState } from '@anncur/model';
 import { toAnnotation } from '../annotations/serialize.js';
 import { findDocumentIdByUri } from '../documents/service.js';
+import { forbidden } from '../problems.js';
 import type { AppContext, Handlers } from './context.js';
 
 interface SearchQuery {
@@ -13,6 +14,8 @@ interface SearchQuery {
   creator?: string;
   state?: AnchoringState;
   parent?: string;
+  principal?: string;
+  deleted?: boolean;
   since?: string;
   until?: string;
   sort?: 'created' | 'modified';
@@ -25,6 +28,9 @@ export function searchHandlers(ctx: AppContext): Handlers {
   return {
     async searchAnnotations(request) {
       const q = request.query as SearchQuery;
+      if (q.principal !== undefined && !request.caller.principalIds.includes(q.principal)) {
+        throw forbidden('only your own principals may be searched by');
+      }
       let documentId = q.document;
       if (documentId === undefined && q.uri !== undefined) {
         documentId = await findDocumentIdByUri(ctx.db, q.uri);
@@ -39,6 +45,8 @@ export function searchHandlers(ctx: AppContext): Handlers {
         creator: q.creator,
         state: q.state,
         parent: q.parent,
+        principal: q.principal,
+        deleted: q.deleted,
         since: q.since,
         until: q.until,
         sort: q.sort,
