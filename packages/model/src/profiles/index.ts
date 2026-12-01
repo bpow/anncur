@@ -50,3 +50,4 @@ export {
   type ItemInput,
 } from './batch-items.js';
 export { summarizeIndividuals, type IndividualSummary, type Summaries } from './summary.js';
+export { isTerm, replaceTerm, termPrefix, type Term } from './terms.js';
