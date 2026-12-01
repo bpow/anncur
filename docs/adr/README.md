@@ -53,3 +53,4 @@ An architecture decision record (ADR) captures one decision that shapes the syst
 | [0039](0039-variant-lookup-through-the-api.md) | Variant IDs are looked up through the API in the ClinGen Allele Registry | Accepted |
 | [0040](0040-register-documents-on-load.md) | The sidebar registers a page's identifiers when it loads, not only when annotating | Proposed |
 | [0041](0041-discarding-a-suggestion-batch.md) | Members of a group may discard a whole suggestion batch | Accepted |
+| [0042](0042-bulk-annotation-operations.md) | Bulk delete, restore and ACL changes act on a list of annotation ids | Proposed |
