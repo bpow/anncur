@@ -586,6 +586,88 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
       },
     ]);
 
+    run('bulkDeleteAnnotations', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-delete',
+          payload: { ids: [NIL] },
+        }),
+        then: (res) =>
+          expect(res.json()).toEqual({ done: [], skipped: [{ id: NIL, reason: 'not-found' }] }),
+      },
+      {
+        name: '400 without ids',
+        as: alice,
+        status: 400,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-delete',
+          payload: { ids: [] },
+        }),
+      },
+      {
+        name: '401 anonymously',
+        as: null,
+        status: 401,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-delete',
+          payload: { ids: [NIL] },
+        }),
+      },
+    ]);
+    run('bulkRestoreAnnotations', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-restore',
+          payload: { ids: [NIL] },
+        }),
+      },
+    ]);
+    run('bulkUpdateAcl', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-acl',
+          payload: { ids: [NIL], revoke: [{ principal: state['bobId'] }] },
+        }),
+      },
+      {
+        name: '400 without a change',
+        as: alice,
+        status: 400,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-acl',
+          payload: { ids: [NIL] },
+        }),
+      },
+      {
+        name: '422 for more than read to everyone',
+        as: alice,
+        status: 422,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-acl',
+          payload: {
+            ids: [NIL],
+            grant: [{ principal: PUBLIC_PRINCIPAL_ID, permission: 'update' }],
+          },
+        }),
+      },
+    ]);
+
     run('searchAnnotations', [
       {
         name: 'by uri and text',

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Anncur API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     The API of Anncur.
 
@@ -27,6 +27,8 @@ tags:
     description: Search over annotations, filtered by the caller's read permission
   - name: acl
     description: Per-annotation access control (ADR 0006)
+  - name: bulk
+    description: Deleting, restoring and sharing many annotations at once (ADR 0042)
   - name: profiles
     description: Body profile registry
   - name: documents
@@ -507,6 +509,77 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /x/annotations/bulk-delete:
+    post:
+      operationId: bulkDeleteAnnotations
+      tags: [bulk]
+      summary: Delete many annotations
+      description: >-
+        Soft-deletes each listed annotation the caller may delete. The others are skipped:
+        `not-found` if the caller cannot read it, `forbidden` if they cannot delete it, `deleted`
+        if it already is. Replies are not deleted with their parent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkIds'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /x/annotations/bulk-restore:
+    post:
+      operationId: bulkRestoreAnnotations
+      tags: [bulk]
+      summary: Restore deleted annotations
+      description: >-
+        Undoes the deletion of each listed annotation the caller may delete. The others are
+        skipped: `not-found` if the caller cannot read it, `forbidden` if they cannot delete it,
+        `not-deleted` if it is not deleted. A restored annotation is reported on the event stream
+        as `annotation.updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkIds'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /x/annotations/bulk-acl:
+    post:
+      operationId: bulkUpdateAcl
+      tags: [bulk]
+      summary: Change the permissions of many annotations
+      description: >-
+        On each listed annotation the caller may share, removes the `revoke` rows, then adds the
+        `grant` rows. Moving annotations from one group to another is a revoke of the first group
+        and a grant to the second. The creator's own permissions are never revoked, and `public`
+        and `authenticated` may only be granted `read`. Annotations are skipped as for
+        `bulkDeleteAnnotations`, `forbidden` meaning the caller cannot share it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkAclRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
   /x/profiles:
     get:
       operationId: listProfiles
@@ -1663,6 +1736,12 @@ components:
           schema:
             $ref: '#/components/schemas/AnnotationInput'
   responses:
+    BulkResult:
+      description: Which annotations were changed, and which were skipped and why
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BulkResult'
     BadRequest:
       description: The request is malformed or fails schema validation
       content:
@@ -1856,6 +1935,77 @@ components:
           format: uuid
         permission:
           $ref: '#/components/schemas/Permission'
+    AnnotationIds:
+      description: Up to 500 distinct annotation identifiers.
+      type: array
+      minItems: 1
+      maxItems: 500
+      uniqueItems: true
+      items:
+        type: string
+        format: uuid
+    BulkIds:
+      type: object
+      required: [ids]
+      additionalProperties: false
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+    AclRevoke:
+      type: object
+      required: [principal]
+      additionalProperties: false
+      properties:
+        principal:
+          type: string
+          format: uuid
+        permission:
+          $ref: '#/components/schemas/Permission'
+          description: The permission to remove; without it, all of the principal's.
+    BulkAclRequest:
+      type: object
+      required: [ids]
+      additionalProperties: false
+      description: At least one of `revoke` and `grant` is required.
+      minProperties: 2
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        revoke:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AclRevoke'
+        grant:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AclGrant'
+    BulkSkip:
+      type: object
+      required: [id, reason]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [not-found, forbidden, deleted, not-deleted]
+    BulkResult:
+      type: object
+      required: [done, skipped]
+      properties:
+        done:
+          type: array
+          items:
+            type: string
+            format: uuid
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkSkip'
     AclEntry:
       type: object
       required: [principal, permission]

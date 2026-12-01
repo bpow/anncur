@@ -1,5 +1,6 @@
 import { aclHandlers } from './acl.js';
 import { applicationHandlers } from './applications.js';
+import { bulkHandlers } from './bulk.js';
 import type { AppContext, Handlers } from './context.js';
 import { documentHandlers } from './documents.js';
 import { eventHandlers } from './events.js';
@@ -20,6 +21,7 @@ export function createHandlers(ctx: AppContext): Handlers {
     ...protocolHandlers(ctx),
     ...searchHandlers(ctx),
     ...aclHandlers(ctx),
+    ...bulkHandlers(ctx),
     ...profileHandlers(ctx),
     ...ontologyHandlers(ctx),
     ...documentHandlers(ctx),
