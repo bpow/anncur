@@ -219,6 +219,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/x/annotations/bulk-replace-term": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace an ontology term in many annotations
+         * @description In the structured bodies of each listed annotation the caller may update, replaces every term object (`{id, label}`) whose id is `from` with `to`. Without `to.label`, the loaded ontology's label is used. `from` and `to.id` must share a CURIE prefix. Annotations that don't name `from` are skipped as `unchanged`; others are skipped as for `bulkDeleteAnnotations`, `forbidden` meaning the caller cannot update it (ADR 0043).
+         */
+        post: operations["bulkReplaceTerm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add and remove tags on many annotations
+         * @description On each listed annotation the caller may update, removes the `remove` tags and adds the `add` tags it lacks. A tag is a `TextualBody` with purpose `tagging`. Annotations left as they were are skipped as `unchanged` (ADR 0043).
+         */
+        post: operations["bulkUpdateTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer annotations to another user
+         * @description Administrators only. Makes the active user `to` the creator of each listed annotation, deleted ones included, whatever its ACL: they gain the creator's four permissions and the previous creator loses all of theirs. Annotations `to` already created are skipped as `unchanged`, and ids that name no annotation as `not-found` (ADR 0043).
+         */
+        post: operations["bulkTransferAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export annotations
+         * @description Returns the listed annotations the caller may read, deleted ones left out, as a W3C `AnnotationCollection` (`jsonld`) or as a table with one row per structured body (`tsv`, ADR 0043). Nothing changes; it is a POST so that 500 ids fit.
+         */
+        post: operations["exportAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/x/profiles": {
         parameters: {
             query?: never;
@@ -871,6 +951,8 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** @description A CURIE naming an ontology term. */
+        TermId: string;
         /** @description Up to 500 distinct annotation identifiers. */
         AnnotationIds: string[];
         BulkIds: {
@@ -898,13 +980,67 @@ export interface components {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            reason: "not-found" | "forbidden" | "deleted" | "not-deleted";
+            reason: "not-found" | "forbidden" | "deleted" | "not-deleted" | "unchanged";
         } & {
             [key: string]: unknown;
         };
         BulkResult: {
             done: string[];
             skipped: components["schemas"]["BulkSkip"][];
+        } & {
+            [key: string]: unknown;
+        };
+        BulkTermRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            from: components["schemas"]["TermId"];
+            to: {
+                id: components["schemas"]["TermId"];
+                label?: string;
+            } & {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description At least one of `add` and `remove` is required. */
+        BulkTagsRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            add?: components["schemas"]["TagList"];
+            remove?: components["schemas"]["TagList"];
+        } & {
+            [key: string]: unknown;
+        };
+        TagList: string[];
+        BulkTransferRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            /**
+             * Format: uuid
+             * @description The user who becomes the creator.
+             */
+            to: string;
+        } & {
+            [key: string]: unknown;
+        };
+        ExportRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            /** @enum {string} */
+            format: "jsonld" | "tsv";
+        } & {
+            [key: string]: unknown;
+        };
+        ExportCollection: {
+            "@context": string;
+            /** @constant */
+            type: "AnnotationCollection";
+            total: number;
+            first: {
+                /** @constant */
+                type: "AnnotationPage";
+                startIndex?: number;
+                items: components["schemas"]["Annotation"][];
+            } & {
+                [key: string]: unknown;
+            };
         } & {
             [key: string]: unknown;
         };
@@ -1780,12 +1916,19 @@ export type SearchResults = components['schemas']['SearchResults'];
 export type PrincipalKind = components['schemas']['PrincipalKind'];
 export type PrincipalRef = components['schemas']['PrincipalRef'];
 export type AclGrant = components['schemas']['AclGrant'];
+export type TermId = components['schemas']['TermId'];
 export type AnnotationIds = components['schemas']['AnnotationIds'];
 export type BulkIds = components['schemas']['BulkIds'];
 export type AclRevoke = components['schemas']['AclRevoke'];
 export type BulkAclRequest = components['schemas']['BulkAclRequest'];
 export type BulkSkip = components['schemas']['BulkSkip'];
 export type BulkResult = components['schemas']['BulkResult'];
+export type BulkTermRequest = components['schemas']['BulkTermRequest'];
+export type BulkTagsRequest = components['schemas']['BulkTagsRequest'];
+export type TagList = components['schemas']['TagList'];
+export type BulkTransferRequest = components['schemas']['BulkTransferRequest'];
+export type ExportRequest = components['schemas']['ExportRequest'];
+export type ExportCollection = components['schemas']['ExportCollection'];
 export type AclEntry = components['schemas']['AclEntry'];
 export type BodyProfileInput = components['schemas']['BodyProfileInput'];
 export type BodyProfile = components['schemas']['BodyProfile'];
@@ -2092,6 +2235,10 @@ export interface operations {
                 state?: components["schemas"]["AnchoringState"];
                 /** @description Replies to this annotation. */
                 parent?: string;
+                /** @description A tag, as a `TextualBody` with purpose `tagging`. */
+                tag?: string;
+                /** @description An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a structured body (ADR 0043). */
+                term?: components["schemas"]["TermId"];
                 /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
                 principal?: string;
                 /** @description `true` for deleted annotations instead of live ones, limited to those the caller may delete (and so restore). */
@@ -2288,6 +2435,88 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    bulkReplaceTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTermRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    bulkUpdateTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTagsRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    bulkTransferAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTransferRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    exportAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description The export, offered as a download */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/ld+json": components["schemas"]["ExportCollection"];
+                    "text/tab-separated-values": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
         };
     };
     listProfiles: {
