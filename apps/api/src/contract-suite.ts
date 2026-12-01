@@ -180,7 +180,7 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
       const schema = content?.schema;
       if (!schema) return;
       const validate = ajv.compile(schema);
-      const ok = validate(res.json());
+      const ok = validate(mediaType.startsWith('text/') ? res.body : res.json());
       expect(
         ok,
         `${operation.operationId} ${res.statusCode}: ${JSON.stringify(validate.errors)}`,
@@ -664,6 +664,86 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
             ids: [NIL],
             grant: [{ principal: PUBLIC_PRINCIPAL_ID, permission: 'update' }],
           },
+        }),
+      },
+    ]);
+
+    run('bulkReplaceTerm', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-replace-term',
+          payload: { ids: [NIL], from: 'HP:0001638', to: { id: 'HP:0001639' } },
+        }),
+      },
+      {
+        name: '400 across ontologies',
+        as: alice,
+        status: 400,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-replace-term',
+          payload: { ids: [NIL], from: 'HP:0001638', to: { id: 'GO:0007507', label: 'x' } },
+        }),
+      },
+    ]);
+    run('bulkUpdateTags', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-tags',
+          payload: { ids: [NIL], add: ['review'] },
+        }),
+      },
+    ]);
+    run('bulkTransferAnnotations', [
+      {
+        name: 'reports what it skipped',
+        as: root,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-transfer',
+          payload: { ids: [NIL], to: state['aliceId'] },
+        }),
+      },
+      {
+        name: '403 for others',
+        as: alice,
+        status: 403,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-transfer',
+          payload: { ids: [NIL], to: state['aliceId'] },
+        }),
+      },
+    ]);
+    run('exportAnnotations', [
+      {
+        name: 'as JSON-LD',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/export',
+          payload: { ids: [state['annotationId']], format: 'jsonld' },
+        }),
+        then: (res) => expect(res.json<{ total: number }>().total).toBe(1),
+      },
+      {
+        name: 'as TSV',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/export',
+          payload: { ids: [state['annotationId']], format: 'tsv' },
         }),
       },
     ]);
