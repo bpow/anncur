@@ -131,6 +131,16 @@ describe.skipIf(!databaseUrl)('access control', () => {
     }
   });
 
+  it("searches by one of the caller's own principals and refuses any other", async () => {
+    const byCurators = `/x/search?principal=${curators}`;
+    expect(await searchIds(carol, byCurators)).toEqual([(anns['curators'] as Created).iri]);
+    const refused = await ctx.as(bob, { method: 'GET', url: byCurators });
+    expect(refused.statusCode).toBe(403);
+    expect(await searchIds(bob, `/x/search?principal=${PUBLIC_PRINCIPAL_ID}`)).toEqual([
+      (anns['public'] as Created).iri,
+    ]);
+  });
+
   it('reports the permissions each caller holds', async () => {
     const forAlice = await ctx.as(alice, {
       method: 'GET',
@@ -314,5 +324,12 @@ describe.skipIf(!databaseUrl)('access control', () => {
     expect(await searchIds(bob, `/x/search?uri=${encodeURIComponent(PAGE)}`)).not.toContain(
       shared.iri,
     );
+  });
+
+  it('lists deleted annotations only to those who may delete them', async () => {
+    const shared = anns['authenticated'] as Created;
+    expect(await searchIds(alice, '/x/search?deleted=true')).toContain(shared.iri);
+    expect(await searchIds(alice, '/x/search')).not.toContain(shared.iri);
+    expect(await searchIds(bob, '/x/search?deleted=true')).toEqual([]);
   });
 });

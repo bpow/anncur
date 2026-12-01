@@ -29,11 +29,15 @@ export interface SearchFilters {
   creator?: string | undefined;
   state?: AnchoringState | undefined;
   parent?: string | undefined;
+  /** Readable by this principal; the route only accepts the caller's own. */
+  principal?: string | undefined;
   since?: string | undefined;
   until?: string | undefined;
 }
 
 export interface ListOptions extends SearchFilters {
+  /** Deleted annotations the caller may delete, instead of live ones. */
+  deleted?: boolean | undefined;
   sort?: 'created' | 'modified' | undefined;
   order?: 'asc' | 'desc' | undefined;
   limit: number;
@@ -143,10 +147,16 @@ export class AnnotationStore {
    * (docs/performance.md).
    */
   listQueries(caller: Caller, options: ListOptions) {
-    const matched = applyFilters(
-      this.visible(this.db, caller).where('annotations.deleted_at', 'is', null),
-      options,
-    ).select(['annotations.id', 'annotations.created_at', 'annotations.updated_at']);
+    const base = options.deleted
+      ? this.visible(this.db, caller)
+          .where('annotations.deleted_at', 'is not', null)
+          .where(hasPermission(caller.principalIds, 'delete'))
+      : this.visible(this.db, caller).where('annotations.deleted_at', 'is', null);
+    const matched = applyFilters(base, options).select([
+      'annotations.id',
+      'annotations.created_at',
+      'annotations.updated_at',
+    ]);
     const column = options.sort === 'modified' ? 'updated_at' : 'created_at';
     const order = options.order ?? 'desc';
     const page = this.db
@@ -174,7 +184,11 @@ export class AnnotationStore {
         ).as('ids'),
       ]);
     const records = (ids: string[]) =>
-      this.byIds(ids, caller).where('annotations.deleted_at', 'is', null);
+      this.byIds(ids, caller).where(
+        'annotations.deleted_at',
+        options.deleted ? 'is not' : 'is',
+        null,
+      );
     return { page, records };
   }
 
@@ -448,6 +462,7 @@ function applyFilters(query: AnnotationQuery, f: SearchFilters): AnnotationQuery
   if (f.documentId !== undefined) q = q.where('annotations.document_id', '=', f.documentId);
   if (f.creator !== undefined) q = q.where('annotations.created_by', '=', f.creator);
   if (f.parent !== undefined) q = q.where('annotations.parent_id', '=', f.parent);
+  if (f.principal !== undefined) q = q.where(hasPermission([f.principal], 'read'));
   if (f.motivation !== undefined) {
     q = q.where(sql<boolean>`${f.motivation} = any(annotations.motivation)`);
   }

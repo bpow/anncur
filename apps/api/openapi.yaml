@@ -339,6 +339,22 @@ paths:
           schema:
             type: string
             format: uuid
+        - name: principal
+          in: query
+          description: >-
+            Annotations this principal may read. Only the caller's own principals are accepted:
+            the caller, their groups, `authenticated` and `public`; any other is 403.
+          schema:
+            type: string
+            format: uuid
+        - name: deleted
+          in: query
+          description: >-
+            `true` for deleted annotations instead of live ones, limited to those the caller may
+            delete (and so restore).
+          schema:
+            type: boolean
+            default: false
         - name: since
           in: query
           description: Modified at or after this time.
@@ -376,6 +392,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /x/annotations/{id}/acl:
     parameters:
