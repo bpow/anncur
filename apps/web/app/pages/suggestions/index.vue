@@ -6,6 +6,7 @@ import { useApi } from '../../api/client';
 import ConfirmDialog from '../../components/ConfirmDialog.vue';
 import ProblemAlert from '../../components/ProblemAlert.vue';
 import ResultPager from '../../components/ResultPager.vue';
+import StaleRegion from '../../components/StaleRegion.vue';
 import { useAction, useRequest } from '../../composables/request';
 import { formatDate } from '../../util/time';
 
@@ -73,7 +74,7 @@ async function remove(batch: SuggestionBatchSummary): Promise<void> {
         </select>
       </label>
     </form>
-    <template v-if="batches.data.value && group">
+    <StaleRegion v-if="batches.data.value && group" :stale="batches.stale.value">
       <table>
         <thead>
           <tr>
@@ -122,7 +123,7 @@ async function remove(batch: SuggestionBatchSummary): Promise<void> {
         :limit="LIMIT"
         @change="page"
       />
-    </template>
+    </StaleRegion>
     <p v-else-if="batches.pending.value || me.pending.value" class="muted">Loading…</p>
   </section>
 </template>
