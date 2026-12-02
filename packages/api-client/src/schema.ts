@@ -109,6 +109,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/x/search/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search annotations, grouped by document
+         * @description Takes the filters of `GET /x/search` and returns the documents that have matching annotations, each with how many, ordered by their latest matching annotation (ADR 0045). Annotations without a document form one item without `document`.
+         */
+        get: operations["searchDocuments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/x/annotations/{id}/acl": {
         parameters: {
             query?: never;
@@ -951,6 +971,24 @@ export interface components {
         SearchResults: {
             total: number;
             items: components["schemas"]["Annotation"][];
+        } & {
+            [key: string]: unknown;
+        };
+        DocumentSearchResults: {
+            /** @description The number of items, documents and the one without a document. */
+            total: number;
+            items: ({
+                document?: components["schemas"]["Document"];
+                /** @description Matching annotations on this document. */
+                count: number;
+                /**
+                 * Format: date-time
+                 * @description Creation or modification time, as `sort` says, of the latest matching annotation.
+                 */
+                latest: string;
+            } & {
+                [key: string]: unknown;
+            })[];
         } & {
             [key: string]: unknown;
         };
@@ -1906,6 +1944,40 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
+        searchUri: string;
+        searchDocument: string;
+        /** @description Full-text query over textual bodies and quoted text. */
+        searchText: string;
+        searchMotivation: components["schemas"]["Motivation"];
+        /** @description Body purpose. */
+        searchPurpose: components["schemas"]["Motivation"];
+        /** @description Profile IRI of a `StructuredBody`. */
+        searchProfile: string;
+        /** @description User identifier. */
+        searchCreator: string;
+        /** @description Anchoring state of at least one target. */
+        searchState: components["schemas"]["AnchoringState"];
+        /** @description Replies to this annotation. */
+        searchParent: string;
+        /** @description A tag, as a `TextualBody` with purpose `tagging`. */
+        searchTag: string;
+        /** @description Match `tag` regardless of case. */
+        searchTagIgnoreCase: boolean;
+        /** @description Match tags that contain `tag` rather than equal it. */
+        searchTagSubstring: boolean;
+        /** @description An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a structured body (ADR 0043). */
+        searchTerm: components["schemas"]["TermId"];
+        /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
+        searchPrincipal: string;
+        /** @description `true` for deleted annotations instead of live ones, limited to those the caller may delete (and so restore). */
+        searchDeleted: boolean;
+        /** @description Modified at or after this time. */
+        searchSince: string;
+        /** @description Modified before this time. */
+        searchUntil: string;
+        searchSort: "created" | "modified";
+        searchOrder: "asc" | "desc";
         annotationId: string;
         userId: string;
         batchId: string;
@@ -1947,6 +2019,7 @@ export type Problem = components['schemas']['Problem'];
 export type AnnotationCollection = components['schemas']['AnnotationCollection'];
 export type AnnotationPage = components['schemas']['AnnotationPage'];
 export type SearchResults = components['schemas']['SearchResults'];
+export type DocumentSearchResults = components['schemas']['DocumentSearchResults'];
 export type PrincipalKind = components['schemas']['PrincipalKind'];
 export type PrincipalRef = components['schemas']['PrincipalRef'];
 export type AclGrant = components['schemas']['AclGrant'];
@@ -2040,6 +2113,25 @@ export type ResponseConflict = components['responses']['Conflict'];
 export type ResponsePreconditionFailed = components['responses']['PreconditionFailed'];
 export type ResponsePreconditionRequired = components['responses']['PreconditionRequired'];
 export type ResponseUnprocessableContent = components['responses']['UnprocessableContent'];
+export type ParameterSearchUri = components['parameters']['searchUri'];
+export type ParameterSearchDocument = components['parameters']['searchDocument'];
+export type ParameterSearchText = components['parameters']['searchText'];
+export type ParameterSearchMotivation = components['parameters']['searchMotivation'];
+export type ParameterSearchPurpose = components['parameters']['searchPurpose'];
+export type ParameterSearchProfile = components['parameters']['searchProfile'];
+export type ParameterSearchCreator = components['parameters']['searchCreator'];
+export type ParameterSearchState = components['parameters']['searchState'];
+export type ParameterSearchParent = components['parameters']['searchParent'];
+export type ParameterSearchTag = components['parameters']['searchTag'];
+export type ParameterSearchTagIgnoreCase = components['parameters']['searchTagIgnoreCase'];
+export type ParameterSearchTagSubstring = components['parameters']['searchTagSubstring'];
+export type ParameterSearchTerm = components['parameters']['searchTerm'];
+export type ParameterSearchPrincipal = components['parameters']['searchPrincipal'];
+export type ParameterSearchDeleted = components['parameters']['searchDeleted'];
+export type ParameterSearchSince = components['parameters']['searchSince'];
+export type ParameterSearchUntil = components['parameters']['searchUntil'];
+export type ParameterSearchSort = components['parameters']['searchSort'];
+export type ParameterSearchOrder = components['parameters']['searchOrder'];
 export type ParameterAnnotationId = components['parameters']['annotationId'];
 export type ParameterUserId = components['parameters']['userId'];
 export type ParameterBatchId = components['parameters']['batchId'];
@@ -2256,39 +2348,39 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
-                uri?: string;
-                document?: string;
+                uri?: components["parameters"]["searchUri"];
+                document?: components["parameters"]["searchDocument"];
                 /** @description Full-text query over textual bodies and quoted text. */
-                text?: string;
-                motivation?: components["schemas"]["Motivation"];
+                text?: components["parameters"]["searchText"];
+                motivation?: components["parameters"]["searchMotivation"];
                 /** @description Body purpose. */
-                purpose?: components["schemas"]["Motivation"];
+                purpose?: components["parameters"]["searchPurpose"];
                 /** @description Profile IRI of a `StructuredBody`. */
-                profile?: string;
+                profile?: components["parameters"]["searchProfile"];
                 /** @description User identifier. */
-                creator?: string;
+                creator?: components["parameters"]["searchCreator"];
                 /** @description Anchoring state of at least one target. */
-                state?: components["schemas"]["AnchoringState"];
+                state?: components["parameters"]["searchState"];
                 /** @description Replies to this annotation. */
-                parent?: string;
+                parent?: components["parameters"]["searchParent"];
                 /** @description A tag, as a `TextualBody` with purpose `tagging`. */
-                tag?: string;
+                tag?: components["parameters"]["searchTag"];
                 /** @description Match `tag` regardless of case. */
-                tagIgnoreCase?: boolean;
+                tagIgnoreCase?: components["parameters"]["searchTagIgnoreCase"];
                 /** @description Match tags that contain `tag` rather than equal it. */
-                tagSubstring?: boolean;
+                tagSubstring?: components["parameters"]["searchTagSubstring"];
                 /** @description An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a structured body (ADR 0043). */
-                term?: components["schemas"]["TermId"];
+                term?: components["parameters"]["searchTerm"];
                 /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
-                principal?: string;
+                principal?: components["parameters"]["searchPrincipal"];
                 /** @description `true` for deleted annotations instead of live ones, limited to those the caller may delete (and so restore). */
-                deleted?: boolean;
+                deleted?: components["parameters"]["searchDeleted"];
                 /** @description Modified at or after this time. */
-                since?: string;
+                since?: components["parameters"]["searchSince"];
                 /** @description Modified before this time. */
-                until?: string;
-                sort?: "created" | "modified";
-                order?: "asc" | "desc";
+                until?: components["parameters"]["searchUntil"];
+                sort?: components["parameters"]["searchSort"];
+                order?: components["parameters"]["searchOrder"];
                 limit?: components["parameters"]["limit"];
                 offset?: components["parameters"]["offset"];
             };
@@ -2305,6 +2397,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResults"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    searchDocuments: {
+        parameters: {
+            query?: {
+                /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
+                uri?: components["parameters"]["searchUri"];
+                document?: components["parameters"]["searchDocument"];
+                /** @description Full-text query over textual bodies and quoted text. */
+                text?: components["parameters"]["searchText"];
+                motivation?: components["parameters"]["searchMotivation"];
+                /** @description Body purpose. */
+                purpose?: components["parameters"]["searchPurpose"];
+                /** @description Profile IRI of a `StructuredBody`. */
+                profile?: components["parameters"]["searchProfile"];
+                /** @description User identifier. */
+                creator?: components["parameters"]["searchCreator"];
+                /** @description Anchoring state of at least one target. */
+                state?: components["parameters"]["searchState"];
+                /** @description Replies to this annotation. */
+                parent?: components["parameters"]["searchParent"];
+                /** @description A tag, as a `TextualBody` with purpose `tagging`. */
+                tag?: components["parameters"]["searchTag"];
+                /** @description Match `tag` regardless of case. */
+                tagIgnoreCase?: components["parameters"]["searchTagIgnoreCase"];
+                /** @description Match tags that contain `tag` rather than equal it. */
+                tagSubstring?: components["parameters"]["searchTagSubstring"];
+                /** @description An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a structured body (ADR 0043). */
+                term?: components["parameters"]["searchTerm"];
+                /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
+                principal?: components["parameters"]["searchPrincipal"];
+                /** @description `true` for deleted annotations instead of live ones, limited to those the caller may delete (and so restore). */
+                deleted?: components["parameters"]["searchDeleted"];
+                /** @description Modified at or after this time. */
+                since?: components["parameters"]["searchSince"];
+                /** @description Modified before this time. */
+                until?: components["parameters"]["searchUntil"];
+                sort?: components["parameters"]["searchSort"];
+                order?: components["parameters"]["searchOrder"];
+                limit?: components["parameters"]["limit"];
+                offset?: components["parameters"]["offset"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Documents with matching annotations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentSearchResults"];
                 };
             };
             400: components["responses"]["BadRequest"];
