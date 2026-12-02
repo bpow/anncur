@@ -448,6 +448,14 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
     expect(twice.statusCode).toBe(400);
   });
 
+  it("keeps the creator's permissions whatever the case of a revoked principal", async () => {
+    const id = await create(alice, 'upper principal');
+    await ok(alice, 'acl', { ids: [id], revoke: [{ principal: aliceId.toUpperCase() }] });
+    expect(await aclOf(id)).toEqual(
+      ['delete', 'read', 'share', 'update'].map((p) => `${aliceId}/${p}`),
+    );
+  });
+
   it('exports what the caller may read, as JSON-LD or TSV', async () => {
     const mine = await create(alice, 'exported', individual([{ id: 'HP:0001639', label: 'HCM' }]));
     const hidden = await create(bob, 'hidden');

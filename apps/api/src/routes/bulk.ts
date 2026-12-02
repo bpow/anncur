@@ -20,7 +20,7 @@ import { parseAnnotationInput, type ParsedAnnotation } from '../annotations/inpu
 import { toAnnotation } from '../annotations/serialize.js';
 import { requireAdmin, requireUser } from '../auth/plugin.js';
 import { Problem, badRequest } from '../problems.js';
-import { checkPrincipals, checkPseudoGrants, recordAclChanges } from './acl.js';
+import { checkPrincipals, checkPseudoGrants, lowerPrincipal, recordAclChanges } from './acl.js';
 import type { AppContext, Handlers } from './context.js';
 import { ANNOTATION_PROFILE } from './protocol.js';
 
@@ -104,7 +104,10 @@ export function bulkHandlers(ctx: AppContext): Handlers {
 
     async bulkUpdateAcl(request) {
       const caller = requireUser(request);
-      const { ids, revoke = [], grant = [] } = request.body as BulkAclRequest;
+      const body = request.body as BulkAclRequest;
+      const { ids } = body;
+      const revoke = (body.revoke ?? []).map(lowerPrincipal);
+      const grant = (body.grant ?? []).map(lowerPrincipal);
       checkPseudoGrants(grant);
       await checkPrincipals(db, [...new Set([...revoke, ...grant].map((g) => g.principal))]);
       return runBulk(db, ids, caller, { permission: 'share', ...LIVE }, async (trx, targets) => {
@@ -268,7 +271,8 @@ export function bulkHandlers(ctx: AppContext): Handlers {
 
     async bulkTransferAnnotations(request) {
       const caller = requireAdmin(request);
-      const { ids, to } = request.body as BulkTransferRequest;
+      const { ids, to: requested } = request.body as BulkTransferRequest;
+      const to = requested.toLowerCase();
       const user = await db
         .selectFrom('users')
         .select('principal_id')

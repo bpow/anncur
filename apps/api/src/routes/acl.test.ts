@@ -296,6 +296,20 @@ describe.skipIf(!databaseUrl)('access control', () => {
       url: `/x/annotations/${pub.id}/acl/${aliceId}/read`,
     });
     expect(revokeSelf.statusCode).toBe(403);
+    const revokeSelfUpper = await ctx.as(alice, {
+      method: 'DELETE',
+      url: `/x/annotations/${pub.id}/acl/${aliceId.toUpperCase()}/read`,
+    });
+    expect(revokeSelfUpper.statusCode).toBe(403);
+    const replaceUpper = await ctx.as(alice, {
+      method: 'PUT',
+      url: `/x/annotations/${pub.id}/acl`,
+      payload: [
+        { principal: aliceId.toUpperCase(), permission: 'read' },
+        { principal: bobId.toUpperCase(), permission: 'read' },
+      ],
+    });
+    expect(replaceUpper.statusCode).toBe(200);
     const revoke = await ctx.as(alice, {
       method: 'DELETE',
       url: `/x/annotations/${pub.id}/acl/${bobId}/read`,
