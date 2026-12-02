@@ -48,6 +48,11 @@ export interface ListOptions extends SearchFilters {
   offset: number;
 }
 
+export interface DocumentGroups {
+  total: number;
+  items: { documentId: string | null; count: number; latest: Date }[];
+}
+
 export interface ListResult {
   total: number;
   modified: Date | null;
@@ -151,22 +156,12 @@ export class AnnotationStore {
    * (docs/performance.md).
    */
   listQueries(caller: Caller, options: ListOptions) {
-    const base = options.deleted
-      ? this.visible(this.db, caller)
-          .where('annotations.deleted_at', 'is not', null)
-          .where(hasPermission(caller.principalIds, 'delete'))
-      : this.visible(this.db, caller).where('annotations.deleted_at', 'is', null);
-    const matched = applyFilters(base, options).select([
-      'annotations.id',
-      'annotations.created_at',
-      'annotations.updated_at',
-    ]);
     const column = options.sort === 'modified' ? 'updated_at' : 'created_at';
     const order = options.order ?? 'desc';
     const page = this.db
       .with(
         (cte) => cte('matched').materialized(),
-        () => matched,
+        () => this.matched(caller, options),
       )
       .selectNoFrom((eb) => [
         eb
@@ -194,6 +189,70 @@ export class AnnotationStore {
         null,
       );
     return { page, records };
+  }
+
+  /** The annotations a listing or grouping covers: the caller's, filtered. */
+  private matched(caller: Caller, options: ListOptions) {
+    const base = options.deleted
+      ? this.visible(this.db, caller)
+          .where('annotations.deleted_at', 'is not', null)
+          .where(hasPermission(caller.principalIds, 'delete'))
+      : this.visible(this.db, caller).where('annotations.deleted_at', 'is', null);
+    return applyFilters(base, options).select([
+      'annotations.id',
+      'annotations.document_id',
+      'annotations.created_at',
+      'annotations.updated_at',
+    ]);
+  }
+
+  /**
+   * The matching annotations grouped by document (ADR 0045): the number of
+   * groups and a page of them, each with its count and latest annotation,
+   * ordered by that. Annotations without a document form one group.
+   */
+  async groupByDocument(caller: Caller, options: ListOptions): Promise<DocumentGroups> {
+    const column = options.sort === 'modified' ? 'updated_at' : 'created_at';
+    const order = options.order ?? 'desc';
+    const row = await this.db
+      .with(
+        (cte) => cte('matched').materialized(),
+        () => this.matched(caller, options),
+      )
+      .with('groups', (db) =>
+        db
+          .selectFrom('matched')
+          .select((e) => [
+            'matched.document_id',
+            e.fn.countAll<string>().as('count'),
+            e.fn.max(`matched.${column}`).as('latest'),
+          ])
+          .groupBy('matched.document_id'),
+      )
+      .selectNoFrom((eb) => [
+        eb
+          .selectFrom('groups')
+          .select((e) => e.fn.countAll<string>().as('total'))
+          .as('total'),
+        jsonArrayFrom(
+          eb
+            .selectFrom('groups')
+            .selectAll()
+            .orderBy('latest', order)
+            .orderBy(sql`document_id ${sql.raw(order)} nulls last`)
+            .limit(options.limit)
+            .offset(options.offset),
+        ).as('groups'),
+      ])
+      .executeTakeFirstOrThrow();
+    return {
+      total: Number(row.total ?? 0),
+      items: row.groups.map((g) => ({
+        documentId: g.document_id,
+        count: Number(g.count),
+        latest: new Date(g.latest),
+      })),
+    };
   }
 
   /** The annotations among `ids` the caller may read, deleted ones included, by id. */
