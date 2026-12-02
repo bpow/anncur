@@ -197,6 +197,18 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
     expect((await aclOf(id)).filter((e) => e.startsWith(groupA))).toEqual([`${groupA}/read`]);
   });
 
+  it('reports an ACL the request leaves as it was as unchanged, with no event', async () => {
+    const id = await create(alice);
+    await grant(alice, id, groupA, 'read');
+    const again = await ok(alice, 'acl', {
+      ids: [id],
+      grant: [{ principal: groupA, permission: 'read' }],
+      revoke: [{ principal: groupB }],
+    });
+    expect(again).toEqual({ done: [], skipped: [{ id, reason: 'unchanged' }] });
+    expect(await eventsFor([id])).toEqual([`${id}/created`, `${id}/updated`]);
+  });
+
   it('refuses bad requests as a whole', async () => {
     const id = await create(alice);
     const cases: [string, object, number][] = [
