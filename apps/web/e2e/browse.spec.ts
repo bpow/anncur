@@ -83,6 +83,38 @@ test('alice tags annotations and exports the tagged ones', async ({ page, reques
   expect(cleaned.ok()).toBe(true);
 });
 
+test('alice finds annotations by part of a tag, ignoring case', async ({ page, request }) => {
+  const headers = { authorization: `Bearer ${await accessToken('alice')}` };
+  const { uri, ids } = await annotate(request, headers);
+  const tag = `Needs-Review-${Date.now()}`;
+  const tagged = await request.post('/x/annotations/bulk-tags', {
+    headers,
+    data: { ids, add: [tag] },
+  });
+  expect(tagged.ok()).toBe(true);
+
+  await page.goto(`/browse?view=annotations&uri=${encodeURIComponent(uri)}`);
+  await signInAsAlice(page);
+  const field = page.getByRole('textbox', { name: 'Tag', exact: true });
+  await field.fill('needs-review');
+  const rows = page.getByRole('checkbox', { name: /^Select [0-9a-f-]{36}$/ });
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText('No annotations match.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Ignore case' }).click();
+  await page.getByRole('button', { name: 'Match part of a tag' }).click();
+  await expect(page.getByRole('button', { name: 'Ignore case' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page).toHaveURL(/tagIgnoreCase=true/);
+  await expect(rows).toHaveCount(2);
+
+  const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
+  expect(cleaned.ok()).toBe(true);
+});
+
 test('alice keeps her selection across pages until the filters change', async ({
   page,
   request,
