@@ -2,7 +2,7 @@ import type { SuggestionBatchSummary } from '@anncur/api-client';
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { API_KEY } from '../../api/client';
-import { fakeApi, json, noContent, type FakeApi } from '../../test/fake-api';
+import { fakeApi, gate, json, noContent, type FakeApi } from '../../test/fake-api';
 import { setRouteQuery } from '../../test/nuxt-imports';
 import Suggestions from './index.vue';
 
@@ -25,13 +25,17 @@ const summary = (id: string, title: string): SuggestionBatchSummary => ({
 describe('the suggestions worklist', () => {
   let api: FakeApi;
   let batches: SuggestionBatchSummary[];
+  /** Holds batch listings, as a slow server would. */
+  let slow: ReturnType<typeof gate>;
 
   beforeEach(() => {
     setRouteQuery({});
     batches = [summary('11111111-1111-4111-8111-111111111111', 'A family with cardiomyopathy')];
-    api = fakeApi(({ method, url }) => {
+    slow = gate();
+    api = fakeApi(async ({ method, url }) => {
       if (url.pathname === '/x/me') return json({ id: 'u1', groups: [CURATORS, REVIEWERS] });
       if (method === 'GET' && url.pathname === '/x/suggestion-batches') {
+        await slow.wait();
         const mine = url.searchParams.get('group') === CURATORS.id ? batches : [];
         return json({ total: mine.length, items: mine });
       }
@@ -42,7 +46,11 @@ describe('the suggestions worklist', () => {
       return undefined;
     });
   });
+  /** Unmounted after each test: a page left mounted would react to the next test's route. */
+  let mounted: VueWrapper | undefined;
   afterEach(() => {
+    mounted?.unmount();
+    mounted = undefined;
     document.body.innerHTML = '';
   });
 
@@ -52,6 +60,7 @@ describe('the suggestions worklist', () => {
       global: { provide: { [API_KEY as symbol]: api.client } },
       attachTo: document.body,
     });
+    mounted = wrapper;
     return wrapper;
   }
 
@@ -88,5 +97,22 @@ describe('the suggestions worklist', () => {
       '/x/suggestion-batches/11111111-1111-4111-8111-111111111111',
     );
     expect(wrapper.text()).toContain('Nothing waits for review.');
+  });
+
+  it("keeps the previous group's batches out of reach while the next group's load", async () => {
+    const wrapper = mountPage();
+    await flushPromises();
+    const discard = () => wrapper.findAll('button').find((b) => b.text() === 'Discard');
+    expect(discard()?.element.closest('[inert]')).toBeNull();
+
+    slow.close();
+    await wrapper.find('select[name="group"]').setValue(REVIEWERS.id);
+    await flushPromises();
+    expect(discard()?.element.closest('[inert]')).not.toBeNull();
+
+    slow.open();
+    await flushPromises();
+    expect(wrapper.text()).toContain('Nothing waits for review.');
+    expect(wrapper.find('[inert]').exists()).toBe(false);
   });
 });
