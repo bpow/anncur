@@ -163,6 +163,7 @@ export function bulkHandlers(ctx: AppContext): Handlers {
       if (label === undefined) {
         throw badRequest(`${to.id} is not a loaded term; give its label`);
       }
+      const registry = await profiles.registry();
       return runBulk(db, ids, caller, { permission: 'update', ...LIVE }, async (trx, targets) => {
         const rows = await trx
           .selectFrom('bodies')
@@ -186,7 +187,10 @@ export function bulkHandlers(ctx: AppContext): Handlers {
             });
           }
         }
-        await profiles.validateBodies(updates.map((u) => u.body as Body));
+        await profiles.validateBodies(
+          updates.map((u) => u.body as Body),
+          registry,
+        );
         for (const u of updates) {
           await trx
             .updateTable('bodies')

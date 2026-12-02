@@ -410,7 +410,7 @@ export class SuggestionStore {
         return iri;
       });
     });
-    await this.profiles.validateBodies(parsed.bodies);
+    await this.profiles.validateBodies(parsed.bodies, registry);
     return this.annotations.createIn(trx, parsed, caller);
   }
 
