@@ -321,6 +321,8 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
   position: sticky;
   top: 0;
   z-index: 5;
+  background: var(--bg);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
 }
 
 .row {
