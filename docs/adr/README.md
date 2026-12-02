@@ -55,3 +55,4 @@ An architecture decision record (ADR) captures one decision that shapes the syst
 | [0041](0041-discarding-a-suggestion-batch.md) | Members of a group may discard a whole suggestion batch | Accepted |
 | [0042](0042-bulk-annotation-operations.md) | Bulk delete, restore and ACL changes act on a list of annotation ids | Proposed |
 | [0043](0043-bulk-terms-tags-ownership-export.md) | Bulk term replacement, tags, ownership transfer and export | Proposed |
+| [0044](0044-batch-create.md) | Annotations can be created in batches of up to 100, all or none | Proposed |
