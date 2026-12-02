@@ -1,14 +1,14 @@
 /**
- * Alice selects her annotations on the browse page, deletes them in bulk
- * and undoes it (ADR 0042); the result is checked through the API with her
- * own token.
+ * Alice selects her annotations on the browse page and acts on them in bulk:
+ * deletes and undoes it (ADR 0042), tags them and exports the tagged ones
+ * (ADR 0043). Results are checked through the API with her own token.
  */
-import { expect, test } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { accessToken } from '../../api/src/test/e2e-auth.ts';
 import { expectNoViolations, signInAsAlice } from './helpers.ts';
 
-test('alice deletes annotations in bulk and undoes it', async ({ page, request }) => {
-  const headers = { authorization: `Bearer ${await accessToken('alice')}` };
+async function annotate(request: APIRequestContext, headers: Record<string, string>) {
   const uri = `https://e2e.example/bulk/${Date.now()}`;
   const ids: string[] = [];
   for (const text of ['first', 'second']) {
@@ -25,6 +25,12 @@ test('alice deletes annotations in bulk and undoes it', async ({ page, request }
     expect(made.status()).toBe(201);
     ids.push(((await made.json()) as { id: string }).id.split('/').pop() as string);
   }
+  return { uri, ids };
+}
+
+test('alice deletes annotations in bulk and undoes it', async ({ page, request }) => {
+  const headers = { authorization: `Bearer ${await accessToken('alice')}` };
+  const { uri, ids } = await annotate(request, headers);
   const status = async (id: string) =>
     (await request.get(`/annotations/${id}`, { headers })).status();
 
@@ -47,6 +53,32 @@ test('alice deletes annotations in bulk and undoes it', async ({ page, request }
   for (const id of ids) expect(await status(id)).toBe(200);
 
   // Leave the development database as it was.
+  const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
+  expect(cleaned.ok()).toBe(true);
+});
+
+test('alice tags annotations and exports the tagged ones', async ({ page, request }) => {
+  const headers = { authorization: `Bearer ${await accessToken('alice')}` };
+  const { uri, ids } = await annotate(request, headers);
+  const tag = `e2e-${Date.now()}`;
+
+  await page.goto(`/browse?uri=${encodeURIComponent(uri)}`);
+  await signInAsAlice(page);
+  await page.getByLabel('Select all on this page').check();
+  await page.getByLabel('Tags').fill(tag);
+  await page.getByRole('button', { name: 'Add tags' }).click();
+  await expect(page.getByRole('status')).toHaveText(/2 done/);
+
+  await page.goto(`/browse?tag=${encodeURIComponent(tag)}`);
+  await page.getByLabel('Select all on this page').check();
+  await expect(page.getByText('2 annotations selected')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export TSV' }).click();
+  const file = await (await download).path();
+  const lines = (await readFile(file, 'utf8')).trimEnd().split('\n');
+  expect(lines).toHaveLength(3);
+  expect(lines[1]).toContain(tag);
+
   const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
   expect(cleaned.ok()).toBe(true);
 });

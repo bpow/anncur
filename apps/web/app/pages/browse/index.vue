@@ -8,6 +8,7 @@ import AnnotationSummary from '../../components/AnnotationSummary.vue';
 import BulkActions from '../../components/BulkActions.vue';
 import ResultPager from '../../components/ResultPager.vue';
 import ProblemAlert from '../../components/ProblemAlert.vue';
+import { useAuth } from '../../composables/auth';
 import { useRequest } from '../../composables/request';
 
 definePageMeta({ middleware: 'auth' });
@@ -23,6 +24,8 @@ const FILTERS = [
   'state',
   'parent',
   'principal',
+  'tag',
+  'term',
   'since',
   'until',
 ] as const;
@@ -30,6 +33,7 @@ type Filter = (typeof FILTERS)[number];
 const LIMIT = 20;
 
 const api = useApi();
+const auth = useAuth();
 const route = useRoute();
 
 const str = (key: string): string => (typeof route.query[key] === 'string' ? route.query[key] : '');
@@ -53,6 +57,8 @@ const form = reactive<Record<Filter | 'sort' | 'order', string> & { deleted: boo
   state: '',
   parent: '',
   principal: '',
+  tag: '',
+  term: '',
   since: '',
   until: '',
   sort: 'created',
@@ -185,6 +191,14 @@ async function bulkDone(): Promise<void> {
         </select>
       </label>
       <label class="field">
+        Tag
+        <input v-model="form.tag" type="text" />
+      </label>
+      <label class="field">
+        Ontology term
+        <input v-model="form.term" type="text" placeholder="HP:0001250" />
+      </label>
+      <label class="field">
         Modified since
         <input v-model="form.since" type="datetime-local" />
       </label>
@@ -249,6 +263,8 @@ async function bulkDone(): Promise<void> {
         :groups="groupList"
         :deleted="query['deleted'] === 'true'"
         :from-group="query['principal']"
+        :from-term="query['term']"
+        :admin="auth.isAdmin.value"
         @done="bulkDone"
       />
       <label v-if="pageIds.length > 0" class="select-page">

@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import type { BulkResult, Group } from '@anncur/api-client';
+import type { BulkResult, Group, PrincipalRef } from '@anncur/api-client';
 import { computed, ref, watch } from 'vue';
 import { useApi } from '../api/client';
 import { useAction } from '../composables/request';
 import ConfirmDialog from './ConfirmDialog.vue';
+import PrincipalPicker from './PrincipalPicker.vue';
 import ProblemAlert from './ProblemAlert.vue';
 
-/** Bulk delete, restore, share and move for the selected annotations (ADR 0042). */
+/**
+ * Bulk actions on the selected annotations: delete and restore, share and
+ * move between groups (ADR 0042), tags, term replacement, export, and
+ * transfer for administrators (ADR 0043).
+ */
 const props = defineProps<{
   ids: string[];
   /** The selection comes from the deleted annotations: only restore applies. */
@@ -15,6 +20,10 @@ const props = defineProps<{
   groups: Group[];
   /** The group the results are filtered by, offered as the group to move from. */
   fromGroup?: string;
+  /** The term the results are filtered by, offered as the term to replace. */
+  fromTerm?: string;
+  /** Whether the caller is an administrator, who may transfer annotations. */
+  admin?: boolean;
 }>();
 const emit = defineEmits<{ done: [] }>();
 
@@ -29,6 +38,26 @@ watch(
   (g) => (from.value = g ?? ''),
 );
 
+const tagText = ref('');
+const tagList = computed(() => [
+  ...new Set(
+    tagText.value
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => t !== ''),
+  ),
+]);
+
+const termFrom = ref(props.fromTerm ?? '');
+const termTo = ref('');
+const termLabel = ref('');
+watch(
+  () => props.fromTerm,
+  (t) => (termFrom.value = t ?? ''),
+);
+
+const newOwner = ref<PrincipalRef | null>(null);
+
 const result = ref<BulkResult | null>(null);
 /** What the last delete removed, so that it can be undone. */
 const undoable = ref<string[]>([]);
@@ -38,6 +67,7 @@ const REASONS: Record<string, string> = {
   forbidden: 'not permitted',
   deleted: 'already deleted',
   'not-deleted': 'not deleted',
+  unchanged: 'unchanged',
 };
 const summary = computed(() => {
   const r = result.value;
@@ -91,6 +121,62 @@ async function move(): Promise<void> {
   );
 }
 
+async function tags(change: 'add' | 'remove'): Promise<void> {
+  const r = await action.perform(() =>
+    api.POST('/x/annotations/bulk-tags', { body: { ids: props.ids, [change]: tagList.value } }),
+  );
+  if (r) tagText.value = '';
+  finish(r);
+}
+
+async function replaceTerm(): Promise<void> {
+  const label = termLabel.value.trim();
+  const r = await action.perform(() =>
+    api.POST('/x/annotations/bulk-replace-term', {
+      body: {
+        ids: props.ids,
+        from: termFrom.value.trim(),
+        to: { id: termTo.value.trim(), ...(label ? { label } : {}) },
+      },
+    }),
+  );
+  finish(r);
+}
+
+function pickOwner(principal: PrincipalRef): Promise<boolean> {
+  newOwner.value = principal;
+  return Promise.resolve(true);
+}
+
+async function transfer(): Promise<void> {
+  const to = newOwner.value;
+  if (!to) return;
+  const r = await action.perform(() =>
+    api.POST('/x/annotations/bulk-transfer', { body: { ids: props.ids, to: to.id } }),
+  );
+  if (r) newOwner.value = null;
+  finish(r);
+}
+
+const EXPORTS = {
+  jsonld: { type: 'application/ld+json', file: 'annotations.jsonld' },
+  tsv: { type: 'text/tab-separated-values', file: 'annotations.tsv' },
+} as const;
+
+/** Fetches the export and hands it to the browser as a download. */
+async function exportAs(format: keyof typeof EXPORTS): Promise<void> {
+  const text = await action.perform(() =>
+    api.POST('/x/annotations/export', { body: { ids: props.ids, format }, parseAs: 'text' }),
+  );
+  if (text === undefined) return;
+  const url = URL.createObjectURL(new Blob([text], { type: EXPORTS[format].type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = EXPORTS[format].file;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
 const count = computed(() => `${props.ids.length} annotation${props.ids.length === 1 ? '' : 's'}`);
 </script>
 
@@ -116,6 +202,16 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
         >
           <button type="button" class="danger" :disabled="action.busy.value">Delete</button>
         </ConfirmDialog>
+        <button type="button" :disabled="action.busy.value" @click="exportAs('jsonld')">
+          Export JSON-LD
+        </button>
+        <button type="button" :disabled="action.busy.value" @click="exportAs('tsv')">
+          Export TSV
+        </button>
+      </template>
+    </div>
+    <template v-if="ids.length > 0 && !deleted">
+      <div class="row" role="group" aria-label="Sharing">
         <label class="field">
           Group
           <select v-model="target" aria-label="Group to share with">
@@ -141,8 +237,70 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
         >
           Move
         </button>
-      </template>
-    </div>
+      </div>
+      <div class="row" role="group" aria-label="Tagging">
+        <label class="field">
+          Tags
+          <input v-model="tagText" type="text" placeholder="review, batch 3" />
+        </label>
+        <button
+          type="button"
+          :disabled="tagList.length === 0 || action.busy.value"
+          @click="tags('add')"
+        >
+          Add tags
+        </button>
+        <button
+          type="button"
+          :disabled="tagList.length === 0 || action.busy.value"
+          @click="tags('remove')"
+        >
+          Remove tags
+        </button>
+      </div>
+      <div class="row" role="group" aria-label="Term replacement">
+        <label class="field">
+          Replace term
+          <input v-model="termFrom" type="text" placeholder="HP:0000000" />
+        </label>
+        <label class="field">
+          with
+          <input v-model="termTo" type="text" placeholder="HP:0000000" />
+        </label>
+        <label class="field">
+          Label (if not loaded)
+          <input v-model="termLabel" type="text" />
+        </label>
+        <button
+          type="button"
+          :disabled="!termFrom.trim() || !termTo.trim() || action.busy.value"
+          @click="replaceTerm"
+        >
+          Replace
+        </button>
+      </div>
+      <div v-if="admin" class="row" role="group" aria-label="Transfer">
+        <PrincipalPicker
+          label="Transfer to"
+          placeholder="Name or email"
+          no-match="No users match."
+          :offer="(p) => p.kind === 'user'"
+          :add="pickOwner"
+          :busy="action.busy.value"
+        />
+        <ConfirmDialog
+          v-if="newOwner"
+          title="Transfer annotations"
+          :description="`Make ${newOwner.name ?? 'this user'} the creator of ${count}? Their current creators lose access.`"
+          action="Transfer"
+          @confirm="transfer"
+        >
+          <button type="button" class="danger" :disabled="action.busy.value">
+            Transfer to {{ newOwner.name }}
+          </button>
+        </ConfirmDialog>
+      </div>
+    </template>
     <p v-if="result" class="row" role="status">
       <span>{{ summary }}</span>
       <button

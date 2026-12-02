@@ -1,8 +1,8 @@
 import type { Group } from '@anncur/api-client';
 import { flushPromises, mount } from '@vue/test-utils';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_KEY } from '../api/client';
-import { fakeApi, json, type FakeApi } from '../test/fake-api';
+import { fakeApi, json, problem, type FakeApi } from '../test/fake-api';
 import BulkActions from './BulkActions.vue';
 
 const IDS = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
@@ -17,9 +17,17 @@ const B = group('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 'group B');
 
 describe('BulkActions', () => {
   let api: FakeApi;
+  let failing: string | undefined;
 
   beforeEach(() => {
+    failing = undefined;
     api = fakeApi(({ method, url, body }) => {
+      if (url.pathname === failing) return problem(503, 'Service Unavailable');
+      if (method === 'POST' && url.pathname === '/x/annotations/export') {
+        return new Response('annotation\tdocument\n', {
+          headers: { 'content-type': 'text/tab-separated-values' },
+        });
+      }
       if (method !== 'POST' || !url.pathname.startsWith('/x/annotations/bulk-')) return undefined;
       const { ids } = body as { ids: string[] };
       return json({
@@ -89,9 +97,87 @@ describe('BulkActions', () => {
     wrapper.unmount();
   });
 
+  it('keeps Undo when a restore or a later delete fails', async () => {
+    const wrapper = mountBar();
+    const confirmDelete = async () => {
+      await button(wrapper, 'Delete').trigger('click');
+      await flushPromises();
+      [...document.querySelectorAll('button')]
+        .find((b) => b.textContent?.trim() === 'Delete' && b.closest('.confirm'))!
+        .click();
+      await flushPromises();
+    };
+    await confirmDelete();
+    failing = '/x/annotations/bulk-restore';
+    await button(wrapper, 'Undo').trigger('click');
+    await flushPromises();
+    expect(button(wrapper, 'Undo')).toBeDefined();
+    failing = '/x/annotations/bulk-delete';
+    await confirmDelete();
+    expect(button(wrapper, 'Undo')).toBeDefined();
+    failing = undefined;
+    await button(wrapper, 'Undo').trigger('click');
+    await flushPromises();
+    expect(api.calls.at(-1)?.body).toEqual({ ids: [IDS[0]] });
+    wrapper.unmount();
+  });
+
   it('only offers restore for deleted annotations', () => {
     const wrapper = mountBar({ deleted: true });
     expect(wrapper.findAll('button').map((b) => b.text())).toEqual(['Restore']);
+    wrapper.unmount();
+  });
+
+  it('adds and removes the tags typed, split at commas', async () => {
+    const wrapper = mountBar();
+    await wrapper
+      .find('input[placeholder="review, batch 3"]')
+      .setValue(' review, batch 3, review ,');
+    await button(wrapper, 'Remove tags').trigger('click');
+    await flushPromises();
+    expect(api.calls.at(-1)?.url.pathname).toBe('/x/annotations/bulk-tags');
+    expect(api.calls.at(-1)?.body).toEqual({ ids: IDS, remove: ['review', 'batch 3'] });
+    wrapper.unmount();
+  });
+
+  it('replaces the filtered term, with a label only when one is typed', async () => {
+    const wrapper = mountBar({ fromTerm: 'HP:0001638' });
+    const replace = button(wrapper, 'Replace');
+    expect(replace.attributes('disabled')).toBeDefined();
+    const [, to] = wrapper.findAll('input[placeholder="HP:0000000"]');
+    await to!.setValue('HP:0001639');
+    await replace.trigger('click');
+    await flushPromises();
+    expect(api.calls.at(-1)?.body).toEqual({
+      ids: IDS,
+      from: 'HP:0001638',
+      to: { id: 'HP:0001639' },
+    });
+    wrapper.unmount();
+  });
+
+  it('offers transfer to administrators only', () => {
+    const others = mountBar();
+    expect(others.find('[aria-label="Transfer"]').exists()).toBe(false);
+    others.unmount();
+    const admin = mountBar({ admin: true });
+    expect(admin.find('[aria-label="Transfer"]').exists()).toBe(true);
+    admin.unmount();
+  });
+
+  it('downloads the export', async () => {
+    const created = vi.fn(() => 'blob:export');
+    const revoked = vi.fn();
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    Object.assign(URL, { createObjectURL: created, revokeObjectURL: revoked });
+    const wrapper = mountBar();
+    await button(wrapper, 'Export TSV').trigger('click');
+    await flushPromises();
+    expect(api.calls.at(-1)?.body).toEqual({ ids: IDS, format: 'tsv' });
+    expect(created).toHaveBeenCalledOnce();
+    expect(clicked).toHaveBeenCalledOnce();
+    expect(revoked).toHaveBeenCalledWith('blob:export');
+    clicked.mockRestore();
     wrapper.unmount();
   });
 });
