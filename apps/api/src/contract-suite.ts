@@ -586,6 +586,32 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
       },
     ]);
 
+    run('bulkCreateAnnotations', [
+      {
+        name: 'creates',
+        as: alice,
+        status: 201,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-create',
+          payload: { annotations: [annotationOn(PAGE, 'batched')] },
+        }),
+      },
+      {
+        name: '422 naming the annotation at fault',
+        as: alice,
+        status: 422,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-create',
+          payload: {
+            annotations: [
+              { ...annotationOn(PAGE), generator: { '@context': 'https://example.org/ctx' } },
+            ],
+          },
+        }),
+      },
+    ]);
     run('bulkDeleteAnnotations', [
       {
         name: 'reports what it skipped',

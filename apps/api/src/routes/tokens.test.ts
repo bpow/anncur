@@ -169,6 +169,13 @@ describe.skipIf(!databaseUrl)('access tokens', () => {
     };
     expect((await bearer(write.token, tagged)).statusCode).toBe(200);
     expect((await bearer(reader.token, tagged)).statusCode).toBe(403);
+    const created = {
+      method: 'POST' as const,
+      url: '/x/annotations/bulk-create',
+      payload: { annotations: [annotationOn(PAGE, 'Batched')] },
+    };
+    expect((await bearer(write.token, created)).statusCode).toBe(201);
+    expect((await bearer(reader.token, created)).statusCode).toBe(403);
     expect((await bearer(write.token, { method: 'GET', url: '/x/groups' })).statusCode).toBe(403);
   });
 
