@@ -27,6 +27,8 @@ export const HANDLING: Record<string, 'moved' | 'merged' | 'dropped' | 'self'> =
   'user_emails.principal_id': 'merged',
   'annotations.created_by': 'moved',
   'annotation_events.actor_id': 'moved',
+  'annotation_events.transferred_from': 'moved',
+  'annotation_events.transferred_to': 'moved',
   'acl.principal_id': 'merged',
   'acl.granted_by': 'moved',
   'groups.principal_id': 'self',
@@ -184,6 +186,8 @@ export async function mergeAccounts(
     .execute();
   for (const [table, column] of [
     ['annotation_events', 'actor_id'],
+    ['annotation_events', 'transferred_from'],
+    ['annotation_events', 'transferred_to'],
     ['acl', 'granted_by'],
     ['groups', 'created_by'],
     ['group_memberships', 'added_by'],

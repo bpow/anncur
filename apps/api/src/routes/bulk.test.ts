@@ -37,6 +37,7 @@ interface BulkResult {
 describe.skipIf(!databaseUrl)('bulk operations', () => {
   let ctx: TestContext;
   let aliceId: string;
+  let rootId: string;
   let bobId: string;
   let groupA: string;
   let groupB: string;
@@ -105,7 +106,7 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
     }
     aliceId = (await ctx.as(alice, { method: 'GET', url: '/x/me' })).json<{ id: string }>().id;
     bobId = (await ctx.as(bob, { method: 'GET', url: '/x/me' })).json<{ id: string }>().id;
-    await ctx.as(root, { method: 'GET', url: '/x/me' });
+    rootId = (await ctx.as(root, { method: 'GET', url: '/x/me' })).json<{ id: string }>().id;
     await ctx.db
       .updateTable('users')
       .set({ is_admin: true })
@@ -385,6 +386,21 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
     const read = await ctx.as(bob, { method: 'GET', url: `/annotations/${live}` });
     expect(read.json<{ creator: { id: string } }>().creator.id).toContain(bobId);
     expect((await ok(bob, 'restore', { ids: [gone] })).done).toEqual([gone]);
+    const transfers = await ctx.db
+      .selectFrom('annotation_events')
+      .select(['annotation_id', 'actor_id', 'transferred_from', 'transferred_to'])
+      .where('annotation_id', 'in', [live, gone])
+      .where('transferred_to', 'is not', null)
+      .orderBy('id')
+      .execute();
+    expect(transfers).toEqual(
+      [live, gone].map((id) => ({
+        annotation_id: id,
+        actor_id: rootId,
+        transferred_from: aliceId,
+        transferred_to: bobId,
+      })),
+    );
 
     const again = await ok(root, 'transfer', { ids: [live], to: bobId });
     expect(again.skipped).toEqual([{ id: live, reason: 'unchanged' }]);

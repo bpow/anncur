@@ -332,6 +332,8 @@ export interface AnnotationEventsTable {
   kind: AnnotationEventKind;
   actor_id: string | null;
   occurred_at: Timestamp;
+  transferred_from: string | null;
+  transferred_to: string | null;
 }
 
 export interface SchemaMigrationsTable {

@@ -95,6 +95,14 @@ describe.skipIf(!databaseUrl)('merging accounts', () => {
       ids['a1'] = await create(bob, annotationOn('https://example.org/page-1', 'by the loser'));
     },
     'annotation_events.actor_id': () => Promise.resolve(), // made by creating annotations
+    'annotation_events.transferred_from': async () => {
+      await sql`insert into annotation_events (annotation_id, kind, transferred_from, transferred_to)
+        values (gen_random_uuid(), 'updated', ${loser}, ${survivor})`.execute(ctx.db);
+    },
+    'annotation_events.transferred_to': async () => {
+      await sql`insert into annotation_events (annotation_id, kind, transferred_from, transferred_to)
+        values (gen_random_uuid(), 'updated', ${survivor}, ${loser})`.execute(ctx.db);
+    },
     'acl.principal_id': async () => {
       ids['a2'] = await create(
         alice,
