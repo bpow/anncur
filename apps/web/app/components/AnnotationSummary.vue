@@ -53,7 +53,7 @@ const structured = computed(() => structuredBodies(props.annotation).length);
     <blockquote v-if="quote">{{ link ? excerpt(quote) : quote }}</blockquote>
     <p v-if="comment" class="comment">{{ link ? excerpt(comment, 300) : comment }}</p>
     <p v-if="tags.length > 0 || structured > 0" class="muted">
-      <span v-for="tag in tags" :key="tag" class="badge">#{{ tag }}</span>
+      <span v-for="tag in tags" :key="tag" class="badge">{{ tag }}</span>
       <span v-if="structured > 0" class="badge">
         {{ structured }} structured {{ structured === 1 ? 'body' : 'bodies' }}
       </span>
