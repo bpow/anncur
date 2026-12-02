@@ -159,6 +159,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/x/annotations/bulk-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create many annotations
+         * @description Creates up to 100 annotations in one transaction, all or none, each as `createAnnotation` would. A problem in any of them refuses the batch, with error paths starting at `/annotations/{index}`. Share the new annotations with `bulkUpdateAcl` (ADR 0044).
+         */
+        post: operations["bulkCreateAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/x/annotations/bulk-delete": {
         parameters: {
             query?: never;
@@ -955,6 +975,11 @@ export interface components {
         TermId: string;
         /** @description Up to 500 distinct annotation identifiers. */
         AnnotationIds: string[];
+        BulkCreateRequest: {
+            annotations: components["schemas"]["AnnotationInput"][];
+        } & {
+            [key: string]: unknown;
+        };
         BulkIds: {
             ids: components["schemas"]["AnnotationIds"];
         } & {
@@ -1789,6 +1814,15 @@ export interface components {
                 "application/json": components["schemas"]["BulkResult"];
             };
         };
+        /** @description The request body is over the server's 1 MiB limit */
+        ContentTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The request is malformed or fails schema validation */
         BadRequest: {
             headers: {
@@ -1918,6 +1952,7 @@ export type PrincipalRef = components['schemas']['PrincipalRef'];
 export type AclGrant = components['schemas']['AclGrant'];
 export type TermId = components['schemas']['TermId'];
 export type AnnotationIds = components['schemas']['AnnotationIds'];
+export type BulkCreateRequest = components['schemas']['BulkCreateRequest'];
 export type BulkIds = components['schemas']['BulkIds'];
 export type AclRevoke = components['schemas']['AclRevoke'];
 export type BulkAclRequest = components['schemas']['BulkAclRequest'];
@@ -1995,6 +2030,7 @@ export type Permission = components['schemas']['Permission'];
 export type Annotation = components['schemas']['Annotation'];
 export type AnnotationInput = components['schemas']['AnnotationInput'];
 export type ResponseBulkResult = components['responses']['BulkResult'];
+export type ResponseContentTooLarge = components['responses']['ContentTooLarge'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
 export type ResponseUnauthorized = components['responses']['Unauthorized'];
 export type ResponseForbidden = components['responses']['Forbidden'];
@@ -2380,6 +2416,38 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    bulkCreateAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The new annotations' ids, in the order they were sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ids: string[];
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            413: components["responses"]["ContentTooLarge"];
+            422: components["responses"]["UnprocessableContent"];
         };
     };
     bulkDeleteAnnotations: {
