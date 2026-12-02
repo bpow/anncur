@@ -44,6 +44,17 @@ export async function runBulk(
 ): Promise<BulkOutcome> {
   const admin = check.permission === 'admin';
   return db.transaction().execute(async (trx) => {
+    // Locked first and checked in a second statement: a check in the locking
+    // statement would read the ACL as it was before waiting for the lock.
+    // NO KEY, so that rows referencing these, such as replies and ACL
+    // entries, can still be written by others meanwhile.
+    await trx
+      .selectFrom('annotations')
+      .select('id')
+      .where('id', 'in', ids)
+      .orderBy('id')
+      .forNoKeyUpdate()
+      .execute();
     const rows = await trx
       .selectFrom('annotations')
       .select([
@@ -58,8 +69,6 @@ export async function runBulk(
         ).as('permitted'),
       ])
       .where('annotations.id', 'in', ids)
-      .orderBy('annotations.id')
-      .forUpdate()
       .execute();
     const byId = new Map(rows.map((row) => [row.id, row]));
     const skipped: BulkOutcome['skipped'] = [];

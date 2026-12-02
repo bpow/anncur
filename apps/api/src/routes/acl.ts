@@ -10,6 +10,8 @@ import { PERMISSIONS, type Permission } from '@anncur/model';
 import { requireUser } from '../auth/plugin.js';
 import { AUTHENTICATED_PRINCIPAL_ID, PUBLIC_PRINCIPAL_ID, type Database } from '../db/index.js';
 import { isoDate } from '../annotations/serialize.js';
+import { hasPermission } from '../annotations/store.js';
+import type { UserCaller } from '../auth/caller.js';
 import { badRequest, forbidden, notFound, unprocessable } from '../problems.js';
 import type { AppContext, Handlers } from './context.js';
 
@@ -100,6 +102,56 @@ export function aclHandlers(ctx: AppContext): Handlers {
     return { caller, record };
   }
 
+  interface Locked {
+    id: string;
+    document_id: string | null;
+    created_by: string;
+  }
+
+  /**
+   * Runs `change` in a transaction that holds the annotation's row lock, the
+   * lock a bulk transfer also takes, so the creator it sees stays the creator
+   * until it commits (ADR 0043).
+   */
+  async function withShareable<T>(
+    request: FastifyRequest,
+    change: (trx: Kysely<Database>, caller: UserCaller, row: Locked) => Promise<T>,
+  ): Promise<T> {
+    const caller = requireUser(request);
+    const { id } = request.params as { id: string };
+    return db.transaction().execute(async (trx) => {
+      // Locked first and checked in a second statement: a check in the locking
+      // statement would read the ACL as it was before waiting for the lock.
+      await trx
+        .selectFrom('annotations')
+        .select('id')
+        .where('id', '=', id)
+        .forNoKeyUpdate()
+        .execute();
+      const row = await trx
+        .selectFrom('annotations')
+        .select([
+          'id',
+          'document_id',
+          'created_by',
+          'deleted_at',
+          hasPermission(caller.principalIds, 'read').as('readable'),
+          hasPermission(caller.principalIds, 'share').as('shareable'),
+        ])
+        .where('id', '=', id)
+        .executeTakeFirst();
+      if (!row?.readable || row.deleted_at !== null) throw notFound();
+      if (!row.shareable) throw forbidden('the share permission is required');
+      const result = await change(trx, caller, row);
+      await recordAclChanges(
+        trx,
+        [{ annotationId: row.id, documentId: row.document_id }],
+        caller.userId,
+      );
+      return result;
+    });
+  }
+
   return {
     async getAcl(request) {
       const { record } = await loadShareable(request);
@@ -107,11 +159,10 @@ export function aclHandlers(ctx: AppContext): Handlers {
     },
 
     async replaceAcl(request) {
-      const { caller, record } = await loadShareable(request);
       const grants = request.body as AclGrant[];
-      checkPseudoGrants(grants);
-      await checkPrincipals(db, [...new Set(grants.map((g) => g.principal))]);
-      await db.transaction().execute(async (trx) => {
+      const id = await withShareable(request, async (trx, caller, record) => {
+        checkPseudoGrants(grants);
+        await checkPrincipals(trx, [...new Set(grants.map((g) => g.principal))]);
         await trx
           .deleteFrom('acl')
           .where('annotation_id', '=', record.id)
@@ -149,21 +200,16 @@ export function aclHandlers(ctx: AppContext): Handlers {
           )
           .onConflict((oc) => oc.doNothing())
           .execute();
-        await recordAclChanges(
-          trx,
-          [{ annotationId: record.id, documentId: record.document_id }],
-          caller.userId,
-        );
+        return record.id;
       });
-      return listAcl(db, record.id);
+      return listAcl(db, id);
     },
 
     async grantPermission(request, reply) {
-      const { caller, record } = await loadShareable(request);
       const grant = request.body as AclGrant;
-      checkPseudoGrants([grant]);
-      await checkPrincipals(db, [grant.principal]);
-      await db.transaction().execute(async (trx) => {
+      const id = await withShareable(request, async (trx, caller, record) => {
+        checkPseudoGrants([grant]);
+        await checkPrincipals(trx, [grant.principal]);
         await trx
           .insertInto('acl')
           .values({
@@ -174,13 +220,9 @@ export function aclHandlers(ctx: AppContext): Handlers {
           })
           .onConflict((oc) => oc.doNothing())
           .execute();
-        await recordAclChanges(
-          trx,
-          [{ annotationId: record.id, documentId: record.document_id }],
-          caller.userId,
-        );
+        return record.id;
       });
-      const entries = await listAcl(db, record.id);
+      const entries = await listAcl(db, id);
       const entry = entries.find(
         (e) => e.principal.id === grant.principal && e.permission === grant.permission,
       );
@@ -189,26 +231,20 @@ export function aclHandlers(ctx: AppContext): Handlers {
     },
 
     async revokePermission(request, reply) {
-      const { caller, record } = await loadShareable(request);
       const { principalId, permission } = request.params as {
         principalId: string;
         permission: Permission;
       };
-      if (principalId === record.created_by) {
-        throw forbidden("the creator's permissions cannot be revoked");
-      }
-      await db.transaction().execute(async (trx) => {
+      await withShareable(request, async (trx, _caller, record) => {
+        if (principalId === record.created_by) {
+          throw forbidden("the creator's permissions cannot be revoked");
+        }
         await trx
           .deleteFrom('acl')
           .where('annotation_id', '=', record.id)
           .where('principal_id', '=', principalId)
           .where('permission', '=', permission)
           .execute();
-        await recordAclChanges(
-          trx,
-          [{ annotationId: record.id, documentId: record.document_id }],
-          caller.userId,
-        );
       });
       return reply.code(204).send();
     },
