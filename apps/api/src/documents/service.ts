@@ -214,24 +214,39 @@ export async function loadDocument(
   db: Kysely<Database>,
   id: string,
 ): Promise<DocumentJson | undefined> {
-  const doc = await db
+  return (await loadDocuments(db, [id])).get(id);
+}
+
+/** The documents among `ids` that exist, by id. */
+export async function loadDocuments(
+  db: Kysely<Database>,
+  ids: string[],
+): Promise<Map<string, DocumentJson>> {
+  if (ids.length === 0) return new Map();
+  const docs = await db
     .selectFrom('documents')
     .select(['id', 'title', 'created_at', 'updated_at'])
-    .where('id', '=', id)
-    .executeTakeFirst();
-  if (!doc) return undefined;
+    .where('id', 'in', ids)
+    .execute();
   const uris = await db
     .selectFrom('document_uris')
-    .select(['uri', 'relation'])
-    .where('document_id', '=', id)
+    .select(['document_id', 'uri', 'relation'])
+    .where('document_id', 'in', ids)
     .orderBy('created_at', 'asc')
     .orderBy('uri_normalized', 'asc')
     .execute();
-  return {
-    id: doc.id,
-    ...(doc.title !== null ? { title: doc.title } : {}),
-    uris: uris.map((u) => ({ uri: u.uri, relation: u.relation })),
-    created: isoDate(doc.created_at),
-    modified: isoDate(doc.updated_at),
-  };
+  return new Map(
+    docs.map((doc) => [
+      doc.id,
+      {
+        id: doc.id,
+        ...(doc.title !== null ? { title: doc.title } : {}),
+        uris: uris
+          .filter((u) => u.document_id === doc.id)
+          .map((u) => ({ uri: u.uri, relation: u.relation })),
+        created: isoDate(doc.created_at),
+        modified: isoDate(doc.updated_at),
+      },
+    ]),
+  );
 }

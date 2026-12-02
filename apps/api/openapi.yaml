@@ -293,121 +293,25 @@ paths:
         - {}
         - bearerAuth: []
       parameters:
-        - name: uri
-          in: query
-          description: >-
-            Any URI of a document. Matches annotations on the document that URI identifies,
-            including through its equivalent URIs (docs/document-identity.md).
-          schema:
-            type: string
-            format: uri
-        - name: document
-          in: query
-          schema:
-            type: string
-            format: uuid
-        - name: text
-          in: query
-          description: Full-text query over textual bodies and quoted text.
-          schema:
-            type: string
-        - name: motivation
-          in: query
-          schema:
-            $ref: '#/components/schemas/Motivation'
-        - name: purpose
-          in: query
-          description: Body purpose.
-          schema:
-            $ref: '#/components/schemas/Motivation'
-        - name: profile
-          in: query
-          description: Profile IRI of a `StructuredBody`.
-          schema:
-            type: string
-            format: uri
-        - name: creator
-          in: query
-          description: User identifier.
-          schema:
-            type: string
-            format: uuid
-        - name: state
-          in: query
-          description: Anchoring state of at least one target.
-          schema:
-            $ref: '#/components/schemas/AnchoringState'
-        - name: parent
-          in: query
-          description: Replies to this annotation.
-          schema:
-            type: string
-            format: uuid
-        - name: tag
-          in: query
-          description: A tag, as a `TextualBody` with purpose `tagging`.
-          schema:
-            type: string
-            minLength: 1
-        - name: tagIgnoreCase
-          in: query
-          description: Match `tag` regardless of case.
-          schema:
-            type: boolean
-            default: false
-        - name: tagSubstring
-          in: query
-          description: Match tags that contain `tag` rather than equal it.
-          schema:
-            type: boolean
-            default: false
-        - name: term
-          in: query
-          description: >-
-            An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a
-            structured body (ADR 0043).
-          schema:
-            $ref: '#/components/schemas/TermId'
-        - name: principal
-          in: query
-          description: >-
-            Annotations this principal may read. Only the caller's own principals are accepted:
-            the caller, their groups, `authenticated` and `public`; any other is 403.
-          schema:
-            type: string
-            format: uuid
-        - name: deleted
-          in: query
-          description: >-
-            `true` for deleted annotations instead of live ones, limited to those the caller may
-            delete (and so restore).
-          schema:
-            type: boolean
-            default: false
-        - name: since
-          in: query
-          description: Modified at or after this time.
-          schema:
-            type: string
-            format: date-time
-        - name: until
-          in: query
-          description: Modified before this time.
-          schema:
-            type: string
-            format: date-time
-        - name: sort
-          in: query
-          schema:
-            type: string
-            enum: [created, modified]
-            default: created
-        - name: order
-          in: query
-          schema:
-            type: string
-            enum: [asc, desc]
-            default: desc
+        - $ref: '#/components/parameters/searchUri'
+        - $ref: '#/components/parameters/searchDocument'
+        - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/searchMotivation'
+        - $ref: '#/components/parameters/searchPurpose'
+        - $ref: '#/components/parameters/searchProfile'
+        - $ref: '#/components/parameters/searchCreator'
+        - $ref: '#/components/parameters/searchState'
+        - $ref: '#/components/parameters/searchParent'
+        - $ref: '#/components/parameters/searchTag'
+        - $ref: '#/components/parameters/searchTagIgnoreCase'
+        - $ref: '#/components/parameters/searchTagSubstring'
+        - $ref: '#/components/parameters/searchTerm'
+        - $ref: '#/components/parameters/searchPrincipal'
+        - $ref: '#/components/parameters/searchDeleted'
+        - $ref: '#/components/parameters/searchSince'
+        - $ref: '#/components/parameters/searchUntil'
+        - $ref: '#/components/parameters/searchSort'
+        - $ref: '#/components/parameters/searchOrder'
         - $ref: '#/components/parameters/limit'
         - $ref: '#/components/parameters/offset'
       responses:
@@ -417,6 +321,53 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SearchResults'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /x/search/documents:
+    get:
+      operationId: searchDocuments
+      tags: [search]
+      summary: Search annotations, grouped by document
+      description: >-
+        Takes the filters of `GET /x/search` and returns the documents that have matching
+        annotations, each with how many, ordered by their latest matching annotation (ADR 0045).
+        Annotations without a document form one item without `document`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/searchUri'
+        - $ref: '#/components/parameters/searchDocument'
+        - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/searchMotivation'
+        - $ref: '#/components/parameters/searchPurpose'
+        - $ref: '#/components/parameters/searchProfile'
+        - $ref: '#/components/parameters/searchCreator'
+        - $ref: '#/components/parameters/searchState'
+        - $ref: '#/components/parameters/searchParent'
+        - $ref: '#/components/parameters/searchTag'
+        - $ref: '#/components/parameters/searchTagIgnoreCase'
+        - $ref: '#/components/parameters/searchTagSubstring'
+        - $ref: '#/components/parameters/searchTerm'
+        - $ref: '#/components/parameters/searchPrincipal'
+        - $ref: '#/components/parameters/searchDeleted'
+        - $ref: '#/components/parameters/searchSince'
+        - $ref: '#/components/parameters/searchUntil'
+        - $ref: '#/components/parameters/searchSort'
+        - $ref: '#/components/parameters/searchOrder'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: Documents with matching annotations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentSearchResults'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1796,6 +1747,140 @@ components:
         (ADR 0005), or an access token the API issued (`cat_…`, ADR 0038), which reaches only
         the operations its scopes allow. Reads without a token see public annotations only.
   parameters:
+    searchUri:
+      name: uri
+      in: query
+      description: >-
+        Any URI of a document. Matches annotations on the document that URI identifies,
+        including through its equivalent URIs (docs/document-identity.md).
+      schema:
+        type: string
+        format: uri
+    searchDocument:
+      name: document
+      in: query
+      schema:
+        type: string
+        format: uuid
+    searchText:
+      name: text
+      in: query
+      description: Full-text query over textual bodies and quoted text.
+      schema:
+        type: string
+    searchMotivation:
+      name: motivation
+      in: query
+      schema:
+        $ref: '#/components/schemas/Motivation'
+    searchPurpose:
+      name: purpose
+      in: query
+      description: Body purpose.
+      schema:
+        $ref: '#/components/schemas/Motivation'
+    searchProfile:
+      name: profile
+      in: query
+      description: Profile IRI of a `StructuredBody`.
+      schema:
+        type: string
+        format: uri
+    searchCreator:
+      name: creator
+      in: query
+      description: User identifier.
+      schema:
+        type: string
+        format: uuid
+    searchState:
+      name: state
+      in: query
+      description: Anchoring state of at least one target.
+      schema:
+        $ref: '#/components/schemas/AnchoringState'
+    searchParent:
+      name: parent
+      in: query
+      description: Replies to this annotation.
+      schema:
+        type: string
+        format: uuid
+    searchTag:
+      name: tag
+      in: query
+      description: A tag, as a `TextualBody` with purpose `tagging`.
+      schema:
+        type: string
+        minLength: 1
+    searchTagIgnoreCase:
+      name: tagIgnoreCase
+      in: query
+      description: Match `tag` regardless of case.
+      schema:
+        type: boolean
+        default: false
+    searchTagSubstring:
+      name: tagSubstring
+      in: query
+      description: Match tags that contain `tag` rather than equal it.
+      schema:
+        type: boolean
+        default: false
+    searchTerm:
+      name: term
+      in: query
+      description: >-
+        An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a
+        structured body (ADR 0043).
+      schema:
+        $ref: '#/components/schemas/TermId'
+    searchPrincipal:
+      name: principal
+      in: query
+      description: >-
+        Annotations this principal may read. Only the caller's own principals are accepted:
+        the caller, their groups, `authenticated` and `public`; any other is 403.
+      schema:
+        type: string
+        format: uuid
+    searchDeleted:
+      name: deleted
+      in: query
+      description: >-
+        `true` for deleted annotations instead of live ones, limited to those the caller may
+        delete (and so restore).
+      schema:
+        type: boolean
+        default: false
+    searchSince:
+      name: since
+      in: query
+      description: Modified at or after this time.
+      schema:
+        type: string
+        format: date-time
+    searchUntil:
+      name: until
+      in: query
+      description: Modified before this time.
+      schema:
+        type: string
+        format: date-time
+    searchSort:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum: [created, modified]
+        default: created
+    searchOrder:
+      name: order
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
     annotationId:
       name: id
       in: path
@@ -2085,6 +2170,32 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Annotation'
+    DocumentSearchResults:
+      type: object
+      required: [total, items]
+      properties:
+        total:
+          description: The number of items, documents and the one without a document.
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            type: object
+            required: [count, latest]
+            properties:
+              document:
+                $ref: '#/components/schemas/Document'
+              count:
+                description: Matching annotations on this document.
+                type: integer
+                minimum: 1
+              latest:
+                description: >-
+                  Creation or modification time, as `sort` says, of the latest matching
+                  annotation.
+                type: string
+                format: date-time
     PrincipalKind:
       type: string
       enum: [user, group, public, authenticated]

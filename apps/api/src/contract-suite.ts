@@ -799,6 +799,26 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
       },
     ]);
 
+    run('searchDocuments', [
+      {
+        name: 'by text',
+        as: alice,
+        status: 200,
+        request: () => ({ method: 'GET', url: '/x/search/documents?text=v2' }),
+        then: (res) => {
+          const body = res.json<{ total: number; items: { count: number }[] }>();
+          expect(body.total).toBe(1);
+          expect(body.items[0]?.count).toBe(1);
+        },
+      },
+      {
+        name: '401 anonymous',
+        as: null,
+        status: 401,
+        request: () => ({ method: 'GET', url: '/x/search/documents' }),
+      },
+    ]);
+
     run('deleteAnnotation', [
       {
         name: '428 without If-Match',

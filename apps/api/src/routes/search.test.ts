@@ -141,6 +141,32 @@ describe.skipIf(!databaseUrl)('search', () => {
     expect((await search('tag=%25&tagSubstring=true')).total).toBe(0);
   });
 
+  it('groups matching annotations by document', async () => {
+    const groups = async (query: string) => {
+      const res = await ctx.as(alice, { method: 'GET', url: `/x/search/documents?${query}` });
+      expect(res.statusCode).toBe(200);
+      return res.json<{
+        total: number;
+        items: { document?: { id: string; title?: string }; count: number; latest: string }[];
+      }>();
+    };
+    const all = await groups('');
+    expect(all.total).toBe(2);
+    expect(all.items.map((g) => g.count)).toEqual([4, 1]);
+    expect(all.items[0]?.document).toMatchObject({ id: documentId, title: 'Article 42' });
+    expect(all.items.map((g) => g.latest)).toEqual(
+      [...all.items.map((g) => g.latest)].sort().reverse(),
+    );
+    const oldest = await groups('order=asc');
+    expect(oldest.items.map((g) => g.count)).toEqual([1, 4]);
+    const powerhouse = await groups('text=powerhouse');
+    expect(powerhouse.items.map((g) => g.count)).toEqual([1, 1]);
+    const paged = await groups('limit=1&offset=1');
+    expect(paged.total).toBe(2);
+    expect(paged.items.map((g) => g.count)).toEqual([1]);
+    expect((await groups(`uri=${encodeURIComponent('https://nowhere.example/')}`)).total).toBe(0);
+  });
+
   it('pages with offset and a total, in either order', async () => {
     const page = await search('limit=2&offset=1&sort=created&order=asc');
     expect(page.total).toBe(5);
