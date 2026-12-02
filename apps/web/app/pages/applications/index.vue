@@ -4,6 +4,7 @@ import { definePageMeta, navigateTo, useRoute } from '#imports';
 import { useApi } from '../../api/client';
 import ProblemAlert from '../../components/ProblemAlert.vue';
 import ResultPager from '../../components/ResultPager.vue';
+import StaleRegion from '../../components/StaleRegion.vue';
 import { useAction, useRequest } from '../../composables/request';
 import { formatDate } from '../../util/time';
 
@@ -65,7 +66,7 @@ const page = (next: number) =>
     </nav>
     <ProblemAlert :problem="applications.problem.value" />
     <ProblemAlert :problem="action.problem.value" />
-    <template v-if="applications.data.value">
+    <StaleRegion v-if="applications.data.value" :stale="applications.stale.value">
       <ul class="applications">
         <li v-for="a in applications.data.value.items" :key="a.id">
           <p>
@@ -111,7 +112,7 @@ const page = (next: number) =>
         :limit="LIMIT"
         @change="page"
       />
-    </template>
+    </StaleRegion>
     <p v-else-if="applications.pending.value" class="muted">Loading…</p>
   </section>
 </template>
