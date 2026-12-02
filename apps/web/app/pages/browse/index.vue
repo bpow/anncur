@@ -30,6 +30,9 @@ const FILTERS = [
   'until',
 ] as const;
 type Filter = (typeof FILTERS)[number];
+/** Boolean flags of `GET /x/search`, carried as `true` in the query string when set. */
+const FLAGS = ['deleted', 'tagIgnoreCase', 'tagSubstring'] as const;
+type Flag = (typeof FLAGS)[number];
 const LIMIT = 20;
 
 const api = useApi();
@@ -42,12 +45,12 @@ const query = computed(() => {
   for (const key of FILTERS) if (str(key)) q[key] = str(key);
   q['sort'] = str('sort') === 'modified' ? 'modified' : 'created';
   q['order'] = str('order') === 'asc' ? 'asc' : 'desc';
-  if (str('deleted') === 'true') q['deleted'] = 'true';
+  for (const key of FLAGS) if (str(key) === 'true') q[key] = 'true';
   return q;
 });
 const offset = computed(() => Number(route.query['offset'] ?? 0) || 0);
 
-const form = reactive<Record<Filter | 'sort' | 'order', string> & { deleted: boolean }>({
+const form = reactive<Record<Filter | 'sort' | 'order', string> & Record<Flag, boolean>>({
   uri: '',
   text: '',
   motivation: '',
@@ -64,6 +67,8 @@ const form = reactive<Record<Filter | 'sort' | 'order', string> & { deleted: boo
   sort: 'created',
   order: 'desc',
   deleted: false,
+  tagIgnoreCase: false,
+  tagSubstring: false,
 });
 watch(
   query,
@@ -71,7 +76,7 @@ watch(
     for (const key of FILTERS) form[key] = q[key] ?? '';
     form.sort = q['sort'] ?? 'created';
     form.order = q['order'] ?? 'desc';
-    form.deleted = q['deleted'] === 'true';
+    for (const key of FLAGS) form[key] = q[key] === 'true';
   },
   { immediate: true },
 );
@@ -83,6 +88,8 @@ const results = useRequest(
         query: {
           ...(query.value as Record<string, string> & { sort?: 'created' | 'modified' }),
           deleted: query.value['deleted'] === 'true',
+          tagIgnoreCase: query.value['tagIgnoreCase'] === 'true',
+          tagSubstring: query.value['tagSubstring'] === 'true',
           limit: LIMIT,
           offset: offset.value,
         },
@@ -96,7 +103,7 @@ function submit(): void {
   for (const key of FILTERS) if (form[key].trim()) next[key] = form[key].trim();
   if (form.sort !== 'created') next['sort'] = form.sort;
   if (form.order !== 'desc') next['order'] = form.order;
-  if (form.deleted) next['deleted'] = 'true';
+  for (const key of FLAGS) if (form[key]) next[key] = 'true';
   void navigateTo({ path: '/browse', query: next });
 }
 const page = (next: number) =>
@@ -190,10 +197,33 @@ async function bulkDone(): Promise<void> {
           <option v-for="g in memberOf" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
       </label>
-      <label class="field">
-        Tag
-        <input v-model="form.tag" type="text" />
-      </label>
+      <!-- The toggles stay outside the label, so that they don't become part of the input's name. -->
+      <div class="field">
+        <label for="tag-filter">Tag</label>
+        <span class="tag-input">
+          <input id="tag-filter" v-model="form.tag" type="text" />
+          <span class="tag-toggles">
+            <button
+              type="button"
+              title="Ignore case"
+              aria-label="Ignore case"
+              :aria-pressed="form.tagIgnoreCase"
+              @click="form.tagIgnoreCase = !form.tagIgnoreCase"
+            >
+              Aa
+            </button>
+            <button
+              type="button"
+              title="Match part of a tag"
+              aria-label="Match part of a tag"
+              :aria-pressed="form.tagSubstring"
+              @click="form.tagSubstring = !form.tagSubstring"
+            >
+              …a…
+            </button>
+          </span>
+        </span>
+      </div>
       <label class="field">
         Ontology term
         <input v-model="form.term" type="text" placeholder="HP:0001250" />
@@ -309,6 +339,41 @@ async function bulkDone(): Promise<void> {
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--panel);
+}
+
+.tag-input {
+  position: relative;
+  display: flex;
+}
+
+.tag-input input {
+  flex: 1;
+  min-width: 0;
+  padding-right: 4.2rem;
+}
+
+.tag-toggles {
+  position: absolute;
+  top: 50%;
+  right: 0.3rem;
+  transform: translateY(-50%);
+  display: flex;
+  gap: 0.15rem;
+}
+
+.tag-toggles button {
+  padding: 0 0.3rem;
+  border-color: transparent;
+  background: none;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.tag-toggles button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
 }
 
 .filters .wide {

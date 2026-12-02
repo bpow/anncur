@@ -164,7 +164,7 @@ form.inline {
   margin: 0.75rem 0;
 }
 
-label.field {
+.field {
   display: flex;
   flex-direction: column;
   gap: 0.2rem;
