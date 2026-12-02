@@ -130,3 +130,19 @@ function isSiteRoot(normalized: string): boolean {
   const url = new URL(normalized);
   return url.pathname === '/' && url.search === '';
 }
+
+/**
+ * The first of a document's links that a browser can open. Links are stored
+ * as pages reported them, so some are relative, bare DOIs or PDF
+ * fingerprints, which must not be used as an `href`.
+ */
+export function webAddress(links: readonly string[]): string | undefined {
+  return links.find((link) => {
+    try {
+      const { protocol } = new URL(link);
+      return protocol === 'https:' || protocol === 'http:';
+    } catch {
+      return false;
+    }
+  });
+}

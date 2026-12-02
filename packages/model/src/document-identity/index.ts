@@ -19,4 +19,5 @@ export {
   type DocumentUri,
   type DocumentUriRelation,
   type PageMetadata,
+  webAddress,
 } from './identity.js';
