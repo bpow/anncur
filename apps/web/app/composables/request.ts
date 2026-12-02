@@ -1,4 +1,4 @@
-import { onMounted, ref, shallowRef, watch, type WatchSource } from 'vue';
+import { computed, onMounted, ref, shallowRef, watch, type WatchSource } from 'vue';
 import { problemFrom, toProblem, type Problem } from '@anncur/api-client';
 
 interface Result<T> {
@@ -11,6 +11,11 @@ interface Result<T> {
  * One API read for a page or component: runs on mount and again whenever a
  * source changes, exposing the data, the problem the API reported, and a
  * pending flag. Later runs win over earlier ones that are still in flight.
+ *
+ * While a run is pending, `data` still holds the previous run's result, so
+ * that the page doesn't flicker; `stale` is true then. Controls that act on
+ * the data (selecting, opening, paging) must be disabled while it is stale,
+ * or they act on results the current sources no longer describe.
  */
 export function useRequest<T>(request: () => Promise<Result<T>>, sources: WatchSource[] = []) {
   const data = shallowRef<T | null>(null);
@@ -32,7 +37,10 @@ export function useRequest<T>(request: () => Promise<Result<T>>, sources: WatchS
         data.value = result.data as T;
       }
     } catch (err) {
-      if (id === latest) problem.value = toProblem(err);
+      if (id === latest) {
+        problem.value = toProblem(err);
+        data.value = null;
+      }
     } finally {
       if (id === latest) pending.value = false;
     }
@@ -40,7 +48,8 @@ export function useRequest<T>(request: () => Promise<Result<T>>, sources: WatchS
 
   onMounted(run);
   if (sources.length > 0) watch(sources, () => void run());
-  return { data, problem, pending, run };
+  const stale = computed(() => pending.value && data.value !== null);
+  return { data, problem, pending, stale, run };
 }
 
 /** Runs one write and reports its problem, if any, for forms and buttons. */

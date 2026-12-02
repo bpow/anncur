@@ -49,8 +49,8 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
     <!-- Inert while the next results load, so that the rows shown can't be selected for them. -->
     <div
       v-if="results.data.value"
-      :inert="results.pending.value"
-      :class="{ stale: results.pending.value }"
+      :inert="results.stale.value"
+      :class="{ stale: results.stale.value }"
     >
       <ResultPager
         :total="results.data.value.total"

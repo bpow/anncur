@@ -58,8 +58,8 @@ function within(id: string): Record<string, string> {
     <!-- Inert while new groups load, so that an old group can't be opened under the new search. -->
     <div
       v-if="groups.data.value"
-      :inert="groups.pending.value"
-      :class="{ stale: groups.pending.value }"
+      :inert="groups.stale.value"
+      :class="{ stale: groups.stale.value }"
     >
       <ResultPager
         :total="groups.data.value.total"
