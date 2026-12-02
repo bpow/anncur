@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { API_KEY } from '../api/client';
-import { fakeApi, json } from '../test/fake-api';
+import { fakeApi, gate, json } from '../test/fake-api';
 import AnnotationList from './AnnotationList.vue';
 
 const annotation = (n: number) => ({
@@ -13,9 +13,9 @@ const annotation = (n: number) => ({
 
 describe('AnnotationList', () => {
   it("keeps a page's rows from being selected while the next page loads", async () => {
-    let hold = Promise.resolve();
+    const slow = gate();
     const api = fakeApi(async ({ url }) => {
-      await hold;
+      await slow.wait();
       const offset = Number(url.searchParams.get('offset'));
       return json({ total: 25, items: [annotation(offset === 0 ? 1 : 2)] });
     });
@@ -33,11 +33,10 @@ describe('AnnotationList', () => {
     expect(api.calls[0]?.url.searchParams.get('deleted')).toBe('false');
     expect(wrapper.find('[inert]').exists()).toBe(false);
 
-    let release!: () => void;
-    hold = new Promise((resolve) => (release = resolve));
+    slow.close();
     await wrapper.setProps({ offset: 20 });
     expect(wrapper.find('input[type="checkbox"]').element.closest('[inert]')).not.toBeNull();
-    release();
+    slow.open();
     await flushPromises();
     expect(wrapper.find('[inert]').exists()).toBe(false);
     expect(wrapper.find('input[aria-label^="Select 2"]').exists()).toBe(true);

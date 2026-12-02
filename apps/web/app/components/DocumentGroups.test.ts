@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { API_KEY } from '../api/client';
-import { fakeApi, json, problem, type FakeApi } from '../test/fake-api';
+import { fakeApi, gate, json, problem, type FakeApi } from '../test/fake-api';
 import DocumentGroups from './DocumentGroups.vue';
 
 const DOC = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
@@ -9,16 +9,16 @@ const ANN = '11111111-1111-4111-8111-111111111111';
 
 describe('DocumentGroups', () => {
   let api: FakeApi;
-  /** When set, grouped searches wait on it, as a slow response would. */
-  let hold: Promise<void> | undefined;
+  /** Holds grouped searches, as a slow server would. */
+  let slow: ReturnType<typeof gate>;
   let annotationTotal: number;
 
   beforeEach(() => {
-    hold = undefined;
+    slow = gate();
     annotationTotal = 1;
     api = fakeApi(async ({ url }) => {
       if (url.pathname === '/x/search/documents') {
-        await hold;
+        await slow.wait();
         return json({
           total: 2,
           items: [
@@ -116,11 +116,10 @@ describe('DocumentGroups', () => {
     const wrapper = mountGroups();
     await flushPromises();
     expect(wrapper.find('[inert]').exists()).toBe(false);
-    let release!: () => void;
-    hold = new Promise((resolve) => (release = resolve));
+    slow.close();
     await wrapper.setProps({ query: { tag: 'other' } });
     expect(wrapper.find('button.disclosure').element.closest('[inert]')).not.toBeNull();
-    release();
+    slow.open();
     await flushPromises();
     expect(wrapper.find('[inert]').exists()).toBe(false);
   });

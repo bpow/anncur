@@ -53,3 +53,22 @@ export function fakeApi(route: Route): FakeApi {
   });
   return { client, calls };
 }
+
+/**
+ * Holds responses the way a slow server would: a route that awaits `wait()`
+ * answers only after `open()` once `close()` has been called. Use it to test
+ * what a component shows, and lets people do, while a request is in flight.
+ */
+export function gate() {
+  let held = Promise.resolve();
+  let release = () => {};
+  return {
+    wait: () => held,
+    close(): void {
+      held = new Promise((resolve) => (release = resolve));
+    },
+    open(): void {
+      release();
+    },
+  };
+}
