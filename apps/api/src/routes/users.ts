@@ -168,7 +168,11 @@ export function userHandlers(ctx: AppContext): Handlers {
       const caller = requireAdmin(request);
       const { id } = request.params as { id: string };
       const patch = request.body as UserPatch;
-      if (id === caller.userId && patch.status !== undefined && patch.status !== 'active') {
+      if (
+        id.toLowerCase() === caller.userId &&
+        patch.status !== undefined &&
+        patch.status !== 'active'
+      ) {
         throw conflict('administrators cannot disable themselves');
       }
       if (patch.isAdmin) {

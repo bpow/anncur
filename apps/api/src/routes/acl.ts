@@ -50,6 +50,15 @@ export async function listAcl(db: Kysely<Database>, annotationId: string): Promi
   });
 }
 
+/**
+ * A grant naming its principal as Postgres writes it. The schema accepts
+ * uppercase UUIDs, which would otherwise slip past comparisons with stored
+ * ids, such as the one keeping the creator's permissions.
+ */
+export function lowerPrincipal<T extends { principal: string }>(grant: T): T {
+  return { ...grant, principal: grant.principal.toLowerCase() };
+}
+
 /** `public` and `authenticated` may be given `read` and nothing else: anyone would hold it. */
 export function checkPseudoGrants(grants: { principal: string; permission: Permission }[]): void {
   for (const g of grants) {
@@ -159,7 +168,7 @@ export function aclHandlers(ctx: AppContext): Handlers {
     },
 
     async replaceAcl(request) {
-      const grants = request.body as AclGrant[];
+      const grants = (request.body as AclGrant[]).map(lowerPrincipal);
       const id = await withShareable(request, async (trx, caller, record) => {
         checkPseudoGrants(grants);
         await checkPrincipals(trx, [...new Set(grants.map((g) => g.principal))]);
@@ -206,7 +215,7 @@ export function aclHandlers(ctx: AppContext): Handlers {
     },
 
     async grantPermission(request, reply) {
-      const grant = request.body as AclGrant;
+      const grant = lowerPrincipal(request.body as AclGrant);
       const id = await withShareable(request, async (trx, caller, record) => {
         checkPseudoGrants([grant]);
         await checkPrincipals(trx, [grant.principal]);
@@ -231,10 +240,11 @@ export function aclHandlers(ctx: AppContext): Handlers {
     },
 
     async revokePermission(request, reply) {
-      const { principalId, permission } = request.params as {
+      const { principalId: given, permission } = request.params as {
         principalId: string;
         permission: Permission;
       };
+      const principalId = given.toLowerCase();
       await withShareable(request, async (trx, _caller, record) => {
         if (principalId === record.created_by) {
           throw forbidden("the creator's permissions cannot be revoked");
