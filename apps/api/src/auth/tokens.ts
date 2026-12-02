@@ -53,6 +53,7 @@ export const SCOPES: Record<string, readonly string[]> = {
     'PUT /x/annotations/:id/acl',
     'POST /x/annotations/:id/acl',
     'DELETE /x/annotations/:id/acl/:principalId/:permission',
+    'POST /x/annotations/bulk-create',
     'POST /x/annotations/bulk-delete',
     'POST /x/annotations/bulk-restore',
     'POST /x/annotations/bulk-acl',

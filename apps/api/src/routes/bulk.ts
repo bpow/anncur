@@ -10,14 +10,16 @@ import {
   annotationsToTsv,
   replaceTerm,
   termPrefix,
+  type AnnotationInput,
   type Body,
   type Permission,
   type StructuredBody,
 } from '@anncur/model';
 import { runBulk, touch } from '../annotations/bulk.js';
+import { parseAnnotationInput, type ParsedAnnotation } from '../annotations/input.js';
 import { toAnnotation } from '../annotations/serialize.js';
 import { requireAdmin, requireUser } from '../auth/plugin.js';
-import { badRequest } from '../problems.js';
+import { Problem, badRequest } from '../problems.js';
 import { checkPrincipals, checkPseudoGrants, recordAclChanges } from './acl.js';
 import type { AppContext, Handlers } from './context.js';
 import { ANNOTATION_PROFILE } from './protocol.js';
@@ -30,6 +32,24 @@ type BulkTransferRequest = components['schemas']['BulkTransferRequest'];
 type ExportRequest = components['schemas']['ExportRequest'];
 
 const LIVE = { deleted: false } as const;
+
+/** Runs `step` for the batch's `index`th annotation, placing any problem it reports there. */
+async function forItem<T>(index: number, step: () => T | Promise<T>): Promise<T> {
+  try {
+    return await step();
+  } catch (err) {
+    if (!(err instanceof Problem)) throw err;
+    const at = `/annotations/${index}`;
+    const detail = err.detail ?? err.title;
+    throw new Problem(
+      err.status,
+      err.title,
+      detail.startsWith('/') ? `${at}${detail}` : `${at}: ${detail}`,
+      err.errors?.map((e) => ({ ...e, instancePath: `${at}${e.instancePath}` })),
+      err.headers,
+    );
+  }
+}
 
 export function bulkHandlers(ctx: AppContext): Handlers {
   const { db, store, profiles, config } = ctx;
@@ -46,6 +66,26 @@ export function bulkHandlers(ctx: AppContext): Handlers {
   }
 
   return {
+    async bulkCreateAnnotations(request, reply) {
+      const caller = requireUser(request);
+      const { annotations } = request.body as { annotations: AnnotationInput[] };
+      const parsed: ParsedAnnotation[] = [];
+      for (const [i, input] of annotations.entries()) {
+        const one = await forItem(i, () => parseAnnotationInput(input));
+        await forItem(i, () => profiles.validateBodies(one.bodies));
+        parsed.push(one);
+      }
+      const ids = await db.transaction().execute(async (trx) => {
+        const created: string[] = [];
+        for (const [i, one] of parsed.entries()) {
+          created.push(await forItem(i, () => store.createIn(trx, one, caller)));
+        }
+        return created;
+      });
+      reply.code(201);
+      return { ids };
+    },
+
     async bulkDeleteAnnotations(request) {
       const caller = requireUser(request);
       const { ids } = request.body as BulkIds;

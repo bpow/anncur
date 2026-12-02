@@ -370,4 +370,86 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
     const anonymous = await exported('jsonld', null);
     expect(anonymous.json<{ total: number }>().total).toBe(0);
   });
+
+  it('creates a batch in order, all or none, and names the annotation at fault', async () => {
+    const create = (annotations: unknown[]) =>
+      ctx.as(alice, {
+        method: 'POST',
+        url: '/x/annotations/bulk-create',
+        payload: { annotations },
+      });
+    const before = await ctx.db
+      .selectFrom('annotations')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .executeTakeFirstOrThrow();
+
+    const made = await create([annotationOn(PAGE, 'batch one'), annotationOn(PAGE, 'batch two')]);
+    expect(made.statusCode, made.body).toBe(201);
+    const { ids } = made.json<{ ids: string[] }>();
+    expect(ids).toHaveLength(2);
+    const texts = [];
+    for (const id of ids) {
+      const read = await ctx.as(alice, { method: 'GET', url: `/annotations/${id}` });
+      texts.push(read.json<{ body: { value: string } }>().body.value);
+    }
+    expect(texts).toEqual(['batch one', 'batch two']);
+    expect(await aclOf(ids[0] as string)).toEqual(
+      ['delete', 'read', 'share', 'update'].map((p) => `${aliceId}/${p}`),
+    );
+    expect(await eventsFor(ids)).toEqual(ids.map((id) => `${id}/created`));
+
+    const badProfile = await create([
+      annotationOn(PAGE, 'fine'),
+      annotationOn(PAGE, 'bad', individual([{ id: 'HP:12', label: 'short id' }])),
+    ]);
+    expect(badProfile.statusCode).toBe(422);
+    expect(
+      badProfile.json<{ errors: { instancePath: string }[] }>().errors[0]?.instancePath,
+    ).toMatch(/^\/annotations\/1\/body\/0/);
+
+    const badTarget = await create([{ ...annotationOn(PAGE, 'x'), target: 'not an iri' }]);
+    expect(badTarget.statusCode).toBe(400);
+    expect(badTarget.json<{ errors: { instancePath: string }[] }>().errors[0]?.instancePath).toBe(
+      '/annotations/0/target',
+    );
+
+    const nested = await create([
+      annotationOn(PAGE, 'fine'),
+      { ...annotationOn(PAGE, 'x'), generator: { '@context': 'https://example.org/ctx' } },
+    ]);
+    expect(nested.statusCode).toBe(422);
+    expect(nested.json<{ detail: string }>().detail).toMatch(/^\/annotations\/1\/generator/);
+
+    const missingParent = await create([
+      annotationOn(PAGE, 'fine'),
+      {
+        ...annotationOn(PAGE, 'reply'),
+        motivation: 'replying',
+        target: `https://annotations.test/annotations/${randomUUID()}`,
+      },
+    ]);
+    expect(missingParent.statusCode).toBeGreaterThanOrEqual(400);
+    expect(missingParent.json<{ detail: string }>().detail).toMatch(/^\/annotations\/1/);
+
+    const after = await ctx.db
+      .selectFrom('annotations')
+      .select((eb) => eb.fn.countAll<string>().as('n'))
+      .executeTakeFirstOrThrow();
+    expect(Number(after.n)).toBe(Number(before.n) + 2);
+
+    expect((await create([])).statusCode).toBe(400);
+    const tooMany = Array.from({ length: 101 }, () => ({ type: 'Annotation', target: PAGE }));
+    expect((await create(tooMany)).statusCode).toBe(400);
+    const tooLarge = await create([annotationOn(PAGE, 'x'.repeat(1_100_000))]);
+    expect(tooLarge.statusCode).toBe(413);
+    expect(
+      (
+        await ctx.as(null, {
+          method: 'POST',
+          url: '/x/annotations/bulk-create',
+          payload: { annotations: [annotationOn(PAGE)] },
+        })
+      ).statusCode,
+    ).toBe(401);
+  });
 });
