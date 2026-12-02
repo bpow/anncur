@@ -16,6 +16,8 @@ interface SearchQuery {
   parent?: string;
   principal?: string;
   tag?: string;
+  tagIgnoreCase?: boolean;
+  tagSubstring?: boolean;
   term?: string;
   deleted?: boolean;
   since?: string;
@@ -49,6 +51,8 @@ export function searchHandlers(ctx: AppContext): Handlers {
         parent: q.parent,
         principal: q.principal,
         tag: q.tag,
+        tagIgnoreCase: q.tagIgnoreCase,
+        tagSubstring: q.tagSubstring,
         term: q.term,
         deleted: q.deleted,
         since: q.since,

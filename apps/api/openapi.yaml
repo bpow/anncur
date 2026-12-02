@@ -349,6 +349,18 @@ paths:
           schema:
             type: string
             minLength: 1
+        - name: tagIgnoreCase
+          in: query
+          description: Match `tag` regardless of case.
+          schema:
+            type: boolean
+            default: false
+        - name: tagSubstring
+          in: query
+          description: Match tags that contain `tag` rather than equal it.
+          schema:
+            type: boolean
+            default: false
         - name: term
           in: query
           description: >-

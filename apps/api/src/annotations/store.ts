@@ -32,6 +32,8 @@ export interface SearchFilters {
   /** Readable by this principal; the route only accepts the caller's own. */
   principal?: string | undefined;
   tag?: string | undefined;
+  tagIgnoreCase?: boolean | undefined;
+  tagSubstring?: boolean | undefined;
   term?: string | undefined;
   since?: string | undefined;
   until?: string | undefined;
@@ -467,13 +469,22 @@ function applyFilters(query: AnnotationQuery, f: SearchFilters): AnnotationQuery
   if (f.principal !== undefined) q = q.where(hasPermission([f.principal], 'read'));
   if (f.tag !== undefined) {
     const tag = f.tag;
+    const pattern = f.tagSubstring ? `%${tag.replace(/[\\%_]/g, '\\$&')}%` : undefined;
+    const match =
+      pattern !== undefined
+        ? f.tagIgnoreCase
+          ? sql<boolean>`bodies.text_value ilike ${pattern}`
+          : sql<boolean>`bodies.text_value like ${pattern}`
+        : f.tagIgnoreCase
+          ? sql<boolean>`lower(bodies.text_value) = lower(${tag})`
+          : sql<boolean>`bodies.text_value = ${tag}`;
     q = q.where((eb) =>
       eb.exists(
         eb
           .selectFrom('bodies')
           .select('bodies.id')
           .whereRef('bodies.annotation_id', '=', 'annotations.id')
-          .where('bodies.text_value', '=', tag)
+          .where(match)
           .where(sql<boolean>`bodies.body -> 'purpose' @> '"tagging"'::jsonb`),
       ),
     );
