@@ -137,6 +137,9 @@ export async function touch(
         document_id: t.document_id,
         kind,
         actor_id: actorId,
+        ...(change.createdBy !== undefined
+          ? { transferred_from: t.created_by, transferred_to: change.createdBy }
+          : {}),
       })),
     )
     .execute();

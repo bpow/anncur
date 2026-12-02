@@ -27,7 +27,7 @@ All four take `ids` as in ADR 0042 and report `done` and `skipped`. A new skip r
   - Each tag is a `TextualBody` with purpose `tagging`, as the sidebar writes them.
   - Adding a tag the annotation already has, or removing one it lacks, changes nothing.
 - **`POST /x/annotations/bulk-transfer`** takes `{ids, to}` and is for administrators only.
-  - It sets the annotations' creator to the user `to`, who gets the creator's four permissions.
+  - It sets the annotations' creator to the user `to`, who gets the creator's four permissions. Its `updated` event records the previous and the new creator, in `annotation_events` columns that other events leave empty.
   - The previous creator's permissions are removed. Their ACL rows can't be told apart from grants made to them separately, so all of that principal's rows go.
   - It acts on annotations whatever their ACL, including deleted ones, so that a departing curator's work can be handed over whole. This is the first operation that lets an administrator change annotations they can't read. The event records which administrator made the change. Access tokens never act as administrators (ADR 0038), so a token can't make this request.
 - **`POST /x/annotations/export`** takes `{ids, format}` and needs `read`.
@@ -43,7 +43,7 @@ All four take `ids` as in ADR 0042 and report `done` and `skipped`. A new skip r
 
 - An obsolete term can be fixed everywhere a curator can see it in one step: search by `term`, select all, replace.
 - Term replacement relies on the `{id, label}` shape and not on the profile's `ontology` keyword. A profile that used that shape for something other than a term would be changed too. The built-in profiles don't.
-- After a transfer, the annotation shows the new creator. The previous author is recorded only in the event history, not on the annotation.
+- After a transfer, the annotation shows the new creator. The previous author is recorded only in the transfer's event, not on the annotation. The event stream doesn't carry it; it is there for audit.
 - Export is limited to 500 annotations per request, like the other operations.
 - Keeping `replaced_by` at import time, and listing stored term ids missing from the loaded release, would let the server suggest replacements itself. That's a separate change.
 
