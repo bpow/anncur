@@ -6,7 +6,7 @@ export interface Call {
   body: unknown;
 }
 
-export type Route = (call: Call) => Response | Promise<Response> | undefined;
+export type Route = (call: Call) => Response | undefined | Promise<Response | undefined>;
 
 export interface FakeApi {
   client: ApiClient;
@@ -48,7 +48,9 @@ export function fakeApi(route: Route): FakeApi {
         body: text ? (JSON.parse(text) as unknown) : undefined,
       };
       calls.push(call);
-      return route(call) ?? problem(404, 'Not Found', `${call.method} ${call.url.pathname}`);
+      return (
+        (await route(call)) ?? problem(404, 'Not Found', `${call.method} ${call.url.pathname}`)
+      );
     },
   });
   return { client, calls };
