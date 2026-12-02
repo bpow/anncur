@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { BulkResult, Group, PrincipalRef } from '@anncur/api-client';
-import { computed, ref, watch } from 'vue';
+import { useIntersectionObserver } from '@vueuse/core';
+import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useApi } from '../api/client';
 import { useAction } from '../composables/request';
 import ConfirmDialog from './ConfirmDialog.vue';
@@ -177,11 +178,29 @@ async function exportAs(format: keyof typeof EXPORTS): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
+/**
+ * While the bar is stuck to the top of the window, only its first row shows,
+ * unless the curator asks for the rest, so that it doesn't cover the results.
+ */
+const stuck = ref(false);
+const expanded = ref(false);
+const compact = computed(() => stuck.value && !expanded.value);
+useIntersectionObserver(useTemplateRef('sentinel'), ([entry]) => {
+  stuck.value = !!entry && !entry.isIntersecting && entry.boundingClientRect.top < 0;
+  if (!stuck.value) expanded.value = false;
+});
+
 const count = computed(() => `${props.ids.length} annotation${props.ids.length === 1 ? '' : 's'}`);
 </script>
 
 <template>
-  <section v-if="ids.length > 0 || result" class="bulk card" aria-label="Bulk actions">
+  <div ref="sentinel" aria-hidden="true"></div>
+  <section
+    v-if="ids.length > 0 || result"
+    class="bulk card"
+    :class="{ compact }"
+    aria-label="Bulk actions"
+  >
     <div v-if="ids.length > 0" class="row">
       <strong>{{ count }} selected</strong>
       <button
@@ -208,9 +227,18 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
         <button type="button" :disabled="action.busy.value" @click="exportAs('tsv')">
           Export TSV
         </button>
+        <button
+          v-if="stuck"
+          type="button"
+          class="link more"
+          :aria-expanded="expanded"
+          @click="expanded = !expanded"
+        >
+          {{ expanded ? 'Fewer actions' : 'More actions' }}
+        </button>
       </template>
     </div>
-    <template v-if="ids.length > 0 && !deleted">
+    <div v-if="ids.length > 0 && !deleted" v-show="!compact" class="rest">
       <div class="row" role="group" aria-label="Sharing">
         <label class="field">
           Group
@@ -300,7 +328,7 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           </button>
         </ConfirmDialog>
       </div>
-    </template>
+    </div>
     <p v-if="result" class="row" role="status">
       <span>{{ summary }}</span>
       <button
@@ -325,6 +353,18 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
   box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
 }
 
+.bulk.compact {
+  padding-block: 0.5rem;
+}
+
+.more {
+  margin-left: auto;
+}
+
+.rest {
+  margin-top: 0.5rem;
+}
+
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -333,7 +373,8 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
   margin: 0;
 }
 
-.row + .row {
+.row + .row,
+.rest + .row {
   margin-top: 0.5rem;
 }
 
