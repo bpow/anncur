@@ -34,7 +34,7 @@ test('alice deletes annotations in bulk and undoes it', async ({ page, request }
   const status = async (id: string) =>
     (await request.get(`/annotations/${id}`, { headers })).status();
 
-  await page.goto(`/browse?uri=${encodeURIComponent(uri)}`);
+  await page.goto(`/browse?view=annotations&uri=${encodeURIComponent(uri)}`);
   await signInAsAlice(page);
   await expect(page).toHaveURL(/\/browse/);
   await page.getByLabel('Select all on this page').check();
@@ -62,14 +62,14 @@ test('alice tags annotations and exports the tagged ones', async ({ page, reques
   const { uri, ids } = await annotate(request, headers);
   const tag = `e2e-${Date.now()}`;
 
-  await page.goto(`/browse?uri=${encodeURIComponent(uri)}`);
+  await page.goto(`/browse?view=annotations&uri=${encodeURIComponent(uri)}`);
   await signInAsAlice(page);
   await page.getByLabel('Select all on this page').check();
   await page.getByLabel('Tags').fill(tag);
   await page.getByRole('button', { name: 'Add tags' }).click();
   await expect(page.getByRole('status')).toHaveText(/2 done/);
 
-  await page.goto(`/browse?tag=${encodeURIComponent(tag)}`);
+  await page.goto(`/browse?view=annotations&tag=${encodeURIComponent(tag)}`);
   await page.getByLabel('Select all on this page').check();
   await expect(page.getByText('2 annotations selected')).toBeVisible();
   const download = page.waitForEvent('download');
@@ -136,7 +136,7 @@ test('alice keeps her selection across pages until the filters change', async ({
   expect(made.status()).toBe(201);
   const { ids } = (await made.json()) as { ids: string[] };
 
-  await page.goto(`/browse?uri=${encodeURIComponent(uri)}`);
+  await page.goto(`/browse?view=annotations&uri=${encodeURIComponent(uri)}`);
   await signInAsAlice(page);
   await page.getByLabel('Select all on this page').check();
   await expect(page.getByText('20 annotations selected')).toBeVisible();
@@ -152,6 +152,44 @@ test('alice keeps her selection across pages until the filters change', async ({
   await page.getByLabel('Text').fill('paged');
   await page.getByRole('button', { name: 'Search' }).click();
   await expect(page.getByText(/annotations? selected/)).toHaveCount(0);
+
+  const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
+  expect(cleaned.ok()).toBe(true);
+});
+
+test('alice sees matching annotations grouped by document and opens one', async ({
+  page,
+  request,
+}) => {
+  const headers = { authorization: `Bearer ${await accessToken('alice')}` };
+  const { uri, ids } = await annotate(request, headers);
+
+  await page.goto(`/browse?uri=${encodeURIComponent(uri)}`);
+  await signInAsAlice(page);
+  const disclosure = page.getByRole('button', { name: uri });
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByText('2 annotations', { exact: true })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /^Select [0-9a-f-]{36}$/ })).toHaveCount(0);
+  if (process.env['E2E_SCREENSHOTS']) {
+    await page.screenshot({ path: `${process.env['E2E_SCREENSHOTS']}/grouped-closed.png` });
+  }
+
+  await disclosure.click();
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+  await page.getByLabel('Select all 2 in this document').check();
+  await expect(page.getByText('2 annotations selected')).toBeVisible();
+  await expectNoViolations(page, 'the browse page grouped by document');
+  if (process.env['E2E_SCREENSHOTS']) {
+    await page.screenshot({
+      path: `${process.env['E2E_SCREENSHOTS']}/grouped-open.png`,
+      fullPage: true,
+    });
+  }
+
+  await page.getByLabel('Group by document').uncheck();
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page).toHaveURL(/view=annotations/);
+  await expect(page.getByRole('checkbox', { name: /^Select [0-9a-f-]{36}$/ })).toHaveCount(2);
 
   const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
   expect(cleaned.ok()).toBe(true);

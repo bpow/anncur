@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveDocumentUris, rankDocumentUris, resolveLink } from './identity.js';
+import { deriveDocumentUris, rankDocumentUris, resolveLink, webAddress } from './identity.js';
 
 describe('deriveDocumentUris', () => {
   it('collects every identifier a page reports, normalized, in precedence order', () => {
@@ -94,5 +94,26 @@ describe('rankDocumentUris', () => {
       { uri: 'https://a.test/x/', normalized: 'https://a.test/x', relation: 'canonical' },
     ]);
     expect(ranked.map((u) => u.relation)).toEqual(['canonical', 'shortlink']);
+  });
+});
+
+describe('webAddress', () => {
+  it('picks the first absolute http(s) link', () => {
+    expect(
+      webAddress([
+        '10.1000/xyz42',
+        '/article/42',
+        'urn:x-pdf:abc',
+        'javascript:alert(1)',
+        'http://journal.example/42',
+        'https://journal.example/42',
+      ]),
+    ).toBe('http://journal.example/42');
+  });
+
+  it('finds none among identifiers that are not web addresses', () => {
+    expect(webAddress(['doi:10.1000/xyz42', 'urn:x-pdf:abc', '//journal.example/42'])).toBe(
+      undefined,
+    );
   });
 });

@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import type { Group } from '@anncur/api-client';
-import { annotationUuid } from '@anncur/model';
 import { computed, reactive, ref, watch } from 'vue';
 import { definePageMeta, navigateTo, useRoute } from '#imports';
+import { SEARCH_FLAGS } from '../../annotations/search';
 import { useApi } from '../../api/client';
-import AnnotationSummary from '../../components/AnnotationSummary.vue';
+import AnnotationList from '../../components/AnnotationList.vue';
 import BulkActions from '../../components/BulkActions.vue';
-import ResultPager from '../../components/ResultPager.vue';
-import ProblemAlert from '../../components/ProblemAlert.vue';
+import DocumentGroups from '../../components/DocumentGroups.vue';
 import { useAuth } from '../../composables/auth';
 import { useRequest } from '../../composables/request';
 
@@ -30,9 +29,7 @@ const FILTERS = [
   'until',
 ] as const;
 type Filter = (typeof FILTERS)[number];
-/** Boolean flags of `GET /x/search`, carried as `true` in the query string when set. */
-const FLAGS = ['deleted', 'tagIgnoreCase', 'tagSubstring'] as const;
-type Flag = (typeof FLAGS)[number];
+type Flag = (typeof SEARCH_FLAGS)[number];
 const LIMIT = 20;
 
 const api = useApi();
@@ -45,10 +42,12 @@ const query = computed(() => {
   for (const key of FILTERS) if (str(key)) q[key] = str(key);
   q['sort'] = str('sort') === 'modified' ? 'modified' : 'created';
   q['order'] = str('order') === 'asc' ? 'asc' : 'desc';
-  for (const key of FLAGS) if (str(key) === 'true') q[key] = 'true';
+  for (const key of SEARCH_FLAGS) if (str(key) === 'true') q[key] = 'true';
   return q;
 });
 const offset = computed(() => Number(route.query['offset'] ?? 0) || 0);
+/** Results are grouped by document unless the query string says `view=annotations`. */
+const grouped = computed(() => str('view') !== 'annotations');
 
 const form = reactive<Record<Filter | 'sort' | 'order', string> & Record<Flag, boolean>>({
   uri: '',
@@ -70,32 +69,17 @@ const form = reactive<Record<Filter | 'sort' | 'order', string> & Record<Flag, b
   tagIgnoreCase: false,
   tagSubstring: false,
 });
+const groupByDocument = ref(true);
 watch(
   query,
   (q) => {
     for (const key of FILTERS) form[key] = q[key] ?? '';
     form.sort = q['sort'] ?? 'created';
     form.order = q['order'] ?? 'desc';
-    for (const key of FLAGS) form[key] = q[key] === 'true';
+    for (const key of SEARCH_FLAGS) form[key] = q[key] === 'true';
+    groupByDocument.value = grouped.value;
   },
   { immediate: true },
-);
-
-const results = useRequest(
-  () =>
-    api.GET('/x/search', {
-      params: {
-        query: {
-          ...(query.value as Record<string, string> & { sort?: 'created' | 'modified' }),
-          deleted: query.value['deleted'] === 'true',
-          tagIgnoreCase: query.value['tagIgnoreCase'] === 'true',
-          tagSubstring: query.value['tagSubstring'] === 'true',
-          limit: LIMIT,
-          offset: offset.value,
-        },
-      },
-    }),
-  [query, offset],
 );
 
 function submit(): void {
@@ -103,7 +87,8 @@ function submit(): void {
   for (const key of FILTERS) if (form[key].trim()) next[key] = form[key].trim();
   if (form.sort !== 'created') next['sort'] = form.sort;
   if (form.order !== 'desc') next['order'] = form.order;
-  for (const key of FLAGS) if (form[key]) next[key] = 'true';
+  for (const key of SEARCH_FLAGS) if (form[key]) next[key] = 'true';
+  if (!groupByDocument.value) next['view'] = 'annotations';
   void navigateTo({ path: '/browse', query: next });
 }
 const page = (next: number) =>
@@ -116,35 +101,31 @@ const memberOf = computed(() => groupList.value.filter((g) => g.role !== undefin
 
 /** Selected annotation ids; kept across pages, dropped when the filters change. */
 const selected = ref(new Set<string>());
+/** Ids of the documents opened in the grouped view. */
+const open = ref(new Set<string>());
 // A string, so that paging, which recomputes `query` with equal values, keeps the selection.
 watch(
   () => JSON.stringify(query.value),
-  () => (selected.value = new Set()),
-);
-const pageIds = computed(() => (results.data.value?.items ?? []).map((a) => annotationUuid(a.id)));
-const allOnPage = computed(
-  () => pageIds.value.length > 0 && pageIds.value.every((id) => selected.value.has(id)),
+  () => {
+    selected.value = new Set();
+    open.value = new Set();
+  },
 );
 
-function toggle(id: string, on: boolean): void {
-  const next = new Set(selected.value);
-  if (on) next.add(id);
-  else next.delete(id);
-  selected.value = next;
-}
-
-function togglePage(on: boolean): void {
-  const next = new Set(selected.value);
-  for (const id of pageIds.value) {
+function toggled(current: Set<string>, ids: string[], on: boolean): Set<string> {
+  const next = new Set(current);
+  for (const id of ids) {
     if (on) next.add(id);
     else next.delete(id);
   }
-  selected.value = next;
+  return next;
 }
 
-async function bulkDone(): Promise<void> {
+/** Bumped to load the results again after a bulk action. */
+const generation = ref(0);
+function bulkDone(): void {
   selected.value = new Set();
-  await results.run();
+  generation.value++;
 }
 </script>
 
@@ -253,6 +234,9 @@ async function bulkDone(): Promise<void> {
       <label class="field checkbox">
         <span><input v-model="form.deleted" type="checkbox" /> Deleted annotations</span>
       </label>
+      <label class="field checkbox">
+        <span><input v-model="groupByDocument" type="checkbox" /> Group by document</span>
+      </label>
       <datalist id="motivations">
         <option
           v-for="m in [
@@ -280,52 +264,37 @@ async function bulkDone(): Promise<void> {
       </div>
     </form>
 
-    <ProblemAlert :problem="results.problem.value" />
-    <template v-if="results.data.value">
-      <ResultPager
-        :total="results.data.value.total"
-        :offset="offset"
-        :limit="LIMIT"
-        @change="page"
-      />
-      <BulkActions
-        :ids="[...selected]"
-        :groups="groupList"
-        :deleted="query['deleted'] === 'true'"
-        :from-group="query['principal']"
-        :from-term="query['term']"
-        :admin="auth.isAdmin.value"
-        @done="bulkDone"
-      />
-      <label v-if="pageIds.length > 0" class="select-page">
-        <input
-          type="checkbox"
-          :checked="allOnPage"
-          @change="togglePage(($event.target as HTMLInputElement).checked)"
-        />
-        Select all on this page
-      </label>
-      <div v-for="annotation in results.data.value.items" :key="annotation.id" class="selectable">
-        <input
-          type="checkbox"
-          :aria-label="`Select ${annotationUuid(annotation.id)}`"
-          :checked="selected.has(annotationUuid(annotation.id))"
-          @change="
-            toggle(annotationUuid(annotation.id), ($event.target as HTMLInputElement).checked)
-          "
-        />
-        <AnnotationSummary :annotation="annotation" :link="query['deleted'] !== 'true'" />
-      </div>
-      <p v-if="results.data.value.items.length === 0" class="muted">No annotations match.</p>
-      <ResultPager
-        v-if="results.data.value.total > LIMIT"
-        :total="results.data.value.total"
-        :offset="offset"
-        :limit="LIMIT"
-        @change="page"
-      />
-    </template>
-    <p v-else-if="results.pending.value" class="muted">Searching…</p>
+    <BulkActions
+      :ids="[...selected]"
+      :groups="groupList"
+      :deleted="query['deleted'] === 'true'"
+      :from-group="query['principal']"
+      :from-term="query['term']"
+      :admin="auth.isAdmin.value"
+      @done="bulkDone"
+    />
+    <DocumentGroups
+      v-if="grouped"
+      :key="`groups-${generation}`"
+      :query="query"
+      :offset="offset"
+      :limit="LIMIT"
+      :selected="selected"
+      :open="open"
+      @page="page"
+      @select="(ids, on) => (selected = toggled(selected, ids, on))"
+      @open="(id, on) => (open = toggled(open, [id], on))"
+    />
+    <AnnotationList
+      v-else
+      :key="`list-${generation}`"
+      :query="query"
+      :offset="offset"
+      :limit="LIMIT"
+      :selected="selected"
+      @page="page"
+      @select="(ids, on) => (selected = toggled(selected, ids, on))"
+    />
   </section>
 </template>
 
@@ -378,24 +347,6 @@ async function bulkDone(): Promise<void> {
 
 .filters .wide {
   grid-column: span 2;
-}
-
-.selectable {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.6rem;
-  align-items: start;
-}
-
-.selectable > input {
-  margin-top: 1rem;
-}
-
-.select-page {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0.5rem 0;
 }
 
 .filters .actions {
