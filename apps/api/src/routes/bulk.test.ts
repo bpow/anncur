@@ -5,6 +5,7 @@
  * export, and one event per annotation changed.
  */
 import { randomUUID } from 'node:crypto';
+import type { LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PROFILE_BASE } from '@anncur/model';
 import { PUBLIC_PRINCIPAL_ID } from '../db/index.js';
@@ -341,6 +342,62 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
 
     const again = await ok(root, 'transfer', { ids: [live], to: bobId });
     expect(again.skipped).toEqual([{ id: live, reason: 'unchanged' }]);
+  });
+
+  /**
+   * Runs `edit` while a transfer of `id` to bob holds the annotation's row
+   * lock, then commits the transfer and returns what the edit answered.
+   */
+  async function racingTransfer(id: string, edit: () => Promise<LightMyRequestResponse>) {
+    const owner = ['delete', 'read', 'share', 'update'] as const;
+    const { pending } = await ctx.db.transaction().execute(async (trx) => {
+      await trx
+        .selectFrom('annotations')
+        .select('id')
+        .where('id', '=', id)
+        .forNoKeyUpdate()
+        .execute();
+      const pending = edit();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await trx
+        .updateTable('annotations')
+        .set({ created_by: bobId })
+        .where('id', '=', id)
+        .execute();
+      await trx.deleteFrom('acl').where('annotation_id', '=', id).execute();
+      await trx
+        .insertInto('acl')
+        .values(owner.map((permission) => ({ annotation_id: id, principal_id: bobId, permission })))
+        .execute();
+      // Wrapped, so that the transaction commits without waiting for the edit.
+      return { pending };
+    });
+    return { response: await pending, owner: owner.map((p) => `${bobId}/${p}`) };
+  }
+
+  it('refuses an ACL edit that waited on a transfer away from its caller', async () => {
+    const id = await create(alice, 'raced');
+    const { response, owner } = await racingTransfer(id, () =>
+      ctx.as(alice, {
+        method: 'PUT',
+        url: `/x/annotations/${id}/acl`,
+        payload: [{ principal: PUBLIC_PRINCIPAL_ID, permission: 'read' }],
+      }),
+    );
+    expect(response.statusCode).toBe(404);
+    expect(await aclOf(id)).toEqual(owner);
+  });
+
+  it('skips a bulk ACL edit that waited on a transfer away from its caller', async () => {
+    const id = await create(alice, 'raced in bulk');
+    const { response, owner } = await racingTransfer(id, () =>
+      bulk(alice, 'acl', {
+        ids: [id],
+        grant: [{ principal: PUBLIC_PRINCIPAL_ID, permission: 'read' }],
+      }),
+    );
+    expect(response.json<BulkResult>().skipped).toEqual([{ id, reason: 'not-found' }]);
+    expect(await aclOf(id)).toEqual(owner);
   });
 
   it('exports what the caller may read, as JSON-LD or TSV', async () => {
