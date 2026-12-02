@@ -111,6 +111,7 @@ export function bulkHandlers(ctx: AppContext): Handlers {
       checkPseudoGrants(grant);
       await checkPrincipals(db, [...new Set([...revoke, ...grant].map((g) => g.principal))]);
       return runBulk(db, ids, caller, { permission: 'share', ...LIVE }, async (trx, targets) => {
+        const changed = new Set<string>();
         for (const r of revoke) {
           // The creator keeps their own permissions, as in replaceAcl.
           const from = targets.filter((t) => t.created_by !== r.principal).map((t) => t.id);
@@ -120,7 +121,9 @@ export function bulkHandlers(ctx: AppContext): Handlers {
             .where('annotation_id', 'in', from)
             .where('principal_id', '=', r.principal);
           if (r.permission !== undefined) query = query.where('permission', '=', r.permission);
-          await query.execute();
+          for (const row of await query.returning('annotation_id').execute()) {
+            changed.add(row.annotation_id);
+          }
         }
         const rows = new Map<string, { principal_id: string; permission: Permission }>();
         for (const g of grant) {
@@ -130,7 +133,7 @@ export function bulkHandlers(ctx: AppContext): Handlers {
           });
         }
         if (rows.size > 0) {
-          await trx
+          const inserted = await trx
             .insertInto('acl')
             .values(
               targets.flatMap((t) =>
@@ -142,14 +145,18 @@ export function bulkHandlers(ctx: AppContext): Handlers {
               ),
             )
             .onConflict((oc) => oc.doNothing())
+            .returning('annotation_id')
             .execute();
+          for (const row of inserted) changed.add(row.annotation_id);
         }
         await recordAclChanges(
           trx,
-          targets.map((t) => ({ annotationId: t.id, documentId: t.document_id })),
+          targets
+            .filter((t) => changed.has(t.id))
+            .map((t) => ({ annotationId: t.id, documentId: t.document_id })),
           caller.userId,
         );
-        return targets.map((t) => t.id);
+        return changed;
       });
     },
 

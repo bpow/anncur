@@ -24,7 +24,7 @@ The options considered for choosing the annotations:
 - Each annotation is checked against its own ACL in SQL. Annotations the caller cannot act on are skipped and reported with a reason, not treated as a failure of the whole request. An annotation the caller cannot read is reported as `not-found`, so the response does not reveal that it exists.
 - Each request runs in one transaction and writes one `annotation_events` row per annotation changed, so the event stream and its replay need no change. A restore is reported as `updated`.
 - Deleting an annotation does not delete its replies, as for a single delete.
-- Bulk operations carry no If-Match. They bump each annotation's version, so a client holding an older copy gets 412 on its next write.
+- Bulk operations carry no If-Match. Delete and restore bump each annotation's version, so a client holding an older copy gets 412 on its next write. ACL changes don't, as for a single annotation: a write ignores `permissions` and `public`, so writing over the earlier copy undoes nothing, though that copy shows them as they were. An annotation whose ACL a request leaves as it was is skipped as `unchanged` (ADR 0043), with no event.
 - Search gains two filters that bulk work needs:
   - `principal` limits results to annotations that principal may read. It is accepted only for one of the caller's own principals (themselves, their groups, `authenticated`, `public`), because otherwise anyone who can read an annotation could learn its ACL, which `getAcl` reserves for holders of `share`.
   - `deleted=true` returns deleted annotations instead of live ones, limited to those the caller may `delete` (and so restore).
