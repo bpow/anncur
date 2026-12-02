@@ -82,3 +82,45 @@ test('alice tags annotations and exports the tagged ones', async ({ page, reques
   const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
   expect(cleaned.ok()).toBe(true);
 });
+
+test('alice keeps her selection across pages until the filters change', async ({
+  page,
+  request,
+}) => {
+  const headers = { authorization: `Bearer ${await accessToken('alice')}` };
+  const uri = `https://e2e.example/paged/${Date.now()}`;
+  const made = await request.post('/x/annotations/bulk-create', {
+    headers,
+    data: {
+      annotations: Array.from({ length: 21 }, (_, i) => ({
+        '@context': 'http://www.w3.org/ns/anno.jsonld',
+        type: 'Annotation',
+        motivation: 'commenting',
+        body: { type: 'TextualBody', value: `paged ${i}`, purpose: 'commenting' },
+        target: { source: uri, selector: { type: 'TextQuoteSelector', exact: `paged ${i}` } },
+      })),
+    },
+  });
+  expect(made.status()).toBe(201);
+  const { ids } = (await made.json()) as { ids: string[] };
+
+  await page.goto(`/browse?uri=${encodeURIComponent(uri)}`);
+  await signInAsAlice(page);
+  await page.getByLabel('Select all on this page').check();
+  await expect(page.getByText('20 annotations selected')).toBeVisible();
+  await page.getByRole('button', { name: 'Next' }).first().click();
+  const rows = page.getByRole('checkbox', { name: /^Select [0-9a-f-]{36}$/ });
+  await expect(rows).toHaveCount(1);
+  await page.getByLabel('Select all on this page').check();
+  await expect(page.getByText('21 annotations selected')).toBeVisible();
+  await page.getByRole('button', { name: 'Previous' }).first().click();
+  await expect(rows).toHaveCount(20);
+  await expect(page.getByText('21 annotations selected')).toBeVisible();
+
+  await page.getByLabel('Text').fill('paged');
+  await page.getByRole('button', { name: 'Search' }).click();
+  await expect(page.getByText(/annotations? selected/)).toHaveCount(0);
+
+  const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
+  expect(cleaned.ok()).toBe(true);
+});
