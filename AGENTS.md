@@ -43,7 +43,7 @@ just dev                             # API, sidebar, PDF viewer and site on one 
 ## Pitfalls in the clients
 
 - **Document links are identifiers, not URLs.** `Document.uris[].uri` is stored as the page reported it: relative links, bare DOIs and `urn:x-pdf:` fingerprints included. Use `webAddress` from `@anncur/model` before putting one in an `href`.
-- **`useRequest` keeps showing the previous data while it reloads** (`apps/web/app/composables/request.ts`). Controls that act on it — selecting, opening, paging — must be disabled while `stale` is true, or they act on results the current filters no longer describe.
+- **`useRequest` keeps showing the previous data while it reloads** (`apps/web/app/composables/request.ts`). Controls that act on it — selecting, opening, paging — must be disabled while `stale` is true, or they act on results the current filters no longer describe: wrap such results in `StaleRegion`.
 - **Find controls by role and exact name in tests** (`getByRole('textbox', { name: 'Tag', exact: true })` in Playwright, the accessible name in component tests). The axe check in `expectNoViolations` doesn't catch a label that swallows neighbouring buttons; an exact name does.
 - **Test what can be done while a request is in flight** for anything people act on: hold the response with `gate()` from `apps/web/app/test/fake-api.ts`.
 
