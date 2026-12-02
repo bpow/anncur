@@ -2273,6 +2273,10 @@ export interface operations {
                 parent?: string;
                 /** @description A tag, as a `TextualBody` with purpose `tagging`. */
                 tag?: string;
+                /** @description Match `tag` regardless of case. */
+                tagIgnoreCase?: boolean;
+                /** @description Match tags that contain `tag` rather than equal it. */
+                tagSubstring?: boolean;
                 /** @description An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a structured body (ADR 0043). */
                 term?: components["schemas"]["TermId"];
                 /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
