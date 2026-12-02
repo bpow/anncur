@@ -132,6 +132,13 @@ describe.skipIf(!databaseUrl)('search', () => {
     expect((await search(`until=${encodeURIComponent(future)}`)).total).toBe(5);
     expect((await search('tag=review')).total).toBe(1);
     expect((await search('tag=powerhouse')).total).toBe(0);
+    expect((await search('tag=Review')).total).toBe(0);
+    expect((await search('tag=Review&tagIgnoreCase=true')).total).toBe(1);
+    expect((await search('tag=evi&tagSubstring=true')).total).toBe(1);
+    expect((await search('tag=EVI&tagSubstring=true')).total).toBe(0);
+    expect((await search('tag=EVI&tagSubstring=true&tagIgnoreCase=true')).total).toBe(1);
+    expect((await search('tag=r_view&tagSubstring=true')).total).toBe(0);
+    expect((await search('tag=%25&tagSubstring=true')).total).toBe(0);
   });
 
   it('pages with offset and a total, in either order', async () => {
