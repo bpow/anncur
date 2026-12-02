@@ -15,7 +15,7 @@ import {
   type Permission,
   type StructuredBody,
 } from '@anncur/model';
-import { runBulk, touch } from '../annotations/bulk.js';
+import { canonicalIds, runBulk, touch } from '../annotations/bulk.js';
 import { parseAnnotationInput, type ParsedAnnotation } from '../annotations/input.js';
 import { toAnnotation } from '../annotations/serialize.js';
 import { requireAdmin, requireUser } from '../auth/plugin.js';
@@ -311,7 +311,8 @@ export function bulkHandlers(ctx: AppContext): Handlers {
     },
 
     async exportAnnotations(request, reply) {
-      const { ids, format } = request.body as ExportRequest;
+      const { format } = request.body as ExportRequest;
+      const ids = canonicalIds((request.body as ExportRequest).ids);
       const records = await store.getMany(ids, request.caller);
       const annotations = ids.flatMap((id) => {
         const record = records.get(id);

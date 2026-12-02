@@ -7,6 +7,7 @@ import { sql, type Kysely } from 'kysely';
 import type { Permission } from '@anncur/model';
 import type { UserCaller } from '../auth/caller.js';
 import type { AnnotationEventKind, Database } from '../db/index.js';
+import { badRequest } from '../problems.js';
 import { hasPermission } from './store.js';
 
 export type BulkSkipReason = 'not-found' | 'forbidden' | 'deleted' | 'not-deleted' | 'unchanged';
@@ -35,6 +36,16 @@ export interface BulkCheck {
  * reported `unchanged`. An annotation the caller cannot read is `not-found`,
  * as it would be on its own.
  */
+/**
+ * Ids as Postgres writes them, lowercase, in the order given. The schema
+ * accepts either case, so two ids that differ only in case are refused here.
+ */
+export function canonicalIds(ids: string[]): string[] {
+  const lower = ids.map((id) => id.toLowerCase());
+  if (new Set(lower).size !== lower.length) throw badRequest('ids must be unique');
+  return lower;
+}
+
 export async function runBulk(
   db: Kysely<Database>,
   ids: string[],
@@ -43,6 +54,7 @@ export async function runBulk(
   apply: (trx: Kysely<Database>, targets: BulkTarget[]) => Promise<Iterable<string>>,
 ): Promise<BulkOutcome> {
   const admin = check.permission === 'admin';
+  ids = canonicalIds(ids);
   return db.transaction().execute(async (trx) => {
     // Locked first and checked in a second statement: a check in the locking
     // statement would read the ACL as it was before waiting for the lock.

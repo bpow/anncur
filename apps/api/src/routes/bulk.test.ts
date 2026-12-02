@@ -434,6 +434,20 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
     expect(await aclOf(id)).toEqual(owner);
   });
 
+  it('matches ids in either case and refuses ones that differ only in case', async () => {
+    const id = await create(alice, 'upper');
+    const upper = id.toUpperCase();
+    const exported = await ctx.as(alice, {
+      method: 'POST',
+      url: '/x/annotations/export',
+      payload: { ids: [upper], format: 'jsonld' },
+    });
+    expect(exported.json<{ total: number }>().total).toBe(1);
+    expect(await ok(alice, 'delete', { ids: [upper] })).toEqual({ done: [id], skipped: [] });
+    const twice = await bulk(alice, 'restore', { ids: [id, upper] });
+    expect(twice.statusCode).toBe(400);
+  });
+
   it('exports what the caller may read, as JSON-LD or TSV', async () => {
     const mine = await create(alice, 'exported', individual([{ id: 'HP:0001639', label: 'HCM' }]));
     const hidden = await create(bob, 'hidden');
