@@ -1,6 +1,6 @@
 # 0044. Annotations can be created in batches of up to 100, all or none
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** 2026-12-01
 

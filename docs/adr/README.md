@@ -53,6 +53,6 @@ An architecture decision record (ADR) captures one decision that shapes the syst
 | [0039](0039-variant-lookup-through-the-api.md) | Variant IDs are looked up through the API in the ClinGen Allele Registry | Accepted |
 | [0040](0040-register-documents-on-load.md) | The sidebar registers a page's identifiers when it loads, not only when annotating | Proposed |
 | [0041](0041-discarding-a-suggestion-batch.md) | Members of a group may discard a whole suggestion batch | Accepted |
-| [0042](0042-bulk-annotation-operations.md) | Bulk delete, restore and ACL changes act on a list of annotation ids | Proposed |
-| [0043](0043-bulk-terms-tags-ownership-export.md) | Bulk term replacement, tags, ownership transfer and export | Proposed |
-| [0044](0044-batch-create.md) | Annotations can be created in batches of up to 100, all or none | Proposed |
+| [0042](0042-bulk-annotation-operations.md) | Bulk delete, restore and ACL changes act on a list of annotation ids | Accepted |
+| [0043](0043-bulk-terms-tags-ownership-export.md) | Bulk term replacement, tags, ownership transfer and export | Accepted |
+| [0044](0044-batch-create.md) | Annotations can be created in batches of up to 100, all or none | Accepted |

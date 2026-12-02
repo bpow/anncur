@@ -1,6 +1,6 @@
 # 0043. Bulk term replacement, tags, ownership transfer and export
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** 2026-12-01
 

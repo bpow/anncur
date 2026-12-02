@@ -1,6 +1,6 @@
 # 0042. Bulk delete, restore and ACL changes act on a list of annotation ids
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** 2026-12-01
 
