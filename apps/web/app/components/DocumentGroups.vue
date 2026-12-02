@@ -10,6 +10,7 @@ import { formatDate } from '../util/time';
 import AnnotationList from './AnnotationList.vue';
 import ProblemAlert from './ProblemAlert.vue';
 import ResultPager from './ResultPager.vue';
+import StaleRegion from './StaleRegion.vue';
 
 /**
  * `GET /x/search/documents`: the documents with matching annotations and how
@@ -55,12 +56,7 @@ function within(id: string): Record<string, string> {
 <template>
   <div>
     <ProblemAlert :problem="groups.problem.value" />
-    <!-- Inert while new groups load, so that an old group can't be opened under the new search. -->
-    <div
-      v-if="groups.data.value"
-      :inert="groups.stale.value"
-      :class="{ stale: groups.stale.value }"
-    >
+    <StaleRegion v-if="groups.data.value" :stale="groups.stale.value">
       <ResultPager
         :total="groups.data.value.total"
         :offset="offset"
@@ -117,16 +113,12 @@ function within(id: string): Record<string, string> {
         :limit="limit"
         @change="emit('page', $event)"
       />
-    </div>
+    </StaleRegion>
     <p v-else-if="groups.pending.value" class="muted">Searching…</p>
   </div>
 </template>
 
 <style scoped>
-.stale {
-  opacity: 0.6;
-}
-
 .group-head {
   display: flex;
   flex-wrap: wrap;

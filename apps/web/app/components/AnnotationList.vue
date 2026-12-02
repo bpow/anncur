@@ -7,6 +7,7 @@ import { useRequest } from '../composables/request';
 import AnnotationSummary from './AnnotationSummary.vue';
 import ProblemAlert from './ProblemAlert.vue';
 import ResultPager from './ResultPager.vue';
+import StaleRegion from './StaleRegion.vue';
 
 /** One page of `GET /x/search` results, each with a checkbox for bulk actions. */
 const props = defineProps<{
@@ -46,12 +47,7 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
 <template>
   <div>
     <ProblemAlert :problem="results.problem.value" />
-    <!-- Inert while the next results load, so that the rows shown can't be selected for them. -->
-    <div
-      v-if="results.data.value"
-      :inert="results.stale.value"
-      :class="{ stale: results.stale.value }"
-    >
+    <StaleRegion v-if="results.data.value" :stale="results.stale.value">
       <ResultPager
         :total="results.data.value.total"
         :offset="offset"
@@ -83,16 +79,12 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
         :limit="limit"
         @change="emit('page', $event)"
       />
-    </div>
+    </StaleRegion>
     <p v-else-if="results.pending.value" class="muted">Searching…</p>
   </div>
 </template>
 
 <style scoped>
-.stale {
-  opacity: 0.6;
-}
-
 .selectable {
   display: grid;
   grid-template-columns: auto 1fr;
