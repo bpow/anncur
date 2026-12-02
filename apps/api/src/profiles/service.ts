@@ -88,10 +88,12 @@ export class ProfileService {
 
   /**
    * Validate every body of an annotation, the items of a `Choice` included;
-   * throws 422 naming each failing body.
+   * throws 422 naming each failing body. Inside a transaction, pass a
+   * registry loaded before it began: loading one takes a second pool
+   * connection, and transactions waiting on that can exhaust the pool.
    */
-  async validateBodies(bodies: Body[]): Promise<void> {
-    const registry = await this.registry();
+  async validateBodies(bodies: Body[], registry?: ProfileRegistry): Promise<void> {
+    registry ??= await this.registry();
     const errors: ValidationIssue[] = [];
     const check = (body: Body, path: string): void => {
       if (typeof body === 'object' && 'items' in body) {

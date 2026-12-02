@@ -6,11 +6,12 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PROFILE_BASE } from '@anncur/model';
 import { PUBLIC_PRINCIPAL_ID } from '../db/index.js';
 import { parseOboGraph } from '../ontologies/obographs.js';
 import { importOntology } from '../ontologies/service.js';
+import { ProfileService } from '../profiles/service.js';
 import { hpoFixture } from '../test/hpo-fixture.js';
 import {
   alice,
@@ -286,6 +287,39 @@ describe.skipIf(!databaseUrl)('bulk operations', () => {
       );
     }
     expect(await hpos(one)).toEqual([{ id: NEW, label: 'Hypertrophic cardiomyopathy' }]);
+  });
+
+  it('replaces terms concurrently with a cold profile cache, past the pool size', async () => {
+    const ids = [];
+    for (let i = 0; i < 12; i++) {
+      ids.push(
+        await create(
+          alice,
+          `pool ${i}`,
+          individual([{ id: 'HP:0001638', label: 'Cardiomyopathy' }]),
+        ),
+      );
+    }
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called with the instance below
+    const load = ProfileService.prototype.registry;
+    const cold = vi.spyOn(ProfileService.prototype, 'registry').mockImplementation(async function (
+      this: ProfileService,
+    ) {
+      // Long enough for every request to be waiting on a load at once.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      this.invalidate();
+      return load.call(this);
+    });
+    try {
+      const results = await Promise.all(
+        ids.map((id) =>
+          ok(alice, 'replace-term', { ids: [id], from: 'HP:0001638', to: { id: 'HP:0001639' } }),
+        ),
+      );
+      expect(results.map((r) => r.done)).toEqual(ids.map((id) => [id]));
+    } finally {
+      cold.mockRestore();
+    }
   });
 
   it('adds and removes tags, leaving annotations that already match', async () => {
