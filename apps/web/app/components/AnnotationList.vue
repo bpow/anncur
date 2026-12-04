@@ -5,7 +5,7 @@ import { searchParams } from '../annotations/search';
 import { useApi } from '../api/client';
 import { useRequest } from '../composables/request';
 import AnnotationSummary from './AnnotationSummary.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import ResultPager from './ResultPager.vue';
 import StaleRegion from './StaleRegion.vue';
 
@@ -54,16 +54,22 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
         :limit="limit"
         @change="emit('page', $event)"
       />
-      <label v-if="pageIds.length > 0" class="select-page">
+      <label v-if="pageIds.length > 0" class="my-2 flex items-center gap-2">
         <input
+          class="checkbox checkbox-sm checkbox-primary"
           type="checkbox"
           :checked="allOnPage"
           @change="emit('select', pageIds, checked($event))"
         />
         {{ selectAllLabel }}
       </label>
-      <div v-for="annotation in results.data.value.items" :key="annotation.id" class="selectable">
+      <div
+        v-for="annotation in results.data.value.items"
+        :key="annotation.id"
+        class="grid grid-cols-[auto_1fr] items-start gap-2.5"
+      >
         <input
+          class="checkbox checkbox-sm checkbox-primary mt-5"
           type="checkbox"
           :aria-label="`Select ${annotationUuid(annotation.id)}`"
           :checked="selected.has(annotationUuid(annotation.id))"
@@ -71,7 +77,7 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
         />
         <AnnotationSummary :annotation="annotation" :link="!deleted" />
       </div>
-      <p v-if="results.data.value.items.length === 0" class="muted">No annotations match.</p>
+      <p v-if="results.data.value.items.length === 0" class="text-muted">No annotations match.</p>
       <ResultPager
         v-if="results.data.value.total > limit"
         :total="results.data.value.total"
@@ -80,26 +86,6 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
         @change="emit('page', $event)"
       />
     </StaleRegion>
-    <p v-else-if="results.pending.value" class="muted">Searching…</p>
+    <p v-else-if="results.pending.value" class="text-muted">Searching…</p>
   </div>
 </template>
-
-<style scoped>
-.selectable {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 0.6rem;
-  align-items: start;
-}
-
-.selectable > input {
-  margin-top: 1rem;
-}
-
-.select-page {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  margin: 0.5rem 0;
-}
-</style>

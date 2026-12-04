@@ -24,7 +24,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="prose">
+  <section class="max-w-3xl [&_p]:my-3">
     <h1>Anncur</h1>
     <p>
       Annotate web pages and PDFs, share what you write, and work in groups. Everything here goes
@@ -32,9 +32,11 @@ onMounted(() => {
     </p>
     <h2>Install the bookmarklet</h2>
     <p>
-      Drag <a v-if="bookmarklet" class="bookmarklet" :href="bookmarklet">Annotate</a
-      ><span v-else class="bookmarklet">Annotate</span> to your bookmarks bar, then click it on any
-      page to open the annotation sidebar. It holds no credentials; you sign in from the sidebar.
+      Drag
+      <a v-if="bookmarklet" class="btn btn-outline btn-primary" :href="bookmarklet">Annotate</a
+      ><span v-else class="btn btn-outline btn-primary">Annotate</span> to your bookmarks bar, then
+      click it on any page to open the annotation sidebar. It holds no credentials; you sign in from
+      the sidebar.
     </p>
     <p v-if="viewer">
       For a PDF, open <a :href="viewer">the viewer</a> and give it the file's address, or choose a
@@ -47,14 +49,3 @@ onMounted(() => {
     </p>
   </section>
 </template>
-
-<style scoped>
-.bookmarklet {
-  display: inline-block;
-  padding: 0.2rem 0.7rem;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-  font-weight: 600;
-  text-decoration: none;
-}
-</style>

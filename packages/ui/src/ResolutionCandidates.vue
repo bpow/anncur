@@ -55,7 +55,7 @@ const id = useId();
         <div v-if="givesIds(lookup, c.fill)">
           <button
             type="button"
-            class="btn btn-sm"
+            class="btn"
             :disabled="busy"
             :aria-describedby="`${id}-${i}`"
             @click="emit('use', c)"

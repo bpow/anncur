@@ -4,9 +4,9 @@ import { NuxtLink } from '#components';
 import { useApi } from '../api/client';
 import { useAction, useRequest } from '../composables/request';
 import { formatDate } from '../util/time';
-import ConfirmDialog from './ConfirmDialog.vue';
+import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
 import PrincipalPicker from './PrincipalPicker.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const props = defineProps<{
   groupId: string;
@@ -69,9 +69,9 @@ const canRemove = (member: Membership): boolean =>
 </script>
 
 <template>
-  <section class="membership">
+  <section>
     <ProblemAlert :problem="members.problem.value ?? action.problem.value" />
-    <table v-if="members.data.value">
+    <table v-if="members.data.value" class="table table-sm">
       <thead>
         <tr>
           <th>Member</th>
@@ -90,6 +90,7 @@ const canRemove = (member: Membership): boolean =>
           <td>
             <select
               v-if="canManage"
+              class="select"
               :aria-label="`Role of ${member.user.displayName ?? member.user.id}`"
               :value="member.role"
               :disabled="action.busy.value"
@@ -101,7 +102,7 @@ const canRemove = (member: Membership): boolean =>
             </select>
             <template v-else>{{ member.role }}</template>
           </td>
-          <td class="muted">{{ formatDate(member.addedAt) }}</td>
+          <td class="text-muted">{{ formatDate(member.addedAt) }}</td>
           <td v-if="canManage || currentUserId">
             <ConfirmDialog
               v-if="canRemove(member)"
@@ -116,18 +117,18 @@ const canRemove = (member: Membership): boolean =>
               :action="member.user.id === currentUserId ? 'Leave' : 'Remove'"
               @confirm="remove(member)"
             >
-              <button type="button" class="link danger" :disabled="action.busy.value">
+              <button type="button" class="link text-error" :disabled="action.busy.value">
                 {{ member.user.id === currentUserId ? 'Leave' : 'Remove' }}
               </button>
             </ConfirmDialog>
           </td>
         </tr>
         <tr v-if="members.data.value.length === 0">
-          <td colspan="4" class="muted">No members.</td>
+          <td colspan="4" class="text-muted">No members.</td>
         </tr>
       </tbody>
     </table>
-    <p v-else-if="members.pending.value" class="muted">Loading members…</p>
+    <p v-else-if="members.pending.value" class="text-muted">Loading members…</p>
 
     <PrincipalPicker
       v-if="canManage"

@@ -29,21 +29,24 @@ async function submit(): Promise<void> {
 <template>
   <section>
     <h1>Choose a new password</h1>
-    <p v-if="!token" class="notice error" role="alert">
+    <p v-if="!token" class="alert alert-soft alert-error my-3" role="alert">
       This link has expired or was already used. Ask for a new one.
     </p>
     <template v-else-if="done">
-      <p class="notice" role="status">
+      <p class="alert alert-soft alert-info my-3" role="status">
         Your password is changed, and you are signed out everywhere.
       </p>
-      <p><button type="button" class="primary" @click="auth.login('/')">Sign in</button></p>
+      <p>
+        <button type="button" class="btn btn-primary" @click="auth.login('/')">Sign in</button>
+      </p>
     </template>
     <form v-else @submit.prevent="submit">
-      <p v-if="error" class="notice error" role="alert">{{ error }}</p>
-      <label class="field">
+      <p v-if="error" class="alert alert-soft alert-error my-3" role="alert">{{ error }}</p>
+      <label class="flex flex-col gap-1 text-sm text-muted">
         New password (at least 10 characters)
         <input
           v-model="password"
+          class="input"
           name="password"
           type="password"
           autocomplete="new-password"
@@ -52,8 +55,8 @@ async function submit(): Promise<void> {
           :disabled="busy"
         />
       </label>
-      <div class="actions">
-        <button type="submit" class="primary" :disabled="busy">Change password</button>
+      <div class="flex items-center gap-3">
+        <button type="submit" class="btn btn-primary" :disabled="busy">Change password</button>
       </div>
     </form>
   </section>

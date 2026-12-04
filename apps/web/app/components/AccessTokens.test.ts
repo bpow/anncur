@@ -71,14 +71,14 @@ describe('AccessTokens', () => {
       scopes: ['suggestions:write', 'annotations:read'],
       expiresInDays: 30,
     });
-    expect(wrapper.find('.secret').text()).toBe(SECRET);
+    expect(wrapper.find('pre').text()).toBe(SECRET);
     expect(wrapper.text()).toContain('nightly run');
 
     await wrapper
       .findAll('button')
       .find((b) => b.text() === 'Done')!
       .trigger('click');
-    expect(wrapper.find('.secret').exists()).toBe(false);
+    expect(wrapper.find('pre').exists()).toBe(false);
   });
 
   it('revokes a token after confirmation', async () => {

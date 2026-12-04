@@ -6,10 +6,13 @@ import AccountStatusBanner from '../components/AccountStatusBanner.vue';
 </script>
 
 <template>
-  <div class="shell">
-    <header class="topbar">
-      <NuxtLink to="/" class="brand">Annotations</NuxtLink>
-      <nav aria-label="Main">
+  <div class="flex min-h-screen flex-col">
+    <header class="flex items-center gap-6 border-b border-base-300 bg-base-200 px-5 py-2.5">
+      <NuxtLink to="/" class="font-semibold text-base-content! no-underline!">Annotations</NuxtLink>
+      <nav
+        aria-label="Main"
+        class="flex flex-1 gap-4 [&_a]:text-muted [&_a]:no-underline [&_a]:hover:underline [&_a.router-link-active]:font-semibold [&_a.router-link-active]:text-base-content"
+      >
         <NuxtLink to="/groups">Groups</NuxtLink>
         <NuxtLink to="/browse">Annotations</NuxtLink>
         <NuxtLink to="/suggestions">Suggestions</NuxtLink>
@@ -20,7 +23,7 @@ import AccountStatusBanner from '../components/AccountStatusBanner.vue';
         <UserMenu />
       </ClientOnly>
     </header>
-    <main class="content">
+    <main class="mx-auto my-6 w-[min(64rem,100%-2.5rem)]">
       <ClientOnly><AccountStatusBanner /></ClientOnly>
       <slot />
     </main>

@@ -43,24 +43,27 @@ async function submit(): Promise<void> {
 <template>
   <section>
     <h1>Create an account</h1>
-    <p v-if="policy === 'closed'" class="notice" role="status">
+    <p v-if="policy === 'closed'" class="alert alert-soft alert-info my-3" role="status">
       Accounts here are created by invitation. Ask an administrator for one.
     </p>
     <template v-else-if="outcome === 'pending'">
-      <p class="notice" role="status">
+      <p class="alert alert-soft alert-info my-3" role="status">
         Thank you. Your application is waiting for an administrator, and you will be told by email
         when it is decided. Check your email to verify your address, which can speed that up.
       </p>
     </template>
     <template v-else-if="outcome === 'active'">
-      <p class="notice" role="status">Your account is ready. Sign in from the application.</p>
+      <p class="alert alert-soft alert-info my-3" role="status">
+        Your account is ready. Sign in from the application.
+      </p>
     </template>
     <form v-else-if="policy" @submit.prevent="submit">
-      <p v-if="error" class="notice error" role="alert">{{ error }}</p>
-      <label class="field">
+      <p v-if="error" class="alert alert-soft alert-error my-3" role="alert">{{ error }}</p>
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Your name
         <input
           v-model="displayName"
+          class="input"
           name="name"
           type="text"
           autocomplete="name"
@@ -68,10 +71,11 @@ async function submit(): Promise<void> {
           :disabled="busy"
         />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Email address (this is your login)
         <input
           v-model="email"
+          class="input"
           name="email"
           type="email"
           autocomplete="email"
@@ -79,10 +83,11 @@ async function submit(): Promise<void> {
           :disabled="busy"
         />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Password (at least 10 characters)
         <input
           v-model="password"
+          class="input"
           name="password"
           type="password"
           autocomplete="new-password"
@@ -91,17 +96,24 @@ async function submit(): Promise<void> {
           :disabled="busy"
         />
       </label>
-      <label v-if="policy === 'approval'" class="field">
+      <label v-if="policy === 'approval'" class="flex flex-col gap-1 text-sm text-muted">
         Why would you like to join? (optional)
-        <textarea v-model="note" name="note" rows="3" maxlength="1000" :disabled="busy" />
+        <textarea
+          v-model="note"
+          class="textarea"
+          name="note"
+          rows="3"
+          maxlength="1000"
+          :disabled="busy"
+        />
       </label>
-      <div class="actions">
-        <button type="submit" class="primary" :disabled="busy">
+      <div class="flex items-center gap-3">
+        <button type="submit" class="btn btn-primary" :disabled="busy">
           {{ policy === 'approval' ? 'Apply' : 'Create account' }}
         </button>
       </div>
       <p><NuxtLink to="/">Back</NuxtLink></p>
     </form>
-    <p v-else class="muted">Loading…</p>
+    <p v-else class="text-muted">Loading…</p>
   </section>
 </template>

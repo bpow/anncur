@@ -5,7 +5,7 @@ import { computed } from 'vue';
 import { useApi } from '../api/client';
 import AccessTokens from '../components/AccessTokens.vue';
 import AccountSettings from '../components/AccountSettings.vue';
-import ProblemAlert from '../components/ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import UserCard from '../components/UserCard.vue';
 import { useAuth } from '../composables/auth';
 import { useRequest } from '../composables/request';
@@ -28,14 +28,14 @@ const me = useRequest(() => api.GET('/x/me'));
       <p v-if="me.data.value.isAdmin">
         <NuxtLink :to="`/users/${me.data.value.id}`">Edit your profile</NuxtLink>
       </p>
-      <p class="muted">
+      <p class="text-muted">
         Signed in through {{ auth.user.value?.profile.iss }} as
         {{ auth.user.value?.profile.preferred_username ?? auth.user.value?.profile.sub }}.
       </p>
       <AccountSettings v-if="selfIssued" />
       <AccessTokens :user-id="me.data.value.id" />
-      <p><button type="button" @click="auth.logout()">Sign out</button></p>
+      <p><button class="btn" type="button" @click="auth.logout()">Sign out</button></p>
     </template>
-    <p v-else-if="me.pending.value" class="muted">Loading…</p>
+    <p v-else-if="me.pending.value" class="text-muted">Loading…</p>
   </section>
 </template>

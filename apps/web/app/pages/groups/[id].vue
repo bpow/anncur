@@ -2,9 +2,9 @@
 import { computed, ref, watch } from 'vue';
 import { definePageMeta, navigateTo, useRoute } from '#imports';
 import { useApi } from '../../api/client';
-import ConfirmDialog from '../../components/ConfirmDialog.vue';
+import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
 import MembershipEditor from '../../components/MembershipEditor.vue';
-import ProblemAlert from '../../components/ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import { useAuth } from '../../composables/auth';
 import { useAction, useRequest } from '../../composables/request';
 import { formatDate } from '../../util/time';
@@ -54,7 +54,7 @@ async function remove(): Promise<void> {
     <h1>{{ group.data.value?.name ?? 'Group' }}</h1>
     <ProblemAlert :problem="group.problem.value" />
     <template v-if="group.data.value">
-      <dl class="props">
+      <dl class="my-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 [&_dt]:text-muted">
         <dt>Description</dt>
         <dd>{{ group.data.value.description ?? '—' }}</dd>
         <dt>Members</dt>
@@ -67,23 +67,25 @@ async function remove(): Promise<void> {
 
       <template v-if="canManage">
         <h2>Edit</h2>
-        <form class="inline" @submit.prevent="save">
-          <label class="field">
+        <form class="my-3 flex flex-wrap items-end gap-2" @submit.prevent="save">
+          <label class="flex flex-col gap-1 text-sm text-muted">
             Name
-            <input v-model="name" type="text" required />
+            <input v-model="name" class="input" type="text" required />
           </label>
-          <label class="field">
+          <label class="flex flex-col gap-1 text-sm text-muted">
             Description
-            <input v-model="description" type="text" />
+            <input v-model="description" class="input" type="text" />
           </label>
-          <button type="submit" class="primary" :disabled="edit.busy.value">Save</button>
+          <button type="submit" class="btn btn-primary" :disabled="edit.busy.value">Save</button>
           <ConfirmDialog
             :title="`Delete the group “${group.data.value.name}”?`"
             description="Permissions granted to it are removed."
             action="Delete group"
             @confirm="remove"
           >
-            <button type="button" class="danger" :disabled="edit.busy.value">Delete group</button>
+            <button type="button" class="btn btn-soft btn-error" :disabled="edit.busy.value">
+              Delete group
+            </button>
           </ConfirmDialog>
         </form>
         <ProblemAlert :problem="edit.problem.value" />
@@ -97,6 +99,6 @@ async function remove(): Promise<void> {
         @changed="group.run()"
       />
     </template>
-    <p v-else-if="group.pending.value" class="muted">Loading…</p>
+    <p v-else-if="group.pending.value" class="text-muted">Loading…</p>
   </section>
 </template>

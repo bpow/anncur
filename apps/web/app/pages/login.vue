@@ -20,7 +20,7 @@ onMounted(async () => {
 <template>
   <section>
     <h1>Signing in</h1>
-    <p v-if="error" class="notice error">{{ error }}</p>
-    <p v-else class="muted">Redirecting to the identity provider…</p>
+    <p v-if="error" class="alert alert-soft alert-error my-3">{{ error }}</p>
+    <p v-else class="text-muted">Redirecting to the identity provider…</p>
   </section>
 </template>

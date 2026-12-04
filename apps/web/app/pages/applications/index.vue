@@ -2,7 +2,7 @@
 import { computed, reactive } from 'vue';
 import { definePageMeta, navigateTo, useRoute } from '#imports';
 import { useApi } from '../../api/client';
-import ProblemAlert from '../../components/ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import ResultPager from '../../components/ResultPager.vue';
 import StaleRegion from '../../components/StaleRegion.vue';
 import { useAction, useRequest } from '../../composables/request';
@@ -52,12 +52,13 @@ const page = (next: number) =>
 <template>
   <section>
     <h1>Applications</h1>
-    <nav class="tabs" aria-label="Applications by state">
+    <nav class="mb-4 flex gap-2" aria-label="Applications by state">
       <button
         v-for="f in FILTERS"
         :key="f"
+        class="btn"
         type="button"
-        :class="{ primary: f === filter }"
+        :class="{ 'btn-primary': f === filter }"
         :aria-pressed="f === filter"
         @click="show(f)"
       >
@@ -67,43 +68,54 @@ const page = (next: number) =>
     <ProblemAlert :problem="applications.problem.value" />
     <ProblemAlert :problem="action.problem.value" />
     <StaleRegion v-if="applications.data.value" :stale="applications.stale.value">
-      <ul class="applications">
-        <li v-for="a in applications.data.value.items" :key="a.id">
+      <ul class="flex list-none flex-col gap-4 p-0">
+        <li
+          v-for="a in applications.data.value.items"
+          :key="a.id"
+          class="rounded-box border border-base-300 px-4 py-3 [&_p]:my-1.5"
+        >
           <p>
             <strong>{{ a.displayName ?? a.userId }}</strong>
             <span v-if="a.email">
               &lt;{{ a.email }}&gt;
-              <span class="muted">{{ a.emailVerified ? '(verified)' : '(not verified)' }}</span>
+              <span class="text-muted">{{
+                a.emailVerified ? '(verified)' : '(not verified)'
+              }}</span>
             </span>
-            <span class="muted"> — applied {{ formatDate(a.created) }}</span>
+            <span class="text-muted"> — applied {{ formatDate(a.created) }}</span>
           </p>
-          <p v-if="a.note" class="quote">{{ a.note }}</p>
+          <p v-if="a.note" class="border-l-4 border-base-300 pl-3">{{ a.note }}</p>
           <template v-if="a.decision === 'pending'">
-            <label class="field">
+            <label class="flex flex-col gap-1 text-sm text-muted">
               Message to the applicant (optional)
-              <input v-model="notes[a.id]" type="text" maxlength="2000" />
+              <input v-model="notes[a.id]" class="input" type="text" maxlength="2000" />
             </label>
-            <div class="actions">
+            <div class="mt-2 flex items-center gap-2">
               <button
                 type="button"
-                class="primary"
+                class="btn btn-primary"
                 :disabled="action.busy.value"
                 @click="decide(a.id, 'approved')"
               >
                 Approve
               </button>
-              <button type="button" :disabled="action.busy.value" @click="decide(a.id, 'rejected')">
+              <button
+                class="btn"
+                type="button"
+                :disabled="action.busy.value"
+                @click="decide(a.id, 'rejected')"
+              >
                 Reject
               </button>
             </div>
           </template>
-          <p v-else class="muted">
+          <p v-else class="text-muted">
             {{ a.decision }}{{ a.decided ? ` ${formatDate(a.decided)}` : ''
             }}{{ a.decisionNote ? `: ${a.decisionNote}` : '' }}
           </p>
         </li>
       </ul>
-      <p v-if="applications.data.value.items.length === 0" class="muted">
+      <p v-if="applications.data.value.items.length === 0" class="text-muted">
         No {{ filter }} applications.
       </p>
       <ResultPager
@@ -113,31 +125,6 @@ const page = (next: number) =>
         @change="page"
       />
     </StaleRegion>
-    <p v-else-if="applications.pending.value" class="muted">Loading…</p>
+    <p v-else-if="applications.pending.value" class="text-muted">Loading…</p>
   </section>
 </template>
-
-<style scoped>
-.applications {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-.applications li {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 0.75rem 1rem;
-}
-.actions {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-}
-.tabs {
-  display: flex;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-}
-</style>

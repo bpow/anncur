@@ -11,6 +11,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { parseEnv } from 'node:util';
+import tailwindcss from '@tailwindcss/vite';
 import { devPort } from '../../dev-ports.ts';
 
 const dev = process.env['NODE_ENV'] !== 'production';
@@ -126,6 +127,12 @@ export default defineNuxtConfig({
     '/**': { ssr: false, headers: securityHeaders },
   },
   vite: {
+    // Tailwind and daisyUI (ADR 0047). The cast: Nuxt's config types read Vite's from the
+    // workspace root, where the sidebar's Vite 7 is, while the plugin is for the Vite 8 Nuxt runs.
+    plugins: [tailwindcss() as never],
+    // `@anncur/ui` is linked from the workspace: resolve what it shares with the site from here,
+    // so that both use one copy.
+    resolve: { dedupe: ['vue', 'reka-ui'] },
     // Pages load lazily, so Vite finds these only on first visit, re-bundles and reloads the page
     // mid-session (which broke e2e tests in CI). Bundle them at startup instead.
     optimizeDeps: {

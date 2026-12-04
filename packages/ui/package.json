@@ -8,6 +8,7 @@
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
   "exports": {
+    "./classes": "./src/classes.ts",
     "./theme.css": "./src/theme.css",
     "./*.vue": "./src/*.vue"
   },

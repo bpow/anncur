@@ -3,8 +3,8 @@ import type { SuggestionBatchSummary } from '@anncur/api-client';
 import { computed } from 'vue';
 import { definePageMeta, navigateTo, useRoute } from '#imports';
 import { useApi } from '../../api/client';
-import ConfirmDialog from '../../components/ConfirmDialog.vue';
-import ProblemAlert from '../../components/ProblemAlert.vue';
+import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import ResultPager from '../../components/ResultPager.vue';
 import StaleRegion from '../../components/StaleRegion.vue';
 import { useAction, useRequest } from '../../composables/request';
@@ -54,18 +54,19 @@ async function remove(batch: SuggestionBatchSummary): Promise<void> {
 <template>
   <section>
     <h1>Suggestions to review</h1>
-    <p class="muted">
+    <p class="text-muted">
       Suggested annotations posted for a group, by the sidebar or by a program. Open a document with
       the sidebar or the extension to review its suggestions there.
     </p>
     <ProblemAlert :problem="me.problem.value ?? batches.problem.value ?? discard.problem.value" />
-    <p v-if="me.data.value && groups.length === 0" class="muted">
+    <p v-if="me.data.value && groups.length === 0" class="text-muted">
       You are in no group, so there are no suggestions for you to review.
     </p>
-    <form v-else-if="groups.length > 1" class="inline" @submit.prevent>
-      <label class="field">
+    <form v-else-if="groups.length > 1" class="my-3 flex flex-wrap items-end gap-2" @submit.prevent>
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Group
         <select
+          class="select"
           name="group"
           :value="group"
           @change="choose(($event.target as HTMLSelectElement).value)"
@@ -75,7 +76,7 @@ async function remove(batch: SuggestionBatchSummary): Promise<void> {
       </label>
     </form>
     <StaleRegion v-if="batches.data.value && group" :stale="batches.stale.value">
-      <table>
+      <table class="table table-sm">
         <thead>
           <tr>
             <th>Document</th>
@@ -94,9 +95,9 @@ async function remove(batch: SuggestionBatchSummary): Promise<void> {
               </a>
             </td>
             <td>{{ batch.engine.nickname ?? batch.engine.name }}</td>
-            <td class="muted">{{ formatDate(batch.created) }}</td>
+            <td class="text-muted">{{ formatDate(batch.created) }}</td>
             <td>{{ batch.counts.pending }}</td>
-            <td class="muted">
+            <td class="text-muted">
               {{ batch.counts.accepted }} saved, {{ batch.counts.rejected }} rejected
             </td>
             <td>
@@ -106,14 +107,14 @@ async function remove(batch: SuggestionBatchSummary): Promise<void> {
                 action="Discard"
                 @confirm="remove(batch)"
               >
-                <button type="button" class="link danger" :disabled="discard.busy.value">
+                <button type="button" class="link text-error" :disabled="discard.busy.value">
                   Discard
                 </button>
               </ConfirmDialog>
             </td>
           </tr>
           <tr v-if="batches.data.value.items.length === 0">
-            <td colspan="6" class="muted">Nothing waits for review.</td>
+            <td colspan="6" class="text-muted">Nothing waits for review.</td>
           </tr>
         </tbody>
       </table>
@@ -124,6 +125,6 @@ async function remove(batch: SuggestionBatchSummary): Promise<void> {
         @change="page"
       />
     </StaleRegion>
-    <p v-else-if="batches.pending.value || me.pending.value" class="muted">Loading…</p>
+    <p v-else-if="batches.pending.value || me.pending.value" class="text-muted">Loading…</p>
   </section>
 </template>

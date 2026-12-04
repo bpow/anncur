@@ -4,7 +4,7 @@ import { NuxtLink } from '#components';
 import { definePageMeta, navigateTo, useRoute } from '#imports';
 import { useApi } from '../../api/client';
 import ResultPager from '../../components/ResultPager.vue';
-import ProblemAlert from '../../components/ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import { useAction, useRequest } from '../../composables/request';
 import { formatDate } from '../../util/time';
 
@@ -44,16 +44,16 @@ const page = (next: number) =>
 <template>
   <section>
     <h1>Users</h1>
-    <form class="inline" @submit.prevent="search">
-      <label class="field">
+    <form class="my-3 flex flex-wrap items-end gap-2" @submit.prevent="search">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Name or email
-        <input v-model="draft" type="search" />
+        <input v-model="draft" class="input" type="search" />
       </label>
-      <button type="submit">Search</button>
+      <button class="btn" type="submit">Search</button>
     </form>
     <ProblemAlert :problem="users.problem.value" />
     <template v-if="users.data.value">
-      <table>
+      <table class="table table-sm">
         <thead>
           <tr>
             <th>Name</th>
@@ -70,32 +70,39 @@ const page = (next: number) =>
             </td>
             <td>{{ user.email ?? '' }}</td>
             <td>
-              <span v-if="user.isAdmin" class="badge">admin</span>
-              <span v-if="user.service" class="badge">service</span>
+              <span v-if="user.isAdmin" class="badge badge-sm badge-ghost">admin</span>
+              <span v-if="user.service" class="badge badge-sm badge-ghost">service</span>
             </td>
-            <td class="muted">{{ (user.groups ?? []).map((g) => g.name).join(', ') }}</td>
-            <td class="muted">{{ formatDate(user.created) }}</td>
+            <td class="text-muted">{{ (user.groups ?? []).map((g) => g.name).join(', ') }}</td>
+            <td class="text-muted">{{ formatDate(user.created) }}</td>
           </tr>
           <tr v-if="users.data.value.items.length === 0">
-            <td colspan="5" class="muted">No users match.</td>
+            <td colspan="5" class="text-muted">No users match.</td>
           </tr>
         </tbody>
       </table>
       <ResultPager :total="users.data.value.total" :offset="offset" :limit="LIMIT" @change="page" />
     </template>
-    <p v-else-if="users.pending.value" class="muted">Loading…</p>
+    <p v-else-if="users.pending.value" class="text-muted">Loading…</p>
 
     <h2>New service account</h2>
-    <p class="muted">
+    <p class="text-muted">
       For a program that posts suggested annotations. It cannot sign in; make it an access token on
       its page, and make it a group's suggester.
     </p>
-    <form class="inline" @submit.prevent="createService">
-      <label class="field">
+    <form class="my-3 flex flex-wrap items-end gap-2" @submit.prevent="createService">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Name
-        <input v-model="serviceName" type="text" name="service-name" required maxlength="200" />
+        <input
+          v-model="serviceName"
+          class="input"
+          type="text"
+          name="service-name"
+          required
+          maxlength="200"
+        />
       </label>
-      <button type="submit" class="primary" :disabled="make.busy.value">Create</button>
+      <button type="submit" class="btn btn-primary" :disabled="make.busy.value">Create</button>
     </form>
     <ProblemAlert :problem="make.problem.value" />
   </section>

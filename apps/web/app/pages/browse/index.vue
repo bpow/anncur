@@ -132,34 +132,42 @@ function bulkDone(): void {
 <template>
   <section>
     <h1>Annotations</h1>
-    <form class="filters" @submit.prevent="submit">
-      <label class="field wide">
+    <form
+      class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] items-end gap-x-4 gap-y-2.5 rounded-box border border-base-300 bg-base-200 px-4 py-3.5 [&_.input]:w-full [&_.select]:w-full"
+      @submit.prevent="submit"
+    >
+      <label class="flex flex-col gap-1 text-sm text-muted sm:col-span-2">
         Document URI
-        <input v-model="form.uri" type="url" placeholder="https://…" />
+        <input v-model="form.uri" class="input" type="url" placeholder="https://…" />
       </label>
-      <label class="field wide">
+      <label class="flex flex-col gap-1 text-sm text-muted sm:col-span-2">
         Text
-        <input v-model="form.text" type="search" placeholder="Words in bodies or quotes" />
+        <input
+          v-model="form.text"
+          class="input"
+          type="search"
+          placeholder="Words in bodies or quotes"
+        />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Motivation
-        <input v-model="form.motivation" type="text" list="motivations" />
+        <input v-model="form.motivation" class="input" type="text" list="motivations" />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Body purpose
-        <input v-model="form.purpose" type="text" list="motivations" />
+        <input v-model="form.purpose" class="input" type="text" list="motivations" />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Body profile IRI
-        <input v-model="form.profile" type="url" />
+        <input v-model="form.profile" class="input" type="url" />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Creator (user id)
-        <input v-model="form.creator" type="text" />
+        <input v-model="form.creator" class="input" type="text" />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Anchoring state
-        <select v-model="form.state">
+        <select v-model="form.state" class="select">
           <option value="">any</option>
           <option value="anchored">anchored</option>
           <option value="orphaned">orphaned</option>
@@ -167,24 +175,25 @@ function bulkDone(): void {
           <option value="repaired">repaired</option>
         </select>
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Replies to (annotation id)
-        <input v-model="form.parent" type="text" />
+        <input v-model="form.parent" class="input" type="text" />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Shared with group
-        <select v-model="form.principal">
+        <select v-model="form.principal" class="select">
           <option value="">any</option>
           <option v-for="g in memberOf" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
       </label>
       <!-- The toggles stay outside the label, so that they don't become part of the input's name. -->
-      <div class="field">
+      <div class="flex flex-col gap-1 text-sm text-muted">
         <label for="tag-filter">Tag</label>
-        <span class="tag-input">
-          <input id="tag-filter" v-model="form.tag" type="text" />
-          <span class="tag-toggles">
+        <span class="input pr-1">
+          <input id="tag-filter" v-model="form.tag" type="text" class="min-w-0 flex-1" />
+          <span class="flex gap-0.5">
             <button
+              class="btn btn-ghost btn-xs aria-pressed:btn-primary"
               type="button"
               title="Ignore case"
               aria-label="Ignore case"
@@ -194,6 +203,7 @@ function bulkDone(): void {
               Aa
             </button>
             <button
+              class="btn btn-ghost btn-xs aria-pressed:btn-primary"
               type="button"
               title="Match part of a tag"
               aria-label="Match part of a tag"
@@ -205,37 +215,51 @@ function bulkDone(): void {
           </span>
         </span>
       </div>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Ontology term
-        <input v-model="form.term" type="text" placeholder="HP:0001250" />
+        <input v-model="form.term" class="input" type="text" placeholder="HP:0001250" />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Modified since
-        <input v-model="form.since" type="datetime-local" />
+        <input v-model="form.since" class="input" type="datetime-local" />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Modified before
-        <input v-model="form.until" type="datetime-local" />
+        <input v-model="form.until" class="input" type="datetime-local" />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Sort by
-        <select v-model="form.sort">
+        <select v-model="form.sort" class="select">
           <option value="created">created</option>
           <option value="modified">modified</option>
         </select>
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Order
-        <select v-model="form.order">
+        <select v-model="form.order" class="select">
           <option value="desc">newest first</option>
           <option value="asc">oldest first</option>
         </select>
       </label>
-      <label class="field checkbox">
-        <span><input v-model="form.deleted" type="checkbox" /> Deleted annotations</span>
+      <label class="flex items-center text-sm">
+        <span class="flex items-center gap-2"
+          ><input
+            v-model="form.deleted"
+            class="checkbox checkbox-sm checkbox-primary"
+            type="checkbox"
+          />
+          Deleted annotations</span
+        >
       </label>
-      <label class="field checkbox">
-        <span><input v-model="groupByDocument" type="checkbox" /> Group by document</span>
+      <label class="flex items-center text-sm">
+        <span class="flex items-center gap-2"
+          ><input
+            v-model="groupByDocument"
+            class="checkbox checkbox-sm checkbox-primary"
+            type="checkbox"
+          />
+          Group by document</span
+        >
       </label>
       <datalist id="motivations">
         <option
@@ -258,9 +282,9 @@ function bulkDone(): void {
           :value="m"
         />
       </datalist>
-      <div class="actions">
-        <button type="submit" class="primary">Search</button>
-        <button type="button" @click="navigateTo('/browse')">Clear</button>
+      <div class="flex items-center gap-3">
+        <button type="submit" class="btn btn-primary">Search</button>
+        <button class="btn" type="button" @click="navigateTo('/browse')">Clear</button>
       </div>
     </form>
 
@@ -297,60 +321,3 @@ function bulkDone(): void {
     />
   </section>
 </template>
-
-<style scoped>
-.filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
-  gap: 0.6rem 1rem;
-  align-items: end;
-  padding: 0.9rem 1rem;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--panel);
-}
-
-.tag-input {
-  position: relative;
-  display: flex;
-}
-
-.tag-input input {
-  flex: 1;
-  min-width: 0;
-  padding-right: 4.2rem;
-}
-
-.tag-toggles {
-  position: absolute;
-  top: 50%;
-  right: 0.3rem;
-  transform: translateY(-50%);
-  display: flex;
-  gap: 0.15rem;
-}
-
-.tag-toggles button {
-  padding: 0 0.3rem;
-  border-color: transparent;
-  background: none;
-  font-size: 0.75rem;
-  line-height: 1.4;
-  color: var(--muted);
-}
-
-.tag-toggles button[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: #fff;
-}
-
-.filters .wide {
-  grid-column: span 2;
-}
-
-.filters .actions {
-  display: flex;
-  gap: 0.5rem;
-}
-</style>

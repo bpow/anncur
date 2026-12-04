@@ -8,13 +8,7 @@ defineProps<{ stale: boolean }>();
 </script>
 
 <template>
-  <div :inert="stale" :aria-busy="stale" :class="{ stale }">
+  <div :inert="stale" :aria-busy="stale" :class="{ 'opacity-60': stale }">
     <slot />
   </div>
 </template>
-
-<style scoped>
-.stale {
-  opacity: 0.6;
-}
-</style>
