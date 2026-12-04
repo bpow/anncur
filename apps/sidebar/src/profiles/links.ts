@@ -5,6 +5,7 @@
 import type { Annotation } from '@anncur/api-client';
 import type { InjectionKey, Ref } from 'vue';
 import { quoteOf, structuredBodies, type AnnotationLink, type BodyProfile } from '@anncur/model';
+import { labelOf } from '@anncur/ui/entries';
 import { fieldsOf, type SchemaField } from '@anncur/ui/fields';
 
 /** Annotations a link may name besides those saved: a batch's items, by local id (ADR 0037). */
@@ -34,12 +35,6 @@ export interface LinkCandidate {
   id: string;
   label: string;
   quote: string;
-}
-
-export function labelOf(value: unknown, field: string | undefined): string | undefined {
-  if (!field || typeof value !== 'object' || value === null || Array.isArray(value)) return;
-  const label = (value as Record<string, unknown>)[field];
-  return typeof label === 'string' ? label : undefined;
 }
 
 export function linkCandidates(

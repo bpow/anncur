@@ -12,10 +12,19 @@ export interface Entry {
   label: string;
   text?: string;
   items?: Entry[][];
+  /** For an annotation link field: each annotation it names, with its label. */
+  links?: { iri: string; label: string }[];
 }
 
 export function isObject(v: JsonValue | undefined): v is Record<string, JsonValue> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** The value of a structured body's `field`, when it is text: what a link to it is called. */
+export function labelOf(value: unknown, field: string | undefined): string | undefined {
+  if (!field || typeof value !== 'object' || value === null || Array.isArray(value)) return;
+  const label = (value as Record<string, unknown>)[field];
+  return typeof label === 'string' ? label : undefined;
 }
 
 /** The label of a linked annotation, or undefined when it is not loaded. */
@@ -46,8 +55,11 @@ export function entriesOf(
       return { key, label, text: terms.join(', ') };
     }
     if (field?.kind === 'annotation') {
-      const labels = linkedIris(v).map((iri) => linkLabel?.(field, iri) ?? 'not on this page');
-      return { key, label, text: labels.join(', ') };
+      const links = linkedIris(v).map((iri) => ({
+        iri,
+        label: linkLabel?.(field, iri) ?? 'not on this page',
+      }));
+      return { key, label, text: links.map((l) => l.label).join(', '), links };
     }
     return { key, label, text: show(v) };
   });
