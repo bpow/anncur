@@ -131,7 +131,7 @@ describe('AnnotationEditor', () => {
 
   it('offers no sharing controls unless asked', () => {
     const wrapper = mount(AnnotationEditor, { props: { draft: { text: '', tags: [] } } });
-    expect(wrapper.find('.sharing').exists()).toBe(false);
+    expect(wrapper.find('details').exists()).toBe(false);
   });
 
   it('offers a derived profile only to a body that already has it', () => {

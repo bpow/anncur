@@ -6,7 +6,7 @@ import { useGuest } from '../guest';
 import { usePostAnnotation } from '../post-annotation';
 import { useAnnotationsStore } from '../stores/annotations';
 import AnnotationEditor from './AnnotationEditor.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const guest = useGuest();
 const store = useAnnotationsStore();
@@ -52,20 +52,31 @@ async function save(next: AnnotationDraft): Promise<void> {
 </script>
 
 <template>
-  <section class="composer" aria-label="New annotation">
-    <div v-if="!open" class="start">
-      <button v-if="selection" type="button" class="primary" @click="start('selection')">
+  <section
+    class="mb-3 rounded-box border border-dashed border-base-300 px-3 py-2"
+    aria-label="New annotation"
+  >
+    <div v-if="!open" class="flex flex-wrap items-center gap-2">
+      <button v-if="selection" type="button" class="btn btn-primary" @click="start('selection')">
         Annotate selection
       </button>
-      <button type="button" @click="start('page')">New page note</button>
-      <blockquote v-if="selection" class="quote">{{ selection.quote }}</blockquote>
+      <button class="btn" type="button" @click="start('page')">New page note</button>
+      <blockquote
+        v-if="selection"
+        class="my-1 basis-full border-l-3 border-highlight px-2.5 py-0.5 text-muted italic wrap-anywhere"
+      >
+        {{ selection.quote }}
+      </blockquote>
       <ProblemAlert :problem="problem" />
     </div>
     <template v-else>
-      <blockquote v-if="open === 'selection' && selection" class="quote">
+      <blockquote
+        v-if="open === 'selection' && selection"
+        class="my-1 border-l-3 border-highlight px-2.5 py-0.5 text-muted italic wrap-anywhere"
+      >
         {{ selection.quote }}
       </blockquote>
-      <p v-else class="muted">A note on the whole page</p>
+      <p v-else class="text-muted">A note on the whole page</p>
       <AnnotationEditor
         :draft="draft"
         submit-label="Post"
@@ -78,29 +89,3 @@ async function save(next: AnnotationDraft): Promise<void> {
     </template>
   </section>
 </template>
-
-<style scoped>
-.composer {
-  padding: 0.5rem 0.75rem;
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-  margin-bottom: 0.75rem;
-}
-
-.start {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.quote {
-  flex-basis: 100%;
-  margin: 0.3rem 0;
-  padding: 0.2rem 0.6rem;
-  border-left: 3px solid light-dark(#f2c94c, #a67c00);
-  color: var(--muted);
-  font-style: italic;
-  overflow-wrap: anywhere;
-}
-</style>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { listbox, option } from '@anncur/ui/classes';
 import {
   type AclEntry,
   type PrincipalRef,
@@ -16,7 +17,7 @@ import {
 import { computedAsync, promiseTimeout } from '@vueuse/core';
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useApi } from '../api/client';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 /**
  * The grants table and principal search. It only reports what was toggled;
@@ -143,8 +144,11 @@ function add(event: Event, principal: PrincipalRef): void {
 </script>
 
 <template>
-  <div class="acl">
-    <table v-if="rows.length">
+  <div class="grid gap-2">
+    <table
+      v-if="rows.length"
+      class="table table-xs text-[0.9em] [&_td]:text-center [&_thead_th]:font-normal [&_thead_th]:text-muted [&_thead_th]:capitalize"
+    >
       <thead>
         <tr>
           <th scope="col">Who</th>
@@ -155,10 +159,11 @@ function add(event: Event, principal: PrincipalRef): void {
         <tr v-for="row in rows" :key="row.principal.id">
           <th scope="row">
             {{ label(row.principal)
-            }}<span v-if="isLocked(row.principal)" class="muted"> (creator)</span>
+            }}<span v-if="isLocked(row.principal)" class="text-muted"> (creator)</span>
           </th>
           <td v-for="p in PERMISSIONS" :key="p">
             <input
+              class="checkbox checkbox-sm checkbox-primary"
               type="checkbox"
               :aria-label="`${p} for ${label(row.principal)}`"
               :checked="row.granted.has(p)"
@@ -171,7 +176,7 @@ function add(event: Event, principal: PrincipalRef): void {
         </tr>
       </tbody>
     </table>
-    <p v-else-if="!busy" class="muted">Only you can see this annotation.</p>
+    <p v-else-if="!busy" class="text-muted">Only you can see this annotation.</p>
     <AutocompleteRoot
       ref="root"
       v-model="query"
@@ -179,8 +184,9 @@ function add(event: Event, principal: PrincipalRef): void {
       ignore-filter
       @update:open="wanted = $event"
     >
-      <div class="add">
+      <div class="relative">
         <AutocompleteInput
+          class="input w-full"
           type="search"
           name="principal"
           placeholder="Share with a user, group, public or authenticated…"
@@ -188,81 +194,21 @@ function add(event: Event, principal: PrincipalRef): void {
           :disabled="busy"
           v-bind="closedList"
         />
-        <AutocompleteContent class="candidates" aria-label="Matching principals">
+        <AutocompleteContent :class="listbox" aria-label="Matching principals">
           <AutocompleteItem
             v-for="c in candidates"
             :key="c.id"
             :value="c.id"
             :text-value="label(c)"
-            class="candidate"
+            :class="option"
             @select="add($event, c)"
           >
             {{ label(c) }}
           </AutocompleteItem>
         </AutocompleteContent>
       </div>
-      <p v-if="searching && !open" class="muted">Searching…</p>
+      <p v-if="searching && !open" class="text-muted">Searching…</p>
     </AutocompleteRoot>
     <ProblemAlert :problem="problem" />
   </div>
 </template>
-
-<style scoped>
-.acl {
-  display: grid;
-  gap: 0.5rem;
-}
-
-table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 0.9em;
-}
-
-th,
-td {
-  text-align: left;
-  padding: 0.15rem 0.3rem;
-}
-
-thead th {
-  color: var(--muted);
-  font-weight: normal;
-  text-transform: capitalize;
-}
-
-td {
-  text-align: center;
-}
-
-input[type='checkbox'] {
-  width: auto;
-}
-
-.add {
-  position: relative;
-}
-
-.add :deep(.candidates) {
-  position: absolute;
-  z-index: 10;
-  top: 100%;
-  left: 0;
-  right: 0;
-  margin: 0.1rem 0 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  max-height: 16rem;
-  overflow-y: auto;
-}
-
-.add :deep(.candidate) {
-  padding: 0.25rem 0.5rem;
-  cursor: pointer;
-}
-
-.add :deep(.candidate[data-highlighted]) {
-  background: var(--surface-2);
-}
-</style>

@@ -1,201 +1,38 @@
-:root {
-  color-scheme: light dark;
-  font-family:
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    Roboto,
-    sans-serif;
-  font-size: 14px;
-  line-height: 1.4;
-  --text: light-dark(#1a1d21, #e8eaed);
-  /* Decorative edges (cards, dividers). */
-  --border: light-dark(#c4c9cf, #4a515a);
-  /* Edges that identify a control, at 3:1 or more against the surfaces. */
-  --control-border: light-dark(#7b838d, #8a939e);
-  --muted: light-dark(#4a515b, #b3bbc5);
-  --accent: light-dark(#1f4fb8, #8fb0ff);
-  --on-accent: light-dark(#ffffff, #0d1a33);
-  --danger: light-dark(#a3160d, #ff9e96);
-  --surface: light-dark(#ffffff, #1a1d21);
-  --surface-2: light-dark(#eef1f4, #262b31);
-  --tag-bg: light-dark(#e3ebfb, #24365c);
-  --tag-text: light-dark(#163a87, #dbe6ff);
-  --tag-border: light-dark(#7f9cd9, #5b7cc4);
-}
+@import 'tailwindcss';
+@import '@anncur/ui/theme.css';
 
-* {
-  box-sizing: border-box;
-}
+/* `@anncur/ui` is outside this app, so Tailwind has to be told to look there. */
+@source '../../../packages/ui/src';
 
-body {
-  margin: 0;
-  background: var(--surface);
-  color: var(--text);
-}
-
-h1 {
-  font-size: 1rem;
-  margin: 0;
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2);
-}
-
-.content {
-  padding: 0.75rem;
-}
-
-button {
-  font: inherit;
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--control-border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: inherit;
-  cursor: pointer;
-}
-
-button:hover:not(:disabled) {
-  border-color: var(--accent);
-}
-
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-button.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-accent);
-}
-
-button.danger {
-  color: var(--danger);
-}
-
-/* A button showing only an icon; its name is in aria-label. */
-button.icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 2em;
-  min-height: 2em;
-  padding: 0.3em;
-}
-
-button.icon[aria-pressed='true'] {
-  background: var(--surface-2);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-button.link {
-  border: 0;
-  padding: 0;
-  background: none;
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-input,
-textarea,
-select {
-  font: inherit;
-  color: inherit;
-  background: var(--surface);
-  border: 1px solid var(--control-border);
-  border-radius: 4px;
-  padding: 0.3rem 0.4rem;
-  width: 100%;
-}
-
-textarea {
-  resize: vertical;
-  min-height: 4rem;
-}
-
-.muted {
-  color: var(--muted);
-}
-
-.alert {
-  margin: 0.5rem 0.75rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--danger);
-  border-radius: 4px;
-  color: var(--danger);
-}
-
-/* Text for assistive technology only. */
-.visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-@media (forced-colors: active) {
-  button.primary {
-    forced-color-adjust: none;
-    background: ButtonText;
-    color: ButtonFace;
-    border-color: ButtonText;
+@layer base {
+  /*
+   * The text-size control (text-size.ts) sets the root's font size, so that daisyUI's
+   * controls, which are sized in rem, grow with the text. The content's text is `text-sm`:
+   * at the default root of 16px, 14px.
+   */
+  body {
+    @apply bg-base-100 text-sm leading-snug text-base-content;
   }
 
-  .card.hovered,
-  .card:focus-visible {
-    outline: 2px solid Highlight;
+  /* The browser's spacing and markers, which the panels written before Tailwind rely on. */
+  p,
+  ul,
+  ol {
+    margin-block: revert;
   }
-}
 
-/* A tooltip (HintTooltip), drawn in a portal outside any component. */
-.hint-tooltip {
-  max-width: 16rem;
-  padding: 0.25em 0.5em;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.8rem;
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
-  z-index: 10;
-}
+  ul,
+  ol {
+    padding-inline-start: revert;
+    list-style: revert;
+  }
 
-/* A dropdown menu (Reka), drawn in a portal outside any component. */
-.dropdown-menu {
-  min-width: 10rem;
-  padding: 0.2rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 0.15);
-  z-index: 10;
-}
+  /* Links in rendered comments, which Tailwind's reset leaves bare. */
+  a:not(.btn) {
+    @apply text-primary underline;
+  }
 
-.dropdown-menu-item {
-  padding: 0.3em 0.6em;
-  border-radius: 3px;
-  cursor: default;
-  outline: none;
-}
-
-.dropdown-menu-item[data-highlighted] {
-  background: var(--surface-2);
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary;
+  }
 }

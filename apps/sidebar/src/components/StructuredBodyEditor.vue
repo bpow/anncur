@@ -15,9 +15,9 @@ const fields = computed(() => fieldsOf(props.profile.schema));
 </script>
 
 <template>
-  <fieldset class="structured">
-    <legend>{{ profile.title }}</legend>
-    <p v-if="profile.description" class="muted">{{ profile.description }}</p>
+  <fieldset class="grid gap-2 rounded-box border border-base-300 px-3 py-2">
+    <legend class="px-1 font-semibold">{{ profile.title }}</legend>
+    <p v-if="profile.description" class="text-muted">{{ profile.description }}</p>
     <SchemaFields
       :fields="fields"
       :model-value="modelValue"
@@ -28,17 +28,3 @@ const fields = computed(() => fieldsOf(props.profile.schema));
     />
   </fieldset>
 </template>
-
-<style scoped>
-.structured {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.5rem 0.75rem;
-  display: grid;
-  gap: 0.5rem;
-}
-
-legend {
-  font-weight: 600;
-}
-</style>

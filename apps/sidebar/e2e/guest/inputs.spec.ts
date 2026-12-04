@@ -77,11 +77,11 @@ test('tags are added with Enter, a comma and on leaving, and removed from the ke
 
   await input.fill('  segregation ');
   await input.press('Enter');
-  await expect(tags).toHaveText(['segregation']);
+  await expect(tags).toHaveText(['segregation×']);
   await expect(input).toHaveValue('');
 
   await input.pressSequentially('de novo,');
-  await expect(tags).toHaveText(['segregation', 'de novo']);
+  await expect(tags).toHaveText(['segregation×', 'de novo×']);
 
   await input.fill('functional');
   await page.getByLabel('Comment').focus();
@@ -93,19 +93,18 @@ test('tags are added with Enter, a comma and on leaving, and removed from the ke
   await expect(tags.last()).toHaveAttribute('data-state', 'active');
   await expect(tags).toHaveCount(3);
   await input.press('Backspace');
-  await expect(tags).toHaveText(['segregation', 'de novo']);
+  await expect(tags).toHaveText(['segregation×', 'de novo×']);
 
   // A tag's own button removes it and is named by the tag.
   await page.getByRole('button', { name: 'segregation' }).click();
-  await expect(tags).toHaveText(['de novo']);
+  await expect(tags).toHaveText(['de novo×']);
 });
 
 test('Enter takes the highlighted term, and typed text is kept once the list is dismissed', async ({
   context,
 }) => {
   const page = await openComposer(context);
-  await page.getByRole('combobox', { name: 'Structured data' }).click();
-  await page.getByRole('option', { name: 'Phenotypes' }).click();
+  await page.getByLabel('Structured data').selectOption({ label: 'Phenotypes' });
   const input = page.getByLabel('Phenotypes present');
   const options = page.getByRole('listbox').getByRole('option');
   const terms = page.locator('.term');
@@ -127,7 +126,7 @@ test('Enter takes the highlighted term, and typed text is kept once the list is 
   await input.press('ArrowDown');
   await expect.poll(active).toBe(await options.nth(1).getAttribute('id'));
   await input.press('Enter');
-  await expect(terms).toHaveText(['Hypertrophic cardiomyopathyHP:0001639']);
+  await expect(terms).toHaveText(['Hypertrophic cardiomyopathyHP:0001639×']);
   await expect(input).toHaveValue('');
   await expect(options).toHaveCount(0);
   await expect(input).toBeFocused();
@@ -156,7 +155,7 @@ test('Enter takes the highlighted term, and typed text is kept once the list is 
   await input.press('Enter');
   await expect(terms).toHaveCount(3);
   await expect(terms.nth(2)).toHaveAttribute('title', /^Not an ontology term/);
-  await expect(terms.nth(2)).toHaveText('cardiac flutter');
+  await expect(terms.nth(2)).toHaveText('cardiac flutter×');
 
   // Enter before the list for newer text arrives keeps the text, not an earlier suggestion.
   await input.pressSequentially('cardio');
@@ -164,7 +163,7 @@ test('Enter takes the highlighted term, and typed text is kept once the list is 
   await input.pressSequentially(' xyz');
   await input.press('Enter');
   await expect(terms).toHaveCount(4);
-  await expect(terms.nth(3)).toHaveText('cardio xyz');
+  await expect(terms.nth(3)).toHaveText('cardio xyz×');
   await page.getByRole('button', { name: 'cardio xyz' }).click();
   await expect(terms).toHaveCount(3);
 
@@ -175,7 +174,7 @@ test('Enter takes the highlighted term, and typed text is kept once the list is 
   await input.pressSequentially('syncope');
   await page.getByLabel('Comment').focus();
   await expect(terms).toHaveCount(5);
-  await expect(terms.nth(4)).toHaveText('syncope');
+  await expect(terms.nth(4)).toHaveText('syncope×');
 
   const results = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'best-practice'])

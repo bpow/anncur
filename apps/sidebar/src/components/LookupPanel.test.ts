@@ -45,6 +45,10 @@ function mountEditor(modelValue: JsonValue) {
   return mount(StructuredBodyEditor, { props: { profile: caseVariantProfile, modelValue } });
 }
 
+const button = (wrapper: ReturnType<typeof mountEditor>, label: string) =>
+  wrapper.findAll('button').find((b) => b.text() === label)!;
+const lookUp = (wrapper: ReturnType<typeof mountEditor>) => button(wrapper, 'Look up IDs');
+
 /** The value the editor emitted last. */
 function emitted(wrapper: ReturnType<typeof mountEditor>): JsonValue {
   const events = wrapper.emitted('update:modelValue') ?? [];
@@ -68,7 +72,7 @@ describe('lookup in the case-variant editor', () => {
       variant: 'c.1208G>A',
       clinVarId: '1',
     });
-    await wrapper.get('button.look-up').trigger('click');
+    await lookUp(wrapper).trigger('click');
     await flushPromises();
 
     const call = api.calls.find((c) => c.url.pathname === '/x/resolve/variant');
@@ -77,9 +81,11 @@ describe('lookup in the case-variant editor', () => {
       gene: 'MYH7',
     });
     expect(wrapper.text()).toContain('MANE Select transcript NM_000257.4');
-    expect(wrapper.get('.candidate a').attributes('href')).toContain('caid=CA010365');
+    expect(wrapper.get('ol[aria-label="Candidates"] a').attributes('href')).toContain(
+      'caid=CA010365',
+    );
 
-    await wrapper.get('.candidate button').trigger('click');
+    await wrapper.get('ol[aria-label="Candidates"] button').trigger('click');
     expect(emitted(wrapper)).toEqual({
       individuals: [individual],
       geneName: 'MYH7',
@@ -95,10 +101,10 @@ describe('lookup in the case-variant editor', () => {
     const candidate = { ...found.candidates[0]!, fill: { gnomad: '14-23429278-C-T' } };
     installFakeApi(() => json({ ...found, candidates: [candidate] }));
     const wrapper = mountEditor({ individuals: [individual], variant: 'c.1208G>A' });
-    await wrapper.get('button.look-up').trigger('click');
+    await lookUp(wrapper).trigger('click');
     await flushPromises();
-    expect(wrapper.find('.candidate button').exists()).toBe(false);
-    expect(wrapper.get('.candidate').text()).toContain('Nothing to fill in');
+    expect(wrapper.find('ol[aria-label="Candidates"] button').exists()).toBe(false);
+    expect(wrapper.get('ol[aria-label="Candidates"] > li').text()).toContain('Nothing to fill in');
   });
 
   it('marks a variant unresolvable and clears its IDs', async () => {
@@ -108,7 +114,7 @@ describe('lookup in the case-variant editor', () => {
       caid: 'CA1',
       clinVarId: '2',
     });
-    await wrapper.get('button.mark-unresolvable').trigger('click');
+    await button(wrapper, 'Mark unresolvable').trigger('click');
     expect(emitted(wrapper)).toEqual({
       individuals: [individual],
       variant: 'exon 3-5 deletion',
@@ -181,14 +187,14 @@ describe('lookup in the case-variant editor', () => {
   it('says so when lookup is turned off', async () => {
     installFakeApi(() => problem(404, 'Not Found', 'variant lookup is turned off on this server'));
     const wrapper = mountEditor({ individuals: [individual], variant: 'c.1A>G' });
-    await wrapper.get('button.look-up').trigger('click');
+    await lookUp(wrapper).trigger('click');
     await flushPromises();
     expect(wrapper.get('[role="alert"]').text()).toContain('Type the IDs by hand');
   });
 
   it('cannot look up an empty variant', () => {
     const wrapper = mountEditor({ individuals: [individual] });
-    expect(wrapper.get('button.look-up').attributes('disabled')).toBeDefined();
+    expect(lookUp(wrapper).attributes('disabled')).toBeDefined();
   });
 
   it.each(['variant', 'geneName'] as const)(
@@ -199,7 +205,7 @@ describe('lookup in the case-variant editor', () => {
       installFakeApi(() => pending);
       const value = { individuals: [individual], variant: 'c.1208G>A', geneName: 'MYH7' };
       const wrapper = mountEditor(value);
-      await wrapper.get('button.look-up').trigger('click');
+      await lookUp(wrapper).trigger('click');
       await flushPromises();
 
       await wrapper.setProps({ modelValue: { ...value, [field]: 'changed' } });
@@ -207,13 +213,13 @@ describe('lookup in the case-variant editor', () => {
       complete(json(found));
       await flushPromises();
 
-      expect(wrapper.find('.candidate').exists()).toBe(false);
-      expect(wrapper.get('button.look-up').attributes('disabled')).toBeUndefined();
+      expect(wrapper.find('ol[aria-label="Candidates"] > li').exists()).toBe(false);
+      expect(lookUp(wrapper).attributes('disabled')).toBeUndefined();
       // A new lookup for the edited value may still succeed.
       installFakeApi(() => json(found));
-      await wrapper.get('button.look-up').trigger('click');
+      await lookUp(wrapper).trigger('click');
       await flushPromises();
-      expect(wrapper.find('.candidate').exists()).toBe(true);
+      expect(wrapper.find('ol[aria-label="Candidates"] > li').exists()).toBe(true);
     },
   );
 
@@ -221,7 +227,7 @@ describe('lookup in the case-variant editor', () => {
     let complete!: (response: Response) => void;
     installFakeApi(() => new Promise<Response>((resolve) => (complete = resolve)));
     const wrapper = mountEditor({ individuals: [individual], variant: 'c.1208G>A' });
-    await wrapper.get('button.look-up').trigger('click');
+    await lookUp(wrapper).trigger('click');
     await flushPromises();
     await wrapper.setProps({ modelValue: { individuals: [individual], variant: 'c.1209G>T' } });
     complete(problem(502, 'Bad Gateway', 'old lookup failed'));

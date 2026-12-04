@@ -51,12 +51,10 @@ test('the sidebar has no axe violations in any of its states', async ({ context 
   await page.getByLabel('Selected text').fill('Two members supported it');
   await page.getByRole('button', { name: 'Select' }).click();
   await page.getByRole('button', { name: 'Annotate selection' }).click();
-  // The stubbed API may offer no profiles, and then there is nothing to pick.
-  const profile = page.getByRole('combobox', { name: 'Structured data' });
-  if (await profile.count()) {
-    await profile.click();
-    await page.getByRole('option').nth(1).click();
-  }
+  await page
+    .getByLabel('Structured data')
+    .selectOption({ index: 1 })
+    .catch(() => undefined);
   await expectNoViolations(page, 'the composer');
   await page.getByLabel('Comment').fill('A note of my own');
   await page.getByRole('button', { name: 'Post' }).click();

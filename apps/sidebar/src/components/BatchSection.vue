@@ -11,7 +11,7 @@ import { draftOf, useBatchesStore, type ReviewItem } from '../stores/batches';
 import { useProfilesStore } from '../stores/profiles';
 import { formatTime } from '../util/time';
 import BatchItemCard from './BatchItemCard.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const props = defineProps<{ batch: SuggestionBatch; documentUri: string }>();
 
@@ -99,27 +99,30 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
 
 <template>
   <section
-    class="batch"
+    class="mb-3 rounded-box border border-dashed border-primary px-3 py-2"
     :aria-label="`Suggestions from ${batch.engine.nickname ?? batch.engine.name}`"
   >
-    <header>
+    <header class="mb-1.5 flex flex-wrap items-baseline gap-1.5">
       <strong>{{ batch.engine.nickname ?? batch.engine.name }}</strong>
-      <span class="muted">for {{ batch.groupName }}, {{ formatTime(batch.created) }}</span>
-      <span class="muted">· {{ batch.counts.pending }} to review</span>
-      <button type="button" class="link" :disabled="busy" @click="discard">Discard all</button>
+      <span class="text-muted">for {{ batch.groupName }}, {{ formatTime(batch.created) }}</span>
+      <span class="text-muted">· {{ batch.counts.pending }} to review</span>
+      <button type="button" class="link link-primary ml-auto" :disabled="busy" @click="discard">
+        Discard all
+      </button>
     </header>
     <ProblemAlert :problem="problem" />
     <template v-for="(group, g) in groups" :key="group.head?.key ?? `rest-${g}`">
-      <ul v-if="group.head" class="group">
+      <ul v-if="group.head" class="m-0 p-0">
         <BatchItemCard
           :review="group.head"
           :needs="needs(group.head)"
           :acl="acl"
           :duplicate="isDuplicate(group.head)"
         >
-          <div class="actions">
+          <div class="mt-1.5 flex flex-wrap items-center gap-2">
             <button
               v-if="group.members.length"
+              class="btn btn-sm"
               type="button"
               :disabled="busy"
               @click="saveGroup(group.head, group.members)"
@@ -128,9 +131,10 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
                 group.members.length > 1 ? 's' : ''
               }}
             </button>
-            <label v-if="sameAs(group.head).length" class="same">
+            <label v-if="sameAs(group.head).length" class="flex items-center gap-1 text-[0.9em]">
               Same as
               <select
+                class="select select-sm w-auto"
                 :disabled="busy"
                 @change="useExisting(group.head, ($event.target as HTMLSelectElement).value)"
               >
@@ -142,7 +146,7 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
             </label>
           </div>
         </BatchItemCard>
-        <ul class="members">
+        <ul class="members m-0 ml-4 p-0">
           <BatchItemCard
             v-for="member in group.members"
             :key="member.key"
@@ -152,7 +156,7 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
           />
         </ul>
       </ul>
-      <ul v-else class="group">
+      <ul v-else class="m-0 p-0">
         <BatchItemCard
           v-for="member in group.members"
           :key="member.key"
@@ -165,49 +169,3 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
     </template>
   </section>
 </template>
-
-<style scoped>
-.batch {
-  padding: 0.5rem 0.75rem;
-  border: 1px dashed var(--accent);
-  border-radius: 6px;
-  margin-bottom: 0.75rem;
-}
-
-header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: baseline;
-  margin-bottom: 0.4rem;
-}
-
-header .link {
-  margin-left: auto;
-}
-
-.group,
-.members {
-  margin: 0;
-  padding: 0;
-}
-
-.members {
-  margin-left: 1rem;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-  margin-top: 0.4rem;
-}
-
-.same {
-  display: flex;
-  gap: 0.3rem;
-  align-items: center;
-  font-size: 0.9em;
-}
-</style>

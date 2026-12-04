@@ -5,7 +5,7 @@ import { useAuthStore } from '../auth/store';
 import { useGuest } from '../guest';
 import { useBatchesStore, type SaveFailure } from '../stores/batches';
 import BatchSection from './BatchSection.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 /** Suggestion batches of the caller's groups on the open documents (ADR 0037). */
 const guest = useGuest();
@@ -49,7 +49,7 @@ const pendingCount = computed(() => batches.pending.length);
 </script>
 
 <template>
-  <div v-if="sections.length || problem || batches.saveFailures.length" class="batches">
+  <div v-if="sections.length || problem || batches.saveFailures.length">
     <ProblemAlert :problem="problem" />
     <section
       v-for="failure in batches.saveFailures"
@@ -58,7 +58,7 @@ const pendingCount = computed(() => batches.pending.length);
     >
       <p>The annotation is saved. Its loading or sharing needs another attempt.</p>
       <ProblemAlert :problem="failure.problem" />
-      <button type="button" :disabled="retrying" @click="retry(failure)">
+      <button class="btn" type="button" :disabled="retrying" @click="retry(failure)">
         Retry loading and sharing
       </button>
     </section>
@@ -67,7 +67,9 @@ const pendingCount = computed(() => batches.pending.length);
       :open="batches.shown"
       @toggle="batches.show(guest, ($event.target as HTMLDetailsElement).open)"
     >
-      <summary>Suggestions ({{ pendingCount }} pending)</summary>
+      <summary class="mb-1.5 cursor-pointer font-semibold">
+        Suggestions ({{ pendingCount }} pending)
+      </summary>
       <BatchSection
         v-for="s in sections"
         :key="s.batch.id"
@@ -77,11 +79,3 @@ const pendingCount = computed(() => batches.pending.length);
     </details>
   </div>
 </template>
-
-<style scoped>
-summary {
-  font-weight: 600;
-  cursor: pointer;
-  margin-bottom: 0.4rem;
-}
-</style>

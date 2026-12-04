@@ -6,7 +6,7 @@ import type { AnnotationDraft } from '../api/annotations';
 import { useGuest } from '../guest';
 import { draftOf, useBatchesStore, type ReviewItem } from '../stores/batches';
 import AnnotationEditor from './AnnotationEditor.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import StructuredBodyView from './StructuredBodyView.vue';
 
 const props = defineProps<{
@@ -55,36 +55,47 @@ const reject = () => run(() => batches.reject(guest, props.review));
 
 <template>
   <li
-    class="suggestion"
+    class="suggestion mb-2 list-none rounded-box border border-dashed border-primary px-3 py-2"
     :aria-label="`Suggestion: ${quote}`"
     @mouseenter="guest.focus([review.key])"
     @mouseleave="guest.focus([])"
   >
-    <blockquote class="quote">
+    <blockquote
+      class="mb-1.5 border-l-3 border-dashed border-primary px-2.5 py-0.5 italic wrap-anywhere"
+    >
       <button
         type="button"
-        class="link"
+        class="cursor-pointer text-left hover:underline"
         title="Show in the page"
         @click="guest.scrollTo(review.key)"
       >
         {{ quote }}
       </button>
     </blockquote>
-    <p v-if="state && state !== 'anchored'" class="muted note">
+    <p v-if="state && state !== 'anchored'" class="my-1 text-[0.85em] text-muted">
       Not found on this page as it is now. Reject it, or save it and repair its anchor with a
       selection.
     </p>
-    <p v-if="duplicate" class="muted note">An annotation on this page already says this.</p>
+    <p v-if="duplicate" class="my-1 text-[0.85em] text-muted">
+      An annotation on this page already says this.
+    </p>
     <template v-if="!editing">
       <StructuredBodyView :body="body" />
-      <div class="actions">
-        <button type="button" class="primary" :disabled="busy" @click="editing = true">
+      <div class="mt-1.5 flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          class="btn btn-sm btn-primary"
+          :disabled="busy"
+          @click="editing = true"
+        >
           Review and save
         </button>
-        <button type="button" :disabled="busy" @click="save(draft)">Accept as-is</button>
-        <button type="button" :disabled="busy" @click="reject">Reject</button>
+        <button class="btn btn-sm" type="button" :disabled="busy" @click="save(draft)">
+          Accept as-is
+        </button>
+        <button class="btn btn-sm" type="button" :disabled="busy" @click="reject">Reject</button>
       </div>
-      <p v-if="needs.length" class="muted note">
+      <p v-if="needs.length" class="my-1 text-[0.85em] text-muted">
         Saving it also saves the suggestion{{ needs.length > 1 ? 's' : '' }} it links to.
       </p>
     </template>
@@ -102,44 +113,3 @@ const reject = () => run(() => batches.reject(guest, props.review));
     <slot />
   </li>
 </template>
-
-<style scoped>
-.suggestion {
-  list-style: none;
-  padding: 0.5rem 0.75rem;
-  border: 1px dashed var(--accent);
-  border-radius: 6px;
-  margin-bottom: 0.5rem;
-}
-
-.quote {
-  margin: 0 0 0.4rem;
-  padding: 0.2rem 0.6rem;
-  border-left: 3px dashed var(--accent);
-  font-style: italic;
-  overflow-wrap: anywhere;
-}
-
-.quote .link {
-  color: var(--text);
-  text-align: left;
-  font: inherit;
-  text-decoration: none;
-}
-
-.quote .link:hover {
-  text-decoration: underline;
-}
-
-.note {
-  font-size: 0.85em;
-  margin: 0.3rem 0;
-}
-
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-top: 0.4rem;
-}
-</style>

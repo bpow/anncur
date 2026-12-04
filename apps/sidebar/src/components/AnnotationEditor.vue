@@ -7,7 +7,7 @@ import { writable } from '../profiles/schema';
 import { useCurrentLinksStore } from '../stores/current-links';
 import { useProfilesStore } from '../stores/profiles';
 import AclEditor from './AclEditor.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import StructuredBodyEditor from './StructuredBodyEditor.vue';
 import TextualBodyEditor from './TextualBodyEditor.vue';
 
@@ -95,11 +95,11 @@ function submit(): void {
 </script>
 
 <template>
-  <form class="editor" @submit.prevent="submit">
+  <form class="my-1.5 grid gap-2" @submit.prevent="submit">
     <TextualBodyEditor v-model="text" v-model:tags="tags" :placeholder="placeholder" />
-    <label v-if="choices.length" class="profile-pick">
+    <label v-if="choices.length" class="flex items-center gap-2 text-[0.9em] text-muted">
       Structured data
-      <select name="profile" :value="profileIri" @change="onProfileChange">
+      <select class="select w-auto" name="profile" :value="profileIri" @change="onProfileChange">
         <option value="">None</option>
         <option v-for="p in choices" :key="p.iri" :value="p.iri">{{ p.title }}</option>
       </select>
@@ -110,65 +110,31 @@ function submit(): void {
       :profile="profile"
       :errors="errors"
     />
-    <details v-if="sharing" class="sharing">
-      <summary>
+    <details v-if="sharing" class="group">
+      <summary class="cursor-pointer text-[0.9em] text-muted group-open:mb-1.5">
         Sharing
-        <span class="muted">{{
+        <span class="text-muted">{{
           acl.length ? `(${new Set(acl.map((e) => e.principal.id)).size} shared)` : '(only you)'
         }}</span>
       </summary>
       <AclEditor :entries="acl" :busy="busy" @toggle="toggleGrant" />
     </details>
     <ProblemAlert :problem="conflict ? undefined : problem" />
-    <div v-if="conflict" class="alert conflict" role="alert">
-      Someone else changed this annotation since you opened it.
-      <button type="button" class="link" @click="emit('reload')">Load the latest version</button>
-      and apply your change again.
+    <!-- One child: the alert is a grid that lays each child out as a column. -->
+    <div v-if="conflict" class="alert alert-soft alert-error" role="alert">
+      <p class="m-0">
+        Someone else changed this annotation since you opened it.
+        <button type="button" class="link link-primary" @click="emit('reload')">
+          Load the latest version
+        </button>
+        and apply your change again.
+      </p>
     </div>
-    <div class="actions">
-      <button type="submit" class="primary" :disabled="busy || empty">
+    <div class="flex items-center gap-2">
+      <button type="submit" class="btn btn-primary" :disabled="busy || empty">
         {{ submitLabel ?? 'Save' }}
       </button>
-      <button type="button" :disabled="busy" @click="emit('cancel')">Cancel</button>
+      <button class="btn" type="button" :disabled="busy" @click="emit('cancel')">Cancel</button>
     </div>
   </form>
 </template>
-
-<style scoped>
-.editor {
-  display: grid;
-  gap: 0.5rem;
-  margin: 0.4rem 0;
-}
-
-.profile-pick {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  font-size: 0.9em;
-  color: var(--muted);
-}
-
-.profile-pick select {
-  width: auto;
-}
-
-.sharing summary {
-  font-size: 0.9em;
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.sharing[open] summary {
-  margin-bottom: 0.4rem;
-}
-
-.conflict {
-  margin: 0;
-}
-
-.actions {
-  display: flex;
-  gap: 0.5rem;
-}
-</style>

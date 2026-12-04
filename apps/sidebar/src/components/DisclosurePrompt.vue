@@ -34,7 +34,7 @@ function hostOf(origin: string): string | undefined {
   <section
     v-for="group in groups"
     :key="`${group.pageOrigin} ${group.source}`"
-    class="disclosure"
+    class="rounded-box border border-dashed border-base-300 px-3 py-2 text-[0.9em] [&_p]:mt-0 [&_p]:mb-1.5"
     :aria-label="`Annotations made on ${group.source}`"
   >
     <p>
@@ -43,31 +43,13 @@ function hostOf(origin: string): string | undefined {
       highlighted on this page.
     </p>
     <template v-if="hostOf(group.pageOrigin)">
-      <button type="button" @click="guest.allow(group.pageOrigin, group.source)">
+      <button class="btn" type="button" @click="guest.allow(group.pageOrigin, group.source)">
         Highlight on {{ hostOf(group.pageOrigin) }}
       </button>
-      <p class="muted note">
+      <p class="mt-1.5 text-[0.85em] text-muted">
         This sends their quoted text to {{ hostOf(group.pageOrigin) }}. It applies to annotations
         from {{ group.source }} on that site until you close this tab.
       </p>
     </template>
   </section>
 </template>
-
-<style scoped>
-.disclosure {
-  padding: 0.5rem 0.75rem;
-  border: 1px dashed var(--border);
-  border-radius: 6px;
-  font-size: 0.9em;
-}
-
-.disclosure p {
-  margin: 0 0 0.4rem;
-}
-
-.note {
-  font-size: 0.85em;
-  margin: 0.4rem 0 0;
-}
-</style>

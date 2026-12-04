@@ -1,7 +1,9 @@
 /**
- * The text size of the sidebar's content (the annotations, the composer),
- * in pixels; the toolbar keeps its own. Remembered in this origin's
+ * The text size of the sidebar, in pixels. Remembered in this origin's
  * storage, so it follows the user from page to page.
+ *
+ * It sets the root's font size, so that daisyUI's controls, sized in rem,
+ * grow with the text (ADR 0047): the text is `text-sm`, 14/16 of the root.
  */
 import { computed, ref, watch } from 'vue';
 
@@ -20,13 +22,19 @@ function stored(): number {
 }
 
 const size = ref(stored());
-watch(size, (value) => {
-  try {
-    localStorage.setItem(STORAGE_KEY, String(value));
-  } catch {
-    // Not remembered, still applied.
-  }
-});
+watch(
+  size,
+  (value, old) => {
+    document.documentElement.style.fontSize = `${(value * 16) / 14}px`;
+    if (old === undefined) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, String(value));
+    } catch {
+      // Not remembered, still applied.
+    }
+  },
+  { immediate: true },
+);
 
 export function useTextSize() {
   const index = computed(() => (TEXT_SIZES as readonly number[]).indexOf(size.value));

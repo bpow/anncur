@@ -17,6 +17,9 @@
     "@anncur/api-client": "workspace:*",
     "@anncur/extract": "workspace:*",
     "@anncur/model": "workspace:*",
+    "@anncur/ui": "workspace:*",
+    "@lucide/vue": "^1.86.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@vueuse/core": "^14.4.0",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
@@ -24,6 +27,7 @@
     "oidc-client-ts": "^3.5.0",
     "pinia": "^4.1.0",
     "reka-ui": "^2.11.0",
+    "tailwindcss": "^4.3.5",
     "vue": "3.5.44"
   },
   "devDependencies": {
