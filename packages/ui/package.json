@@ -4,6 +4,10 @@
   "private": true,
   "description": "Vue components and the daisyUI theme shared by the sidebar and the management site (ADR 0047). Shipped as source: each app's build compiles it.",
   "type": "module",
+  "sideEffects": [
+    "*.css",
+    "*.vue"
+  ],
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"
   },
