@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import type { Annotation } from '@anncur/api-client';
+import AnchoringBadge from '@anncur/ui/AnchoringBadge.vue';
+import MarkdownText from '@anncur/ui/MarkdownText.vue';
+import StructuredBodyView from '@anncur/ui/StructuredBodyView.vue';
 import { computed } from 'vue';
 import { NuxtLink } from '#components';
 import {
@@ -15,6 +18,7 @@ import {
   tagsOf,
 } from '@anncur/model';
 import { excerpt } from '../annotations/view';
+import { useProfiles } from '../composables/profiles';
 import { formatDate } from '../util/time';
 
 const props = defineProps<{ annotation: Annotation; link?: boolean }>();
@@ -31,7 +35,10 @@ const comment = computed(() => commentOf(props.annotation));
 const tags = computed(() => tagsOf(props.annotation));
 const motivations = computed(() => motivationsOf(props.annotation));
 const anchoring = computed(() => anchoringOf(props.annotation));
-const structured = computed(() => structuredBodies(props.annotation).length);
+const structured = computed(() => structuredBodies(props.annotation));
+const profileOf = useProfiles();
+// The annotations a body links to aren't loaded here, so they aren't named.
+const linkLabel = () => 'a linked annotation';
 </script>
 
 <template>
@@ -41,9 +48,7 @@ const structured = computed(() => structuredBodies(props.annotation).length);
       <span v-else>{{ creator.name }}</span>
       <span class="text-muted">{{ formatDate(annotation.created) }}</span>
       <span v-for="m in motivations" :key="m" class="badge badge-sm badge-ghost">{{ m }}</span>
-      <span v-if="anchoring && anchoring !== 'anchored'" class="badge badge-sm badge-ghost">{{
-        anchoring
-      }}</span>
+      <AnchoringBadge :state="anchoring" />
       <NuxtLink v-if="link" :to="`/browse/${id}`" class="ml-auto">Open</NuxtLink>
     </header>
     <p v-if="document" class="my-1 text-sm wrap-anywhere">
@@ -53,14 +58,18 @@ const structured = computed(() => structuredBodies(props.annotation).length);
       reply to <NuxtLink :to="`/browse/${parent}`">{{ parent }}</NuxtLink>
     </p>
     <blockquote v-if="quote">{{ link ? excerpt(quote) : quote }}</blockquote>
-    <p v-if="comment" class="my-1.5 whitespace-pre-wrap">
-      {{ link ? excerpt(comment, 300) : comment }}
-    </p>
-    <p v-if="tags.length > 0 || structured > 0" class="flex flex-wrap gap-1 text-muted">
-      <span v-for="tag in tags" :key="tag" class="badge badge-sm badge-ghost">{{ tag }}</span>
-      <span v-if="structured > 0" class="badge badge-sm badge-ghost">
-        {{ structured }} structured {{ structured === 1 ? 'body' : 'bodies' }}
-      </span>
-    </p>
+    <MarkdownText v-if="comment" :text="link ? excerpt(comment, 300) : comment" class="my-1.5" />
+    <StructuredBodyView
+      v-for="(body, i) in structured"
+      :key="i"
+      :body="body"
+      :profile="profileOf(body.profile)"
+      :link-label="linkLabel"
+    />
+    <ul v-if="tags.length > 0" class="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="Tags">
+      <li v-for="tag in tags" :key="tag" class="badge badge-sm badge-soft badge-primary">
+        {{ tag }}
+      </li>
+    </ul>
   </article>
 </template>

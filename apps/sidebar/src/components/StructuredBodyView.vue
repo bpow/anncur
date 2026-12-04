@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { StructuredBody } from '@anncur/model';
+import type { LinkLabel } from '@anncur/ui/entries';
+import StructuredBodyView from '@anncur/ui/StructuredBodyView.vue';
 import { computed, inject } from 'vue';
-import { entriesOf, isObject, type Entry, type LinkLabel } from '../profiles/entries';
 import { EXTRA_LINKS, extraCandidates, linkLabels } from '../profiles/links';
-import { fieldsOf } from '../profiles/schema';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 
@@ -20,38 +20,9 @@ const linkLabelOf: LinkLabel = (field, iri) => {
   }
   return linkLabels(annotations.all, field.link).get(iri);
 };
-
 const profile = computed(() => profiles.byIri(props.body.profile));
-const title = computed(() => profile.value?.title ?? props.body.profile);
-
-const entries = computed<Entry[]>(() => {
-  const value = props.body.value;
-  if (!isObject(value)) return [{ key: 'value', label: 'value', text: JSON.stringify(value) }];
-  const fields = profile.value ? fieldsOf(profile.value.schema) : [];
-  return entriesOf(value, fields, { linkLabel: linkLabelOf });
-});
 </script>
 
 <template>
-  <dl
-    class="my-1 grid grid-cols-[max-content_1fr] gap-x-2.5 gap-y-0.5 border-l-3 border-primary px-2.5 py-1 text-[0.95em] [&_dd]:wrap-anywhere"
-  >
-    <dt class="col-span-full font-semibold">{{ title }}</dt>
-    <template v-for="entry in entries" :key="entry.key">
-      <dt>{{ entry.label }}</dt>
-      <dd v-if="entry.items">
-        <dl
-          v-for="(item, i) in entry.items"
-          :key="i"
-          class="my-1 grid grid-cols-[max-content_1fr] gap-x-2.5 gap-y-0.5 border-l-3 border-primary px-2.5 py-1 text-[0.95em] [&_dd]:wrap-anywhere mt-0 mb-1"
-        >
-          <template v-for="sub in item" :key="sub.key">
-            <dt>{{ sub.label }}</dt>
-            <dd>{{ sub.text }}</dd>
-          </template>
-        </dl>
-      </dd>
-      <dd v-else>{{ entry.text }}</dd>
-    </template>
-  </dl>
+  <StructuredBodyView :body="body" :profile="profile" :link-label="linkLabelOf" />
 </template>

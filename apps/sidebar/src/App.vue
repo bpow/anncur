@@ -5,7 +5,7 @@ import { watch } from 'vue';
 import { useAuthStore } from './auth/store';
 import AnnotationList from './components/AnnotationList.vue';
 import AnnotationComposer from './components/AnnotationComposer.vue';
-import HintTooltip from './components/HintTooltip.vue';
+import HintTooltip from '@anncur/ui/HintTooltip.vue';
 import { BatchReview, FakeGuestPanel, IndividualsPanel, SuggestPanel } from './components/lazy';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import UserMenu from './components/UserMenu.vue';

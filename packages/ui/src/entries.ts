@@ -1,6 +1,6 @@
 /** A structured value laid out for reading, with labels from its profile's schema. */
 import { linkedIris, type JsonValue } from '@anncur/model';
-import type { SchemaField } from './schema';
+import type { SchemaField } from './fields';
 
 function show(v: JsonValue): string {
   if (Array.isArray(v)) return v.map(show).join(', ');

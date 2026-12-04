@@ -5,7 +5,7 @@
  * with `v-html`. markdown-it escapes everything it does not produce itself: raw
  * HTML is off, and its link validation drops `javascript:`, `vbscript:`, `file:`
  * and `data:` URLs. Images are not rendered (they would fetch from wherever the
- * author chose each time the comment is read, and the sidebar's CSP blocks other
+ * author chose each time the comment is read, and the apps' CSPs block other
  * origins anyway); `![alt](url)` shows as a link to the image instead.
  *
  * GFM features: tables, strikethrough, autolinked URLs, task lists, and line
@@ -17,7 +17,8 @@ import type Token from 'markdown-it/lib/token.mjs';
 const md = new MarkdownIt('default', { html: false, linkify: true, breaks: true });
 md.disable(['image']);
 
-// The sidebar is framed: a link followed in place would replace the sidebar.
+// The sidebar is framed: a link followed in place would replace the sidebar. On the site,
+// it would leave the page the comment is read on.
 md.renderer.rules.link_open = (tokens, idx, options, _env, self) => {
   const token = tokens[idx]!;
   token.attrSet('target', '_blank');
