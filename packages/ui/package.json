@@ -13,6 +13,7 @@
   },
   "exports": {
     "./classes": "./src/classes.ts",
+    "./color-scheme": "./src/color-scheme.ts",
     "./entries": "./src/entries.ts",
     "./fields": "./src/fields.ts",
     "./lazy-markdown": "./src/lazy-markdown.ts",

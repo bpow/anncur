@@ -10,6 +10,7 @@
  * setting, not an application route.
  */
 import { readFileSync } from 'node:fs';
+import { colorSchemeScript } from '@anncur/ui/color-scheme';
 import { parseEnv } from 'node:util';
 import tailwindcss from '@tailwindcss/vite';
 import { devPort } from '../../dev-ports.ts';
@@ -107,6 +108,8 @@ export default defineNuxtConfig({
     head: {
       htmlAttrs: { lang: 'en' },
       title: 'Anncur',
+      // The reader's colour scheme, before the first paint of the server-rendered landing page.
+      script: [{ innerHTML: colorSchemeScript }],
     },
   },
   runtimeConfig: {

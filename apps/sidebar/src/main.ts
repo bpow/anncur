@@ -1,3 +1,4 @@
+import { applyColorScheme } from '@anncur/ui/color-scheme';
 import { createPinia } from 'pinia';
 import { createApp } from 'vue';
 import App from './App.vue';
@@ -9,6 +10,7 @@ import './style.css';
 // The deployment's configuration first, then the session is restored (and a
 // sign-in redirect completed, which rewrites the URL) before anything reads
 // the location.
+applyColorScheme();
 watchForFailedParts();
 await loadConfig();
 const pinia = createPinia();
