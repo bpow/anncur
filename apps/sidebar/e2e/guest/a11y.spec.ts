@@ -152,6 +152,36 @@ test('the sidebar has no axe violations when signed out', async ({ context }) =>
   await expectNoViolations(page, 'the signed-out sidebar');
 });
 
+test('the colour scheme menu is one of the display tools, and fits the sidebar', async ({
+  context,
+}) => {
+  await stubApi(context, PAGE_URL);
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(`${SIDEBAR_URL}?uri=${encodeURIComponent(PAGE_URL)}`);
+  // Arrow keys move along the toolbar to it.
+  await page.getByRole('button', { name: 'Larger text', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  const menu = page.getByRole('button', { name: 'Colour scheme', exact: true });
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dark = page.getByRole('menuitemradio', { name: 'Dark', exact: true });
+  await expect(dark).toBeVisible();
+  const box = await page.getByRole('menu').boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(360);
+  await expectNoViolations(page, 'the colour scheme menu');
+  await dark.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'anncur-dark');
+  // Tooltips open on hover and on focus: park the pointer and move focus on from the menu's button.
+  await page.getByRole('heading', { name: 'Anncur', exact: true }).hover();
+  await page.keyboard.press('Tab');
+  await expectNoViolations(page, 'the sidebar, dark over a light system');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'anncur-dark');
+});
+
 test('the PDF viewer has no axe violations', async ({ context }) => {
   await seedSession(context);
   await stubViewerConfig(context);

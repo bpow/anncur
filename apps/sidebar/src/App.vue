@@ -5,6 +5,7 @@ import { watch } from 'vue';
 import { useAuthStore } from './auth/store';
 import AnnotationList from './components/AnnotationList.vue';
 import AnnotationComposer from './components/AnnotationComposer.vue';
+import ColorSchemeMenu from '@anncur/ui/ColorSchemeMenu.vue';
 import HintTooltip from '@anncur/ui/HintTooltip.vue';
 import { BatchReview, FakeGuestPanel, IndividualsPanel, SuggestPanel } from './components/lazy';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
@@ -103,6 +104,7 @@ useGuestSync(guest, store);
             <AArrowUp class="size-5" aria-hidden="true" />
           </ToolbarButton>
         </HintTooltip>
+        <ColorSchemeMenu toolbar />
       </ToolbarRoot>
       <UserMenu />
     </header>

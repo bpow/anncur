@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ClientOnly, NuxtLink } from '#components';
+import ColorSchemeMenu from '@anncur/ui/ColorSchemeMenu.vue';
 import UserMenu from '../components/UserMenu.vue';
 import AdminNav from '../components/AdminNav.vue';
 import AccountStatusBanner from '../components/AccountStatusBanner.vue';
@@ -20,6 +21,7 @@ import AccountStatusBanner from '../components/AccountStatusBanner.vue';
         <ClientOnly><AdminNav /></ClientOnly>
       </nav>
       <ClientOnly>
+        <ColorSchemeMenu />
         <UserMenu />
       </ClientOnly>
     </header>
