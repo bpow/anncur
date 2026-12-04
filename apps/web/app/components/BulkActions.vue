@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { BulkResult, Group, PrincipalRef } from '@anncur/api-client';
-import { useIntersectionObserver } from '@vueuse/core';
+import { useElementSize, useIntersectionObserver } from '@vueuse/core';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useApi } from '../api/client';
 import { useAction } from '../composables/request';
@@ -185,10 +185,21 @@ async function exportAs(format: keyof typeof EXPORTS): Promise<void> {
 const stuck = ref(false);
 const expanded = ref(false);
 const compact = computed(() => stuck.value && !expanded.value);
+const bar = useTemplateRef<HTMLElement>('bar');
 useIntersectionObserver(useTemplateRef('sentinel'), ([entry]) => {
-  stuck.value = !!entry && !entry.isIntersecting && entry.boundingClientRect.top < 0;
+  const nowStuck = !!entry && !entry.isIntersecting && entry.boundingClientRect.top < 0;
+  if (nowStuck && !stuck.value) fullHeight.value = bar.value?.offsetHeight ?? 0;
+  stuck.value = nowStuck;
   if (!stuck.value) expanded.value = false;
 });
+/*
+ * Collapsing shortens the page, and the browser's scroll anchoring then scrolls back up by as
+ * much, which brings the sentinel back into view and expands the bar again. A spacer below it
+ * keeps the page's height while it is collapsed.
+ */
+const fullHeight = ref(0);
+const { height } = useElementSize(bar, undefined, { box: 'border-box' });
+const spacer = computed(() => (compact.value ? Math.max(0, fullHeight.value - height.value) : 0));
 
 const count = computed(() => `${props.ids.length} annotation${props.ids.length === 1 ? '' : 's'}`);
 </script>
@@ -197,6 +208,7 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
   <div ref="sentinel" aria-hidden="true"></div>
   <section
     v-if="ids.length > 0 || result"
+    ref="bar"
     class="bulk card"
     :class="{ compact }"
     aria-label="Bulk actions"
@@ -342,6 +354,7 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
     </p>
     <ProblemAlert :problem="action.problem.value" />
   </section>
+  <div v-if="spacer > 0" :style="{ height: `${spacer}px` }" aria-hidden="true"></div>
 </template>
 
 <style scoped>
