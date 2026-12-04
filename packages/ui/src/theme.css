@@ -6,9 +6,17 @@
  * Each app imports this after Tailwind (`@import 'tailwindcss'`), and tells Tailwind to scan this
  * package's source (`@source`), since each scans only its own.
  */
+/*
+ * Tailwind generates a daisyUI component for any of its names found in the source, and words such
+ * as status, label, list, filter and tab occur there as ordinary words. Excluding the components
+ * the apps don't use keeps about 5 KiB (gzipped) of unused CSS out of each app.
+ */
 @plugin 'daisyui' {
   themes: false;
   logs: false;
+  exclude:
+    collapse, dropdown, fieldset, filter, label, list, loading, menu, progress, range, stack,
+    status, steps, swap, tab, toggle, tooltip;
 }
 
 @plugin 'daisyui/theme' {
