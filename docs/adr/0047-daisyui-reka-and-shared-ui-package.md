@@ -27,8 +27,8 @@ ADR 0046, proposed on `feat/ui-trial`, answers this with Nuxt UI. Its trial work
 - **Icons** are Lucide's, imported as Vue components from `@lucide/vue` (ISC), so the bundle holds only those imported. Nothing is fetched from another server. Fonts are the system stack, as before.
 - **One theme** for both apps, a light and a dark daisyUI theme defined in `@anncur/ui`'s `theme.css`. They follow the browser's colour scheme (`prefers-color-scheme`), as the sidebar does today, with no script.
   - The colours are the sidebar's, chosen for contrast: text at 4.5:1 or more on every surface, and the edges that identify a control (`--color-control`) at 3:1. daisyUI's own defaults draw control borders fainter than that.
-  - The sidebar's text-size control scales Tailwind's text sizes: they are defined from a `--text-scale` the content sets (`@theme inline`), not from `rem`.
-- **Size budget for the sidebar**, as in ADR 0046: it loads everything up front (225 KiB gzipped of JavaScript today), and the migration mustn't grow that by more than an agreed amount. Splitting the sidebar into separately loaded parts comes with it.
+  - The sidebar's text-size control sets the root font size, so Tailwind's text sizes and daisyUI's controls, which are sized in `rem`, scale together. The toolbar scales with them.
+- **Size budget for the sidebar**, as in ADR 0046: it loads everything up front (224 KiB gzipped of JavaScript today), and the migration mustn't grow that by more than an agreed amount. Splitting the sidebar into separately loaded parts comes with it.
 - **The guest and the PDF viewer are left out.** The guest runs inside other people's pages and must not bring Tailwind with it.
 
 ## Consequences
@@ -40,6 +40,29 @@ ADR 0046, proposed on `feat/ui-trial`, answers this with Nuxt UI. Its trial work
 - daisyUI's major versions rename classes (v4 to v5 did). An upgrade is a search-and-replace over templates, not a change of components.
 - `@anncur/ui` is the first workspace package used from source rather than from `dist/`. AGENTS.md has to say so.
 - Tailwind's base styles reset browser defaults (headings, lists, links). Each app keeps a small base layer for plain elements in page text.
+- The site adds Tailwind through its Vite plugin, cast in `nuxt.config.ts`: Nuxt's config types come from the workspace's Vite 7 while Nuxt runs Vite 8. The cast can go once the workspace moves to Vite 8.
+- Tailwind generates a daisyUI component whenever its name appears in the source, and names such as `status`, `label` and `list` appear there as ordinary words. `theme.css` excludes the components the apps don't use. A component that comes into use has to be taken off that list.
+
+## Trial results
+
+The trial branch (`feat/daisyui-trial`) ports every page of the site and every panel of the sidebar, and carries over from `feat/ui-trial` what doesn't depend on the library: the shared annotation display (`MarkdownText`, `StructuredBodyView`, `AnchoringBadge`, `HintTooltip`), names for linked annotations on the site, the split sidebar with its reload notice, and `sideEffects` in the workspace packages.
+
+- Selects, checkboxes, inputs and textareas stay native, so the unit tests set them as before. Tests that found elements by the old class names now find them by role, label or text; a few classes are kept only as hooks for tests (`tag`, `term`, `chip`, `hovered`).
+- daisyUI's defaults needed three corrections for contrast, kept in `theme.css`: control edges and plain button borders at 3:1, and table headings at 4.5:1. Links in text are underlined again, as they were before the port; axe flagged them otherwise.
+- `pnpm check`, the site, sidebar and guest e2e suites (with their axe checks), the guest and extension browser suites and the production image build all pass.
+
+Built from each branch with the same scripts. Sizes are gzipped.
+
+| | `main` | Nuxt UI (`feat/ui-trial`) | daisyUI (`feat/daisyui-trial`) |
+|---|---|---|---|
+| Sidebar JavaScript before it first renders | 224 KiB | 172 KiB | 118 KiB |
+| Sidebar JavaScript in all | 224 KiB | 329 KiB | 242 KiB |
+| Sidebar CSS | 4 KiB | 12 KiB | 10 KiB |
+| Site, JavaScript fetched loading `/` | 158 KiB | 300 KiB | 210 KiB |
+| Site, CSS fetched loading `/` | 5 KiB | 15 KiB | 12 KiB |
+
+- Of the site's 52 KiB more JavaScript, 44 KiB is markdown-it, which comes with rendering comments as Markdown (the shared display), not with daisyUI. Both trial branches include it. daisyUI itself brings no JavaScript; Lucide's icons and the shared components make up the rest.
+- The sidebar's JavaScript in all grows by 18 KiB, mostly the shared display and the icons, and what it loads before the first render falls by 106 KiB, because Ajv, markdown-it and the editor load later.
 
 ## References
 
