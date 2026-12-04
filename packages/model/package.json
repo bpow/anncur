@@ -4,6 +4,7 @@
   "private": true,
   "description": "Annotation types, text model, selector utilities and RPC message types shared by every package",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
