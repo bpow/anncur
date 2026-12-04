@@ -367,11 +367,12 @@ async function repair(): Promise<void> {
         </HintTooltip>
       </ConfirmDialog>
       <DropdownMenuRoot v-if="splittable">
-        <HintTooltip text="Split off one of the linked annotations">
-          <DropdownMenuTrigger as-child>
+        <!-- The menu's trigger outside the tooltip: inside it, the trigger would anchor the tooltip, not the menu. -->
+        <DropdownMenuTrigger as-child>
+          <HintTooltip text="Split off one of the linked annotations">
             <ToolbarButton class="link" :disabled="busy">Split…</ToolbarButton>
-          </DropdownMenuTrigger>
-        </HintTooltip>
+          </HintTooltip>
+        </DropdownMenuTrigger>
         <DropdownMenuPortal>
           <DropdownMenuContent class="dropdown-menu" align="start">
             <DropdownMenuItem
