@@ -38,14 +38,13 @@ import { useGuest } from '../guest';
 import { linkFieldOf, linkLabels } from '../profiles/links';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
-import { renderMarkdown } from '../util/markdown';
+import { markdown } from '../util/lazy-markdown';
 import { formatTime } from '../util/time';
 import AnchoringBadge from './AnchoringBadge.vue';
-import AnnotationEditor from './AnnotationEditor.vue';
 import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
 import HintTooltip from './HintTooltip.vue';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
-import SharingPanel from './SharingPanel.vue';
+import { AnnotationEditor, SharingPanel } from './lazy';
 import StructuredBodyView from './StructuredBodyView.vue';
 
 const props = defineProps<{ annotation: Annotation; reply?: boolean }>();
@@ -66,7 +65,9 @@ const replyDraft = ref<AnnotationDraft>({ text: '', tags: [] });
 const quote = computed(() => quoteOf(props.annotation));
 const creator = computed(() => creatorOf(props.annotation));
 const comment = computed(() => commentOf(props.annotation));
-const commentHtml = computed(() => (comment.value ? renderMarkdown(comment.value) : ''));
+const commentHtml = computed(() =>
+  comment.value && markdown.value ? markdown.value(comment.value) : '',
+);
 const tags = computed(() => tagsOf(props.annotation));
 const structured = computed(() => structuredBodies(props.annotation));
 const anchoring = computed(
@@ -329,7 +330,8 @@ async function repair(): Promise<void> {
     </template>
     <template v-else>
       <!-- eslint-disable-next-line vue/no-v-html -- markdown-it escapes raw HTML (util/markdown.ts) -->
-      <div v-if="comment" class="comment my-1 wrap-anywhere" v-html="commentHtml"></div>
+      <div v-if="commentHtml" class="comment my-1 wrap-anywhere" v-html="commentHtml"></div>
+      <p v-else-if="comment" class="my-1 wrap-anywhere whitespace-pre-wrap">{{ comment }}</p>
       <StructuredBodyView v-for="(body, i) in structured" :key="i" :body="body" />
       <ul v-if="tags.length" class="my-1 flex flex-wrap gap-1" aria-label="Tags">
         <li v-for="tag in tags" :key="tag" class="badge badge-sm badge-soft badge-primary">

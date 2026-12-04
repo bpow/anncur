@@ -1,6 +1,6 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import App from './App.vue';
 import { setUserManagerFactory, useAuthStore } from './auth/store';
 import { installFakeApi, json, type FakeApi } from './test/fake-api';
@@ -14,6 +14,18 @@ function eventStream(): Response {
 }
 
 describe('App', () => {
+  // The panels load when first shown: loaded ahead, none is still loading when a test ends.
+  beforeAll(() =>
+    Promise.all([
+      import('./components/SuggestPanel.vue'),
+      import('./components/BatchReview.vue'),
+      import('./components/IndividualsPanel.vue'),
+      import('./components/FakeGuestPanel.vue'),
+      import('./components/AnnotationEditor.vue'),
+      import('./components/SharingPanel.vue'),
+    ]),
+  );
+
   let api: FakeApi;
   beforeEach(() => {
     setActivePinia(createPinia());

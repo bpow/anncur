@@ -5,24 +5,30 @@ import {
   type Body,
   type BodyProfile,
   type Motivation,
+  type ProfileRegistry,
   type ValidationError,
 } from '@anncur/model';
 import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
 import { useApi } from '../api/client';
 import { toProblem, unwrap, type Problem } from '@anncur/api-client';
-import { createRegistry, toModelProfile } from '../profiles/schema';
+import { toModelProfile } from '../profiles/schema';
 
 export const useProfilesStore = defineStore('profiles', () => {
   const profiles = shallowRef<BodyProfile[]>([]);
-  const registry = shallowRef(createRegistry([]));
+  const registry = shallowRef<ProfileRegistry>();
   const problem = ref<Problem>();
   const loaded = ref(false);
 
   async function load(): Promise<void> {
     try {
-      const data = unwrap(await useApi().GET('/x/profiles'));
-      profiles.value = data.filter((p) => p.enabled).map(toModelProfile);
+      const [response, { createRegistry }] = await Promise.all([
+        useApi().GET('/x/profiles'),
+        import('../profiles/registry'),
+      ]);
+      profiles.value = unwrap(response)
+        .filter((p) => p.enabled)
+        .map(toModelProfile);
       registry.value = createRegistry(profiles.value);
       problem.value = undefined;
       loaded.value = true;
@@ -32,7 +38,7 @@ export const useProfilesStore = defineStore('profiles', () => {
   }
 
   function byIri(iri: string): BodyProfile | undefined {
-    return registry.value.get(iri);
+    return registry.value?.get(iri);
   }
 
   /**
@@ -41,6 +47,7 @@ export const useProfilesStore = defineStore('profiles', () => {
    * resolves them when the item is accepted.
    */
   function validate(body: Body): ValidationError[] {
+    if (!registry.value) return [];
     const checked = isStructuredBody(body)
       ? replaceLocalIds(body, registry.value, (id) => `${LOCAL_PLACEHOLDER}${id.slice(2)}`)
       : body;
