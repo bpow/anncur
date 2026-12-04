@@ -65,8 +65,7 @@ test('alice annotates, shares with bob, and bob follows the changes live', async
   await alice.getByLabel('Comment').fill('Segregation evidence from the family study');
   await alice.getByLabel('Add tag').fill('segregation');
   await alice.getByLabel('Add tag').press('Enter');
-  await alice.getByRole('combobox', { name: 'Structured data' }).click();
-  await alice.getByRole('option', { name: 'Evidence excerpt' }).click();
+  await alice.getByLabel('Structured data').selectOption({ label: 'Evidence excerpt' });
   await alice.locator('input[name="kind"]').fill('segregation');
   await alice.getByRole('button', { name: 'Post' }).click();
 

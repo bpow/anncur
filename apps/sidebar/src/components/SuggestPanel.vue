@@ -163,74 +163,92 @@ async function start(): Promise<void> {
 </script>
 
 <template>
-  <section v-if="available" class="suggest" aria-label="Suggested annotations">
-    <div v-if="!open && !running" class="start">
-      <button type="button" @click="open = true">Suggest annotations…</button>
+  <section
+    v-if="available"
+    class="mb-3 rounded-box border border-dashed border-primary px-3 py-2"
+    aria-label="Suggested annotations"
+  >
+    <div v-if="!open && !running" class="flex flex-wrap items-center gap-2">
+      <button class="btn" type="button" @click="open = true">Suggest annotations…</button>
     </div>
 
-    <form v-if="open" class="form" @submit.prevent="start">
+    <form v-if="open" class="grid gap-2 [&>label]:grid [&>label]:gap-1" @submit.prevent="start">
       <label v-if="documents.length > 1">
         Document
-        <select v-model="documentUri" name="document">
+        <select v-model="documentUri" class="select w-full" name="document">
           <option v-for="d in documents" :key="d.uri" :value="d.uri">{{ d.title ?? d.uri }}</option>
         </select>
       </label>
-      <fieldset class="kinds">
-        <legend>Kinds of annotation</legend>
-        <label v-for="p in usable" :key="p.iri" class="kind">
-          <input v-model="chosen" type="checkbox" name="profile" :value="p.iri" />
+      <fieldset class="grid gap-1 rounded-box border border-base-300 px-2.5 py-1.5">
+        <legend class="px-1">Kinds of annotation</legend>
+        <label v-for="p in usable" :key="p.iri" class="flex items-center gap-1.5">
+          <input
+            v-model="chosen"
+            class="checkbox checkbox-sm checkbox-primary"
+            type="checkbox"
+            name="profile"
+            :value="p.iri"
+          />
           {{ p.title }}
         </label>
       </fieldset>
-      <p v-for="u in unlinkable" :key="u.kind" class="note" role="status">
+      <p v-for="u in unlinkable" :key="u.kind" class="mt-1.5 mb-0 text-[0.9em]" role="status">
         {{ u.kind }} links each suggestion to a {{ u.needs }}: choose {{ u.needs }} too, or save one
         on this page first.
       </p>
       <label>
         For the group
-        <select v-if="groups?.length" v-model="groupId" name="group">
+        <select v-if="groups?.length" v-model="groupId" class="select w-full" name="group">
           <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
-        <span v-else-if="groups" class="note">
+        <span v-else-if="groups" class="text-[0.9em]">
           You are in no group. Suggestions are saved for a group to review; ask an administrator to
           add you to one.
         </span>
       </label>
       <label v-if="endpoints.length > 1">
         Model server
-        <select v-model="endpointUrl" name="endpoint">
+        <select v-model="endpointUrl" class="select w-full" name="endpoint">
           <option v-for="e in endpoints" :key="e.url" :value="e.url">{{ e.label }}</option>
         </select>
       </label>
       <label>
         Model
-        <select v-if="endpoint?.models.length" v-model="model" name="model">
+        <select v-if="endpoint?.models.length" v-model="model" class="select w-full" name="model">
           <option v-for="m in endpoint.models" :key="m" :value="m">{{ m }}</option>
         </select>
-        <input v-else v-model="model" name="model" required placeholder="for example llama3.1:8b" />
+        <input
+          v-else
+          v-model="model"
+          class="input w-full"
+          name="model"
+          required
+          placeholder="for example llama3.1:8b"
+        />
       </label>
       <label>
         Guidance for the model (optional)
         <textarea
           v-model="instructions"
+          class="textarea w-full"
           name="instructions"
           rows="2"
           placeholder="for example: only individuals with a variant in MYH7"
         ></textarea>
       </label>
-      <p class="muted note">
+      <p class="mt-1.5 mb-0 text-[0.9em] text-muted">
         The text of {{ selectedDocument?.title ?? 'this page' }} is sent to
         <strong>{{ host }}</strong> ({{ endpoint?.label }}). What comes back is saved for
         {{ group?.name ?? 'your group' }} to review; nothing becomes an annotation until someone
         saves it.
       </p>
-      <div class="actions">
-        <button type="submit" class="primary" :disabled="!ready">Suggest</button>
-        <button type="button" @click="open = false">Cancel</button>
+      <div class="flex items-center gap-2">
+        <button type="submit" class="btn btn-primary" :disabled="!ready">Suggest</button>
+        <button class="btn" type="button" @click="open = false">Cancel</button>
       </div>
     </form>
 
-    <p v-if="running" role="status" class="status">
+    <p v-if="running" role="status" class="mt-1.5 mb-0 text-[0.9em]">
       <template v-if="suggestions.status === 'reading'">Reading the page…</template>
       <template v-else-if="suggestions.progress">
         {{ suggestions.progress.kind }}
@@ -239,15 +257,27 @@ async function start(): Promise<void> {
         >: {{ suggestions.progress.done }} of {{ suggestions.progress.total }} parts read…
       </template>
       <template v-else>Asking the model…</template>
-      <button type="button" @click="suggestions.cancel()">Stop</button>
+      <button class="btn btn-sm ml-2" type="button" @click="suggestions.cancel()">Stop</button>
     </p>
-    <p v-else-if="suggestions.status === 'failed'" class="alert" role="alert">
+    <p
+      v-else-if="suggestions.status === 'failed'"
+      class="alert alert-soft alert-error my-2"
+      role="alert"
+    >
       {{ suggestions.error }}
     </p>
-    <p v-else-if="suggestions.status === 'cancelled'" role="status" class="muted status">
+    <p
+      v-else-if="suggestions.status === 'cancelled'"
+      role="status"
+      class="mt-1.5 mb-0 text-[0.9em] text-muted"
+    >
       Stopped; nothing was saved.
     </p>
-    <p v-else-if="suggestions.status === 'done'" role="status" class="muted status">
+    <p
+      v-else-if="suggestions.status === 'done'"
+      role="status"
+      class="mt-1.5 mb-0 text-[0.9em] text-muted"
+    >
       <template v-if="suggestions.posted">
         {{ suggestions.posted === 1 ? '1 suggestion' : `${suggestions.posted} suggestions` }}
         saved for review below</template
@@ -262,59 +292,3 @@ async function start(): Promise<void> {
     </p>
   </section>
 </template>
-
-<style scoped>
-.suggest {
-  padding: 0.5rem 0.75rem;
-  border: 1px dashed var(--accent);
-  border-radius: 6px;
-  margin-bottom: 0.75rem;
-}
-
-.start,
-.actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.form {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.form > label {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.kinds {
-  display: grid;
-  gap: 0.2rem;
-  margin: 0;
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-}
-
-.kind {
-  display: flex;
-  gap: 0.4rem;
-  align-items: center;
-}
-
-.kind input {
-  width: auto;
-}
-
-.note,
-.status {
-  font-size: 0.9em;
-  margin: 0.4rem 0 0;
-}
-
-.status button {
-  margin-left: 0.5rem;
-}
-</style>

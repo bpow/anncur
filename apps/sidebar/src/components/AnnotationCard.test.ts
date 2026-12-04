@@ -119,16 +119,15 @@ describe('AnnotationCard', () => {
 
   it('shows the linked individuals by their labels', () => {
     const wrapper = mountCard();
-    expect(wrapper.find('.structured-view').text()).toContain('II-1, II-2');
+    expect(wrapper.get('dl').text()).toContain('II-1, II-2');
   });
 
   it('splits one individual off into a copy shared like the original', async () => {
     const wrapper = mountCard({ attachTo: document.body });
-    const trigger = wrapper.find('button.link');
-    expect(trigger.text()).toBe('Split…');
+    const trigger = wrapper.findAll('button').find((b) => b.text() === 'Split…')!;
     await trigger.trigger('keydown', { key: 'Enter' });
     await flushPromises();
-    const items = [...document.querySelectorAll('.dropdown-menu-item')] as HTMLElement[];
+    const items = [...document.querySelectorAll('[role="menuitem"]')] as HTMLElement[];
     expect(items.map((i) => i.textContent?.trim())).toEqual(['Split off II-1', 'Split off II-2']);
     items[1]!.click();
     await flushPromises();

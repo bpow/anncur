@@ -46,6 +46,7 @@ function remove(id: string): void {
   <select
     v-if="!multiple"
     :id="inputId"
+    class="select w-full"
     :name="name"
     :required="required"
     :value="modelValue[0] ?? ''"
@@ -58,19 +59,23 @@ function remove(id: string): void {
       {{ c.label }}
     </option>
   </select>
-  <div v-else class="links">
-    <ul v-if="chosen.length" class="chosen" :aria-label="`Chosen ${noun}s`">
+  <div v-else class="grid gap-1">
+    <ul
+      v-if="chosen.length"
+      class="m-0 flex list-none flex-wrap gap-1 p-0"
+      :aria-label="`Chosen ${noun}s`"
+    >
       <li
         v-for="c in chosen"
         :key="c.id"
-        class="chip"
-        :class="{ missing: 'missing' in c }"
+        class="chip badge badge-soft badge-primary gap-0.5 pr-1"
+        :class="{ 'missing border-dashed italic': 'missing' in c }"
         :title="c.quote"
       >
         {{ c.label }}
         <button
           type="button"
-          class="remove"
+          class="remove cursor-pointer px-0.5"
           :aria-label="`Remove ${c.label}`"
           @click="remove(c.id)"
         >
@@ -80,6 +85,7 @@ function remove(id: string): void {
     </ul>
     <select
       :id="inputId"
+      class="select w-full"
       :name="name"
       :required="required && modelValue.length === 0"
       :aria-required="required || undefined"
@@ -93,40 +99,3 @@ function remove(id: string): void {
     </select>
   </div>
 </template>
-
-<style scoped>
-.links {
-  display: grid;
-  gap: 0.3rem;
-}
-
-.chosen {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.chip {
-  background: var(--tag-bg);
-  color: var(--tag-text);
-  border: 1px solid var(--tag-border);
-  border-radius: 999px;
-  padding: 0 0.3rem 0 0.6rem;
-  font-size: 0.9em;
-}
-
-.chip.missing {
-  border-style: dashed;
-  font-style: italic;
-}
-
-.remove {
-  border: 0;
-  background: none;
-  padding: 0 0.2rem;
-  color: inherit;
-}
-</style>

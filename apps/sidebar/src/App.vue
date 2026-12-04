@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AArrowDown, AArrowUp, Eye, EyeOff } from '@lucide/vue';
 import { Toggle, ToolbarButton, ToolbarRoot, TooltipProvider } from 'reka-ui';
 import { watch } from 'vue';
 import { useAuthStore } from './auth/store';
@@ -6,10 +7,9 @@ import AnnotationList from './components/AnnotationList.vue';
 import BatchReview from './components/BatchReview.vue';
 import IndividualsPanel from './components/IndividualsPanel.vue';
 import AnnotationComposer from './components/AnnotationComposer.vue';
-import AppIcon from './components/AppIcon.vue';
 import FakeGuestPanel from './components/FakeGuestPanel.vue';
 import HintTooltip from './components/HintTooltip.vue';
-import ProblemAlert from './components/ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import SuggestPanel from './components/SuggestPanel.vue';
 import UserMenu from './components/UserMenu.vue';
 import { forgetCurrentUser } from './current-user';
@@ -63,52 +63,68 @@ useGuestSync(guest, store);
 
 <template>
   <TooltipProvider>
-    <header class="toolbar">
-      <h1>Anncur</h1>
-      <ToolbarRoot class="view-controls" aria-label="Display">
+    <header
+      class="flex flex-wrap items-center gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
+    >
+      <h1 class="text-base font-semibold">Anncur</h1>
+      <ToolbarRoot class="flex gap-1" aria-label="Display">
         <HintTooltip :text="guest.highlightsVisible.value ? 'Hide highlights' : 'Show highlights'">
           <ToolbarButton as-child>
             <Toggle
-              class="icon"
+              class="btn btn-sm btn-square btn-ghost aria-pressed:bg-base-200 aria-pressed:text-primary"
               aria-label="Hide highlights"
               :model-value="!guest.highlightsVisible.value"
               @update:model-value="guest.showHighlights(!$event)"
             >
-              <AppIcon :name="guest.highlightsVisible.value ? 'eye' : 'eye-off'" />
+              <component
+                :is="guest.highlightsVisible.value ? Eye : EyeOff"
+                class="size-5"
+                aria-hidden="true"
+              />
             </Toggle>
           </ToolbarButton>
         </HintTooltip>
         <HintTooltip text="Smaller text">
           <ToolbarButton
-            class="icon"
+            class="btn btn-sm btn-square btn-ghost aria-pressed:bg-base-200 aria-pressed:text-primary"
             aria-label="Smaller text"
             :disabled="!textSize.canShrink.value"
             @click="textSize.shrink()"
           >
-            <AppIcon name="text-smaller" />
+            <AArrowDown class="size-5" aria-hidden="true" />
           </ToolbarButton>
         </HintTooltip>
         <HintTooltip text="Larger text">
           <ToolbarButton
-            class="icon"
+            class="btn btn-sm btn-square btn-ghost aria-pressed:bg-base-200 aria-pressed:text-primary"
             aria-label="Larger text"
             :disabled="!textSize.canGrow.value"
             @click="textSize.grow()"
           >
-            <AppIcon name="text-larger" />
+            <AArrowUp class="size-5" aria-hidden="true" />
           </ToolbarButton>
         </HintTooltip>
       </ToolbarRoot>
       <UserMenu />
     </header>
     <FakeGuestPanel v-if="isFakeGuest(guest)" :guest="guest" />
-    <p v-if="auth.error" class="alert" role="alert">{{ auth.error }}</p>
-    <main class="content" :style="{ fontSize: `${textSize.size.value}px` }">
-      <p v-if="guest.document.value" class="document muted" :title="guest.document.value.uri">
-        <span class="live" :class="store.live" aria-hidden="true"></span>
-        <span class="visually-hidden" role="status">Live updates: {{ store.live }}.</span>
+    <p v-if="auth.error" class="alert alert-soft alert-error mx-3 my-2" role="alert">
+      {{ auth.error }}
+    </p>
+    <main class="p-3">
+      <p
+        v-if="guest.document.value"
+        class="mb-2 truncate text-xs text-muted"
+        :title="guest.document.value.uri"
+      >
+        <span
+          class="mr-1 inline-block size-2 rounded-full"
+          :class="store.live === 'open' ? 'bg-success' : 'bg-muted'"
+          aria-hidden="true"
+        ></span>
+        <span class="sr-only" role="status">Live updates: {{ store.live }}.</span>
         {{ guest.document.value.title ?? guest.document.value.uri }}
-        <span v-if="guest.documents.value.length > 1" class="frames">
+        <span v-if="guest.documents.value.length > 1">
           and {{ guest.documents.value.length - 1 }} framed document{{
             guest.documents.value.length > 2 ? 's' : ''
           }}
@@ -118,7 +134,7 @@ useGuestSync(guest, store);
       <AnnotationComposer v-if="auth.status === 'authenticated' && guest.document.value" />
       <SuggestPanel v-if="auth.status === 'authenticated' && guest.document.value" />
       <BatchReview v-if="auth.status === 'authenticated' && guest.document.value" />
-      <p v-else-if="auth.status === 'anonymous'" class="muted">
+      <p v-else-if="auth.status === 'anonymous'" class="text-muted">
         Public annotations are shown. Log in to annotate.
       </p>
       <IndividualsPanel />
@@ -126,31 +142,3 @@ useGuestSync(guest, store);
     </main>
   </TooltipProvider>
 </template>
-
-<style scoped>
-.live {
-  display: inline-block;
-  width: 0.5em;
-  height: 0.5em;
-  border-radius: 50%;
-  background: var(--muted);
-  margin-right: 0.3em;
-}
-
-.live.open {
-  background: light-dark(#1f8f4e, #5fd38d);
-}
-
-.view-controls {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.document {
-  margin: 0 0 0.5rem;
-  font-size: 0.85em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>

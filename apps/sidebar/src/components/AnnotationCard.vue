@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { type Annotation, toProblem, type Problem } from '@anncur/api-client';
+import { Pencil, Reply, Trash2, UserPlus } from '@lucide/vue';
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -41,10 +42,9 @@ import { renderMarkdown } from '../util/markdown';
 import { formatTime } from '../util/time';
 import AnchoringBadge from './AnchoringBadge.vue';
 import AnnotationEditor from './AnnotationEditor.vue';
-import AppIcon from './AppIcon.vue';
-import ConfirmDialog from './ConfirmDialog.vue';
+import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
 import HintTooltip from './HintTooltip.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import SharingPanel from './SharingPanel.vue';
 import StructuredBodyView from './StructuredBodyView.vue';
 
@@ -269,33 +269,49 @@ async function repair(): Promise<void> {
 <template>
   <article
     :id="`annotation-${annotationUuid(annotation.id)}`"
-    class="card"
-    :class="{ reply, hovered }"
+    class="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary forced-colors:focus-visible:outline-[Highlight]"
+    :class="[
+      reply
+        ? 'rounded-none border-l-2 border-base-300 px-3 py-1.5'
+        : 'rounded-box border bg-base-100 px-3 py-2.5',
+      !reply &&
+        (hovered
+          ? 'hovered border-primary forced-colors:outline-2 forced-colors:outline-[Highlight]'
+          : 'border-base-300'),
+    ]"
     tabindex="-1"
-    :aria-label="`Annotation by ${creator.name}`"
+    :aria-label="`${reply ? 'Reply' : 'Annotation'} by ${creator.name}`"
     @mouseenter="guest.focus([annotation.id])"
     @mouseleave="guest.focus([])"
     @focusin="guest.focus([annotation.id])"
     @focusout="onFocusOut"
   >
-    <header>
-      <span class="creator">{{ creator.name }}</span>
-      <time :datetime="annotation.created" class="muted">{{ formatTime(annotation.created) }}</time>
+    <header class="flex flex-wrap items-baseline gap-2 text-[0.9em]">
+      <span class="font-semibold">{{ creator.name }}</span>
+      <time :datetime="annotation.created" class="text-muted">{{
+        formatTime(annotation.created)
+      }}</time>
       <HintTooltip v-if="isEdited(annotation)" :text="`Edited ${formatTime(annotation.modified)}`">
-        <span class="muted" tabindex="0">(edited)</span>
+        <span class="text-muted" tabindex="0">(edited)</span>
       </HintTooltip>
       <HintTooltip
         v-if="!reply && withheld"
         :text="`Made on ${withheld.source}; not highlighted on this page`"
       >
-        <span class="badge elsewhere" tabindex="0">from {{ withheld.source }}</span>
+        <span class="badge badge-sm badge-ghost text-muted" tabindex="0"
+          >from {{ withheld.source }}</span
+        >
       </HintTooltip>
       <AnchoringBadge v-else-if="!reply" :state="anchoring" />
     </header>
 
-    <blockquote v-if="quote && !reply" class="quote">
+    <blockquote v-if="quote && !reply" class="my-1.5 border-l-3 border-highlight">
       <HintTooltip text="Show in the page">
-        <button type="button" class="quote-button" @click="guest.scrollTo(annotation.id)">
+        <button
+          type="button"
+          class="block w-full cursor-pointer px-2.5 py-0.5 text-left italic wrap-anywhere"
+          @click="guest.scrollTo(annotation.id)"
+        >
           {{ quote }}
         </button>
       </HintTooltip>
@@ -313,44 +329,51 @@ async function repair(): Promise<void> {
     </template>
     <template v-else>
       <!-- eslint-disable-next-line vue/no-v-html -- markdown-it escapes raw HTML (util/markdown.ts) -->
-      <div v-if="comment" class="comment" v-html="commentHtml"></div>
+      <div v-if="comment" class="comment my-1 wrap-anywhere" v-html="commentHtml"></div>
       <StructuredBodyView v-for="(body, i) in structured" :key="i" :body="body" />
-      <ul v-if="tags.length" class="tags" aria-label="Tags">
-        <li v-for="tag in tags" :key="tag">{{ tag }}</li>
+      <ul v-if="tags.length" class="my-1 flex flex-wrap gap-1" aria-label="Tags">
+        <li v-for="tag in tags" :key="tag" class="badge badge-sm badge-soft badge-primary">
+          {{ tag }}
+        </li>
       </ul>
       <ProblemAlert v-if="problem" :problem="problem" />
     </template>
 
     <ToolbarRoot
       v-if="auth.status === 'authenticated' && mode !== 'edit'"
-      class="actions"
+      class="mt-1.5 flex items-center gap-1"
       aria-label="Actions"
     >
       <HintTooltip text="Reply">
         <ToolbarButton
-          class="icon"
+          class="btn btn-sm btn-square btn-ghost text-muted hover:text-base-content aria-expanded:bg-base-200 aria-expanded:text-base-content"
           aria-label="Reply"
           :disabled="busy"
           :aria-expanded="mode === 'reply'"
           @click="setMode('reply')"
         >
-          <AppIcon name="reply" />
+          <Reply class="size-4" aria-hidden="true" />
         </ToolbarButton>
       </HintTooltip>
       <HintTooltip v-if="can(annotation, 'update')" text="Edit">
-        <ToolbarButton class="icon" aria-label="Edit" :disabled="busy" @click="beginEdit">
-          <AppIcon name="edit" />
+        <ToolbarButton
+          class="btn btn-sm btn-square btn-ghost text-muted hover:text-base-content aria-expanded:bg-base-200 aria-expanded:text-base-content"
+          aria-label="Edit"
+          :disabled="busy"
+          @click="beginEdit"
+        >
+          <Pencil class="size-4" aria-hidden="true" />
         </ToolbarButton>
       </HintTooltip>
       <HintTooltip v-if="can(annotation, 'share')" text="Share">
         <ToolbarButton
-          class="icon"
+          class="btn btn-sm btn-square btn-ghost text-muted hover:text-base-content aria-expanded:bg-base-200 aria-expanded:text-base-content"
           aria-label="Share"
           :disabled="busy"
           :aria-expanded="mode === 'share'"
           @click="setMode('share')"
         >
-          <AppIcon name="share" />
+          <UserPlus class="size-4" aria-hidden="true" />
         </ToolbarButton>
       </HintTooltip>
       <ConfirmDialog
@@ -361,8 +384,12 @@ async function repair(): Promise<void> {
         @confirm="remove"
       >
         <HintTooltip text="Delete">
-          <ToolbarButton class="icon danger" aria-label="Delete" :disabled="busy">
-            <AppIcon name="delete" />
+          <ToolbarButton
+            class="btn btn-sm btn-square btn-ghost text-muted hover:text-error"
+            aria-label="Delete"
+            :disabled="busy"
+          >
+            <Trash2 class="size-4" aria-hidden="true" />
           </ToolbarButton>
         </HintTooltip>
       </ConfirmDialog>
@@ -370,15 +397,20 @@ async function repair(): Promise<void> {
         <!-- The menu's trigger outside the tooltip: inside it, the trigger would anchor the tooltip, not the menu. -->
         <DropdownMenuTrigger as-child>
           <HintTooltip text="Split off one of the linked annotations">
-            <ToolbarButton class="link" :disabled="busy">Split…</ToolbarButton>
+            <ToolbarButton class="link link-primary ml-1.5 text-[0.9em]" :disabled="busy"
+              >Split…</ToolbarButton
+            >
           </HintTooltip>
         </DropdownMenuTrigger>
         <DropdownMenuPortal>
-          <DropdownMenuContent class="dropdown-menu" align="start">
+          <DropdownMenuContent
+            class="z-10 min-w-40 rounded-box border border-base-300 bg-base-100 p-1 shadow-md"
+            align="start"
+          >
             <DropdownMenuItem
               v-for="choice in splittable.choices"
               :key="choice.id"
-              class="dropdown-menu-item"
+              class="cursor-default rounded-field px-2.5 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary forced-colors:focus-visible:outline-[Highlight] data-highlighted:bg-base-200"
               @select="splitOff(choice.id)"
             >
               Split off {{ choice.label }}
@@ -386,7 +418,12 @@ async function repair(): Promise<void> {
           </DropdownMenuContent>
         </DropdownMenuPortal>
       </DropdownMenuRoot>
-      <ToolbarButton v-if="repairable" class="link" :disabled="busy" @click="repair">
+      <ToolbarButton
+        v-if="repairable"
+        class="link link-primary ml-1.5 text-[0.9em]"
+        :disabled="busy"
+        @click="repair"
+      >
         Repair with selection
       </ToolbarButton>
     </ToolbarRoot>
@@ -411,78 +448,7 @@ async function repair(): Promise<void> {
 </template>
 
 <style scoped>
-.card {
-  padding: 0.6rem 0.75rem;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-}
-
-.card.hovered {
-  border-color: var(--accent);
-}
-
-.card:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.card.reply {
-  border-color: transparent;
-  border-left: 2px solid var(--border);
-  border-radius: 0;
-  padding: 0.4rem 0.75rem;
-}
-
-.badge.elsewhere {
-  font-size: 0.75em;
-  padding: 0 0.4em;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-  color: var(--muted);
-}
-
-header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: baseline;
-  font-size: 0.9em;
-}
-
-.creator {
-  font-weight: 600;
-}
-
-.quote {
-  margin: 0.4rem 0;
-  padding: 0;
-  border-left: 3px solid light-dark(#c99a00, #d4a72c);
-}
-
-.quote-button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  padding: 0.2rem 0.6rem;
-  color: var(--text);
-  font-style: italic;
-  overflow-wrap: anywhere;
-}
-
-.quote-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.comment {
-  margin: 0.3rem 0;
-  overflow-wrap: anywhere;
-}
-
+/* Comments rendered from Markdown, whose elements carry no classes. */
 .comment :deep(> :first-child) {
   margin-top: 0;
 }
@@ -502,6 +468,7 @@ header {
 
 .comment :deep(:is(ul, ol)) {
   padding-left: 1.4rem;
+  list-style: revert;
 }
 
 .comment :deep(li.task-item) {
@@ -516,13 +483,13 @@ header {
 .comment :deep(code) {
   font-family: ui-monospace, monospace;
   font-size: 0.9em;
-  background: var(--surface-2);
+  background: var(--color-base-200);
   border-radius: 3px;
   padding: 0.05rem 0.25rem;
 }
 
 .comment :deep(pre) {
-  background: var(--surface-2);
+  background: var(--color-base-200);
   border-radius: 4px;
   padding: 0.4rem 0.6rem;
   overflow-x: auto;
@@ -534,9 +501,9 @@ header {
 }
 
 .comment :deep(blockquote) {
-  border-left: 3px solid var(--border);
+  border-left: 3px solid var(--color-base-300);
   padding-left: 0.6rem;
-  color: var(--muted);
+  color: var(--color-muted);
 }
 
 .comment :deep(table) {
@@ -546,61 +513,11 @@ header {
 }
 
 .comment :deep(:is(th, td)) {
-  border: 1px solid var(--border);
+  border: 1px solid var(--color-base-300);
   padding: 0.15rem 0.4rem;
 }
 
 .comment :deep(a) {
-  color: var(--accent);
-}
-
-.tags {
-  list-style: none;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  margin: 0.3rem 0;
-  padding: 0;
-}
-
-.tags li {
-  background: var(--tag-bg);
-  color: var(--tag-text);
-  border: 1px solid var(--tag-border);
-  border-radius: 999px;
-  padding: 0.05rem 0.55rem;
-  font-size: 0.85em;
-  font-weight: 500;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.4rem;
-}
-
-/* Quiet until pointed at, so a long list is not a wall of boxes. */
-.actions .icon {
-  border-color: transparent;
-  background: none;
-  color: var(--muted);
-}
-
-.actions .icon:hover:not(:disabled),
-.actions .icon[aria-expanded='true'] {
-  border-color: var(--control-border);
-  background: var(--surface-2);
-  color: var(--text);
-}
-
-.actions .icon.danger:hover:not(:disabled) {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.actions .link {
-  margin-left: 0.4rem;
-  font-size: 0.9em;
+  color: var(--color-primary);
 }
 </style>

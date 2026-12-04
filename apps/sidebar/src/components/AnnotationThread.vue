@@ -10,9 +10,9 @@ const store = useAnnotationsStore();
 </script>
 
 <template>
-  <div class="thread">
+  <div>
     <AnnotationCard :annotation="annotation" :reply="reply" />
-    <div v-if="store.repliesTo(annotation.id).length" class="replies">
+    <div v-if="store.repliesTo(annotation.id).length" class="ml-4 grid gap-1">
       <AnnotationThread
         v-for="child in store.repliesTo(annotation.id)"
         :key="child.id"
@@ -22,11 +22,3 @@ const store = useAnnotationsStore();
     </div>
   </div>
 </template>
-
-<style scoped>
-.replies {
-  margin-left: 1rem;
-  display: grid;
-  gap: 0.3rem;
-}
-</style>

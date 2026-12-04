@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { listbox, option } from '@anncur/ui/classes';
 import type { OntologyLookup } from '@anncur/model';
 import {
   AutocompleteContent,
@@ -131,10 +132,10 @@ function pick(event: Event, s: Suggestion): void {
     ignore-filter
     @update:open="wanted = $event"
   >
-    <div class="anchor">
+    <div class="relative">
       <TagsInputRoot
         :id="inputId"
-        class="terms"
+        class="input h-auto min-h-(--size) w-full flex-wrap gap-1 py-1"
         :model-value="modelValue"
         :convert-value="asText"
         :display-value="labelOf"
@@ -147,40 +148,43 @@ function pick(event: Event, s: Suggestion): void {
           v-for="term in modelValue"
           :key="term.id ?? `text:${term.label}`"
           :value="term"
-          class="term"
-          :class="{ text: !term.id }"
+          class="term badge gap-1 pr-1 data-[state=active]:outline-2 data-[state=active]:outline-offset-1 data-[state=active]:outline-primary"
+          :class="term.id ? 'badge-ghost' : 'text border-dashed border-base-300 italic'"
           :title="term.id ? undefined : 'Not an ontology term: kept as written'"
         >
           <TagsInputItemText />
-          <span v-if="term.id" class="id muted">{{ term.id }}</span>
-          <TagsInputItemDelete class="remove">×</TagsInputItemDelete>
+          <span v-if="term.id" class="text-[0.85em] text-muted">{{ term.id }}</span>
+          <TagsInputItemDelete class="cursor-pointer px-0.5 text-muted">×</TagsInputItemDelete>
         </TagsInputItem>
         <AutocompleteInput as-child>
           <TagsInputInput
+            class="min-w-40 flex-1"
             :name="name"
             placeholder="Search or type a phenotype"
             v-bind="closedList"
           />
         </AutocompleteInput>
       </TagsInputRoot>
-      <AutocompleteContent class="suggestions">
+      <AutocompleteContent :class="listbox">
         <AutocompleteItem
           v-for="s in suggestions"
           :key="s.id"
           :value="s.id"
           :text-value="s.label"
-          class="suggestion"
+          :class="option"
           @select="pick($event, s)"
         >
-          {{ s.label }} <span class="id muted">{{ s.id }}</span>
-          <span v-if="s.synonym" class="synonym muted">matched “{{ s.synonym }}”</span>
+          {{ s.label }} <span class="text-[0.85em] text-muted">{{ s.id }}</span>
+          <span v-if="s.synonym" class="block text-[0.85em] text-muted"
+            >matched “{{ s.synonym }}”</span
+          >
         </AutocompleteItem>
       </AutocompleteContent>
     </div>
-    <p v-if="unavailable" class="hint muted">
+    <p v-if="unavailable" class="mt-1 mb-0 text-[0.85em] text-muted">
       Term lookup is unavailable; entries are kept as written.
     </p>
-    <p v-else-if="source" class="hint muted attribution">
+    <p v-else-if="source" class="mt-1 mb-0 text-[0.85em] text-muted">
       This service uses the {{ source.title
       }}<template v-if="source.version"> (version {{ source.version }})</template>.
       <template v-if="source.homepage">
@@ -190,88 +194,3 @@ function pick(event: Event, s: Suggestion): void {
     </p>
   </AutocompleteRoot>
 </template>
-
-<style scoped>
-.terms {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  align-items: center;
-}
-
-.term {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0 0.3rem 0 0.6rem;
-  font-size: 0.9em;
-}
-
-.term.text {
-  border-style: dashed;
-  font-style: italic;
-}
-
-.id {
-  font-size: 0.85em;
-}
-
-.term .id {
-  margin-inline-start: 0.3em;
-}
-
-.remove {
-  border: 0;
-  background: none;
-  padding: 0 0.2rem;
-  color: var(--muted);
-}
-
-.anchor {
-  position: relative;
-}
-
-.terms input {
-  width: auto;
-  flex: 1;
-  min-width: 10rem;
-}
-
-.term[data-state='active'] {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.anchor :deep(.suggestions) {
-  position: absolute;
-  z-index: 10;
-  top: 100%;
-  left: 0;
-  right: 0;
-  margin: 0.1rem 0 0;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  max-height: 16rem;
-  overflow-y: auto;
-}
-
-.anchor :deep(.suggestion) {
-  padding: 0.25rem 0.5rem;
-  cursor: pointer;
-}
-
-.anchor :deep(.suggestion[data-highlighted]) {
-  background: var(--surface-2);
-}
-
-.synonym {
-  display: block;
-  font-size: 0.85em;
-}
-
-.hint {
-  margin: 0.3rem 0 0;
-  font-size: 0.85em;
-}
-</style>

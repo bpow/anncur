@@ -33,12 +33,18 @@ const entries = computed<Entry[]>(() => {
 </script>
 
 <template>
-  <dl class="structured-view">
-    <dt class="profile">{{ title }}</dt>
+  <dl
+    class="my-1 grid grid-cols-[max-content_1fr] gap-x-2.5 gap-y-0.5 border-l-3 border-primary px-2.5 py-1 text-[0.95em] [&_dd]:wrap-anywhere"
+  >
+    <dt class="col-span-full font-semibold">{{ title }}</dt>
     <template v-for="entry in entries" :key="entry.key">
       <dt>{{ entry.label }}</dt>
       <dd v-if="entry.items">
-        <dl v-for="(item, i) in entry.items" :key="i" class="structured-view item">
+        <dl
+          v-for="(item, i) in entry.items"
+          :key="i"
+          class="my-1 grid grid-cols-[max-content_1fr] gap-x-2.5 gap-y-0.5 border-l-3 border-primary px-2.5 py-1 text-[0.95em] [&_dd]:wrap-anywhere mt-0 mb-1"
+        >
           <template v-for="sub in item" :key="sub.key">
             <dt>{{ sub.label }}</dt>
             <dd>{{ sub.text }}</dd>
@@ -49,29 +55,3 @@ const entries = computed<Entry[]>(() => {
     </template>
   </dl>
 </template>
-
-<style scoped>
-.structured-view {
-  margin: 0.3rem 0;
-  padding: 0.3rem 0.6rem;
-  border-left: 3px solid var(--accent);
-  display: grid;
-  grid-template-columns: max-content 1fr;
-  gap: 0.1rem 0.6rem;
-  font-size: 0.95em;
-}
-
-.profile {
-  grid-column: 1 / -1;
-  font-weight: 600;
-}
-
-.item {
-  margin: 0 0 0.2rem;
-}
-
-dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-</style>

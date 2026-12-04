@@ -10,7 +10,7 @@ import type { Permission } from '@anncur/model';
 import { onMounted, ref } from 'vue';
 import { useApi } from '../api/client';
 import AclEditor from './AclEditor.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const props = defineProps<{
   /** The annotation's identifier (the path parameter, not the IRI). */
@@ -71,19 +71,8 @@ onMounted(() => void load());
 </script>
 
 <template>
-  <section class="sharing" aria-label="Sharing">
+  <section class="my-1.5 grid gap-2 rounded-box border border-base-300 p-2" aria-label="Sharing">
     <AclEditor :entries="entries" :locked-id="creatorId" :busy="busy" @toggle="toggle" />
     <ProblemAlert :problem="problem" />
   </section>
 </template>
-
-<style scoped>
-.sharing {
-  margin: 0.4rem 0;
-  padding: 0.5rem;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  display: grid;
-  gap: 0.5rem;
-}
-</style>

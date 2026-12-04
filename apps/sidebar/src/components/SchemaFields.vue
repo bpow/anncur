@@ -191,12 +191,21 @@ function removeItem(name: string, index: number): void {
 </script>
 
 <template>
-  <div v-for="field in fields" :key="field.name" class="field">
-    <fieldset v-if="field.kind === 'object-list'" class="list">
-      <legend>{{ field.title }}<span v-if="field.required" aria-hidden="true"> *</span></legend>
-      <p v-if="field.description" class="hint muted">{{ field.description }}</p>
-      <fieldset v-for="(item, i) in items(field.name)" :key="i" class="item">
-        <legend>{{ field.itemTitle }} {{ i + 1 }}</legend>
+  <div v-for="field in fields" :key="field.name" class="grid gap-1">
+    <fieldset
+      v-if="field.kind === 'object-list'"
+      class="grid gap-2 rounded-box border border-base-300 px-2.5 py-1.5 [&>button]:justify-self-start"
+    >
+      <legend class="px-1">
+        {{ field.title }}<span v-if="field.required" aria-hidden="true"> *</span>
+      </legend>
+      <p v-if="field.description" class="m-0 text-[0.85em] text-muted">{{ field.description }}</p>
+      <fieldset
+        v-for="(item, i) in items(field.name)"
+        :key="i"
+        class="grid gap-2 rounded-box border border-base-300 px-2.5 py-1.5 [&>button]:justify-self-start"
+      >
+        <legend class="px-1">{{ field.itemTitle }} {{ i + 1 }}</legend>
         <SchemaFields
           :fields="field.fields ?? []"
           :model-value="item"
@@ -205,12 +214,19 @@ function removeItem(name: string, index: number): void {
           :errors="itemErrors(field, i)"
           @update:model-value="setItem(field.name, i, $event)"
         />
-        <button type="button" class="link" @click="removeItem(field.name, i)">
+        <button type="button" class="link link-primary" @click="removeItem(field.name, i)">
           Remove {{ field.itemTitle }} {{ i + 1 }}
         </button>
       </fieldset>
-      <button type="button" @click="addItem(field.name)">Add {{ field.itemTitle }}</button>
-      <p v-for="(message, i) in errorsFor(field)" :key="i" class="error" role="alert">
+      <button class="btn" type="button" @click="addItem(field.name)">
+        Add {{ field.itemTitle }}
+      </button>
+      <p
+        v-for="(message, i) in errorsFor(field)"
+        :key="i"
+        class="m-0 text-[0.9em] text-error"
+        role="alert"
+      >
         {{ message }}
       </p>
     </fieldset>
@@ -232,6 +248,7 @@ function removeItem(name: string, index: number): void {
       <select
         v-else-if="field.kind === 'select'"
         :id="`field-${nameOf(field)}`"
+        class="select w-full"
         :name="nameOf(field)"
         :required="field.required"
         :value="value[field.name] ?? ''"
@@ -245,6 +262,7 @@ function removeItem(name: string, index: number): void {
       <input
         v-else-if="field.kind === 'boolean'"
         :id="`field-${nameOf(field)}`"
+        class="checkbox checkbox-sm checkbox-primary justify-self-start"
         type="checkbox"
         :name="nameOf(field)"
         :checked="value[field.name] === true"
@@ -253,6 +271,7 @@ function removeItem(name: string, index: number): void {
       <input
         v-else-if="field.kind === 'number'"
         :id="`field-${nameOf(field)}`"
+        class="input w-full"
         type="number"
         :name="nameOf(field)"
         :required="field.required"
@@ -278,6 +297,7 @@ function removeItem(name: string, index: number): void {
       <textarea
         v-else-if="field.kind === 'textarea'"
         :id="`field-${nameOf(field)}`"
+        class="textarea w-full"
         :name="nameOf(field)"
         :required="field.required"
         :value="(value[field.name] as string | undefined) ?? ''"
@@ -286,14 +306,20 @@ function removeItem(name: string, index: number): void {
       <input
         v-else
         :id="`field-${nameOf(field)}`"
+        class="input w-full"
         type="text"
         :name="nameOf(field)"
         :required="field.required"
         :value="(value[field.name] as string | undefined) ?? ''"
         @input="set(field.name, ($event.target as HTMLInputElement).value)"
       />
-      <p v-if="field.description" class="hint muted">{{ field.description }}</p>
-      <p v-for="(message, i) in errorsFor(field)" :key="i" class="error" role="alert">
+      <p v-if="field.description" class="m-0 text-[0.85em] text-muted">{{ field.description }}</p>
+      <p
+        v-for="(message, i) in errorsFor(field)"
+        :key="i"
+        class="m-0 text-[0.9em] text-error"
+        role="alert"
+      >
         {{ message }}
       </p>
       <LookupPanel
@@ -302,48 +328,17 @@ function removeItem(name: string, index: number): void {
         :text="text(field.name)"
         :context="lookupContext(value, field.lookup)"
         :unresolvable="isUnresolvable(field.lookup)"
-        :id-prefix="`field-${nameOf(field)}-`"
         @use="useCandidate(field.lookup, $event)"
         @unresolvable="markUnresolvable(field.lookup)"
       />
     </template>
   </div>
-  <p v-for="(message, i) in generalErrors" :key="i" class="error" role="alert">{{ message }}</p>
+  <p
+    v-for="(message, i) in generalErrors"
+    :key="i"
+    class="m-0 text-[0.9em] text-error"
+    role="alert"
+  >
+    {{ message }}
+  </p>
 </template>
-
-<style scoped>
-.field {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.list,
-.item {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.4rem 0.6rem;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.list > button,
-.item > button {
-  justify-self: start;
-}
-
-.hint {
-  margin: 0;
-  font-size: 0.85em;
-}
-
-.error {
-  margin: 0;
-  color: var(--danger);
-  font-size: 0.9em;
-}
-
-input[type='checkbox'] {
-  width: auto;
-  justify-self: start;
-}
-</style>

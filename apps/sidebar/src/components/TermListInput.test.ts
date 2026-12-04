@@ -60,7 +60,7 @@ describe('TermListInput', () => {
       'Cardiomyopathy HP:0001638',
       expect.stringContaining('Hypertrophic cardiomyopathy HP:0001639'),
     ]);
-    expect(options[1]?.find('.synonym').text()).toBe('matched “HCM”');
+    expect(options[1]?.text()).toContain('matched “HCM”');
     expect(wrapper.find('input').attributes('aria-expanded')).toBe('true');
   });
 
@@ -93,7 +93,9 @@ describe('TermListInput', () => {
     await type(wrapper, 'hcm');
     const input = wrapper.find('input');
     const ids = wrapper.findAll('[role="option"]').map((o) => o.attributes('id'));
-    expect(input.attributes('aria-controls')).toBe(wrapper.find('.suggestions').attributes('id'));
+    expect(input.attributes('aria-controls')).toBe(
+      wrapper.find('[role="listbox"]').attributes('id'),
+    );
     expect(input.attributes('aria-activedescendant')).toBe(ids[0]);
     await input.trigger('keydown', { key: 'ArrowDown' });
     expect(input.attributes('aria-activedescendant')).toBe(ids[1]);
@@ -176,11 +178,17 @@ describe('TermListInput', () => {
     );
     const wrapper = mountInput();
     await flushPromises();
-    expect(wrapper.find('.attribution').text().replace(/\s+/g, ' ')).toBe(
+    expect(
+      wrapper
+        .findAll('p')
+        .find((p) => p.text().startsWith('This service uses'))!
+        .text()
+        .replace(/\s+/g, ' '),
+    ).toBe(
       'This service uses the Human Phenotype Ontology (version 2026-09-01). ' +
         'Find out more at http://www.human-phenotype-ontology.org',
     );
-    expect(wrapper.find('.attribution a').attributes('href')).toBe(
+    expect(wrapper.find('a[href*="human-phenotype"]').attributes('href')).toBe(
       'http://www.human-phenotype-ontology.org',
     );
   });

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig, loadEnv } from 'vite';
 import { devPort } from '../../dev-ports.ts';
@@ -67,7 +68,11 @@ export default defineConfig(({ mode }) => {
   );
   return {
     base: '/sidebar/',
-    plugins: [vue()],
+    // Tailwind and daisyUI (ADR 0047).
+    plugins: [vue(), tailwindcss()],
+    // `@anncur/ui` is linked from the workspace: resolve what it shares with the app from the app,
+    // so that both use one copy.
+    resolve: { dedupe: ['vue', 'reka-ui'] },
     server: { port: devPort('SIDEBAR_PORT'), strictPort: true, headers, proxy },
     preview: { port: 4173, strictPort: true, headers, proxy },
     build: {

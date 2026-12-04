@@ -9,8 +9,9 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <div class="textual">
+  <div class="grid gap-1.5">
     <textarea
+      class="textarea w-full"
       :value="modelValue"
       name="text"
       :placeholder="placeholder ?? 'Add a comment'"
@@ -26,10 +27,3 @@ const emit = defineEmits<{
     />
   </div>
 </template>
-
-<style scoped>
-.textual {
-  display: grid;
-  gap: 0.4rem;
-}
-</style>

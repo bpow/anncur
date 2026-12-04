@@ -12,7 +12,12 @@ defineOptions({ inheritAttrs: false });
       <slot />
     </TooltipTrigger>
     <TooltipPortal>
-      <TooltipContent class="hint-tooltip" side="bottom" :side-offset="4" :collision-padding="8">
+      <TooltipContent
+        class="z-10 max-w-64 rounded-field border border-base-300 bg-base-100 px-2 py-1 text-xs shadow-md"
+        side="bottom"
+        :side-offset="4"
+        :collision-padding="8"
+      >
         {{ text }}
       </TooltipContent>
     </TooltipPortal>
