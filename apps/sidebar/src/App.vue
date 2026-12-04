@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AArrowDown, AArrowUp, Eye, EyeOff } from '@lucide/vue';
+import { AArrowDown, AArrowUp, Eye, EyeOff, RefreshCw } from '@lucide/vue';
 import { Toggle, ToolbarButton, ToolbarRoot, TooltipProvider } from 'reka-ui';
 import { watch } from 'vue';
 import { useAuthStore } from './auth/store';
@@ -10,6 +10,7 @@ import { BatchReview, FakeGuestPanel, IndividualsPanel, SuggestPanel } from './c
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import UserMenu from './components/UserMenu.vue';
 import { forgetCurrentUser } from './current-user';
+import { partFailed } from './failed-parts';
 import { createGuest, isFakeGuest, provideGuest } from './guest';
 import { useAnnotationsStore } from './stores/annotations';
 import { useProfilesStore } from './stores/profiles';
@@ -27,6 +28,7 @@ const profiles = useProfilesStore();
 const suggestions = useSuggestionsStore();
 const batches = useBatchesStore();
 const textSize = useTextSize();
+const reload = () => location.reload();
 
 // Everything the list shows depends on who is asking (ADR 0006), so a new
 // identity (signing in or out, or another account) starts the store afresh,
@@ -108,6 +110,17 @@ useGuestSync(guest, store);
     <p v-if="auth.error" class="alert alert-soft alert-error mx-3 my-2" role="alert">
       {{ auth.error }}
     </p>
+    <div v-if="partFailed" class="alert alert-soft alert-warning mx-3 my-2" role="alert">
+      <RefreshCw class="size-5" aria-hidden="true" />
+      <div>
+        <p class="m-0 font-semibold">Part of the sidebar could not be loaded</p>
+        <p class="m-0">
+          It may have been updated since you opened it. Reloading brings it back; anything you have
+          not saved is lost.
+        </p>
+      </div>
+      <button type="button" class="btn btn-sm btn-warning" @click="reload">Reload</button>
+    </div>
     <main class="p-3">
       <p
         v-if="guest.document.value"

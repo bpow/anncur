@@ -238,3 +238,20 @@ test('the principal search picks with Enter and does not post the form', async (
     results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`),
   ).toEqual([]);
 });
+
+test('offers a reload when part of the sidebar is gone after an update', async ({ context }) => {
+  // A redeployed server no longer has the files the open sidebar was built with.
+  const editor = /\/sidebar\/assets\/AnnotationEditor-[^/]*\.js$/;
+  await context.route(editor, (route) => route.fulfill({ status: 404 }));
+  const page = await openComposer(context);
+  const notice = page
+    .getByRole('alert')
+    .filter({ hasText: 'Part of the sidebar could not be loaded' });
+  await expect(notice).toBeVisible();
+
+  await context.unroute(editor);
+  await notice.getByRole('button', { name: 'Reload' }).click();
+  await expect(notice).toHaveCount(0);
+  await page.getByRole('button', { name: 'New page note' }).click();
+  await expect(page.getByLabel('Comment')).toBeVisible();
+});

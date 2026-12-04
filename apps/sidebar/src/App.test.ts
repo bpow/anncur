@@ -3,6 +3,7 @@ import { createPinia, setActivePinia } from 'pinia';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import App from './App.vue';
 import { setUserManagerFactory, useAuthStore } from './auth/store';
+import { partFailed, watchForFailedParts } from './failed-parts';
 import { installFakeApi, json, type FakeApi } from './test/fake-api';
 import { fakeUser, stubUserManager } from './test/stub-user-manager';
 
@@ -65,5 +66,20 @@ describe('App', () => {
     expect(of('/x/search')).toHaveLength(2);
     expect(of('/x/events')).toHaveLength(2);
     expect(of('/x/events')[1]?.signal.aborted).toBe(false);
+  });
+
+  it('offers a reload when part of the sidebar fails to load', async () => {
+    await useAuthStore().init();
+    const wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+
+    watchForFailedParts();
+    window.dispatchEvent(new Event('vite:preloadError'));
+    await flushPromises();
+    const alert = wrapper.get('[role="alert"]');
+    expect(alert.text()).toContain('Part of the sidebar could not be loaded');
+    expect(alert.findAll('button').map((b) => b.text())).toEqual(['Reload']);
+    partFailed.value = false;
   });
 });
