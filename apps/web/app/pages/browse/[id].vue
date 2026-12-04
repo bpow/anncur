@@ -7,12 +7,14 @@ import { useApi } from '../../api/client';
 import AnnotationSummary from '../../components/AnnotationSummary.vue';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import SharingPanel from '../../components/SharingPanel.vue';
+import { provideLinkLabels } from '../../composables/link-labels';
 import { useRequest } from '../../composables/request';
 import { formatDate } from '../../util/time';
 
 definePageMeta({ middleware: 'auth' });
 
 const api = useApi();
+provideLinkLabels();
 const route = useRoute();
 const id = computed(() => String(route.params['id']));
 

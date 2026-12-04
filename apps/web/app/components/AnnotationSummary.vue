@@ -18,6 +18,7 @@ import {
   tagsOf,
 } from '@anncur/model';
 import { excerpt } from '../annotations/view';
+import { useLinkLabels } from '../composables/link-labels';
 import { useProfiles } from '../composables/profiles';
 import { formatDate } from '../util/time';
 
@@ -37,8 +38,7 @@ const motivations = computed(() => motivationsOf(props.annotation));
 const anchoring = computed(() => anchoringOf(props.annotation));
 const structured = computed(() => structuredBodies(props.annotation));
 const profileOf = useProfiles();
-// The annotations a body links to aren't loaded here, so they aren't named.
-const linkLabel = () => 'a linked annotation';
+const links = useLinkLabels();
 </script>
 
 <template>
@@ -64,8 +64,15 @@ const linkLabel = () => 'a linked annotation';
       :key="i"
       :body="body"
       :profile="profileOf(body.profile)"
-      :link-label="linkLabel"
-    />
+      :link-label="links.label"
+    >
+      <template #link="{ iri, label }">
+        <NuxtLink v-if="links.found(iri)" :to="`/browse/${annotationUuid(iri)}`">{{
+          label
+        }}</NuxtLink>
+        <template v-else>{{ label }}</template>
+      </template>
+    </StructuredBodyView>
     <ul v-if="tags.length > 0" class="m-0 flex list-none flex-wrap gap-1 p-0" aria-label="Tags">
       <li v-for="tag in tags" :key="tag" class="badge badge-sm badge-soft badge-primary">
         {{ tag }}

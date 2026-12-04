@@ -3,6 +3,7 @@ import { annotationUuid } from '@anncur/model';
 import { computed } from 'vue';
 import { searchParams } from '../annotations/search';
 import { useApi } from '../api/client';
+import { provideLinkLabels } from '../composables/link-labels';
 import { useRequest } from '../composables/request';
 import AnnotationSummary from './AnnotationSummary.vue';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
@@ -22,6 +23,7 @@ const props = defineProps<{
 const emit = defineEmits<{ page: [offset: number]; select: [ids: string[], on: boolean] }>();
 
 const api = useApi();
+provideLinkLabels();
 const deleted = computed(() => props.query['deleted'] === 'true');
 const params = computed(() => searchParams(props.query, props.limit, props.offset));
 const results = useRequest(

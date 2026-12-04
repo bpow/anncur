@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it } from 'vitest';
 import { defineComponent, h } from 'vue';
 import { API_KEY } from '../api/client';
+import { forgetLinkedAnnotations } from '../composables/link-labels';
 import { fakeApi, json, problem } from '../test/fake-api';
 import AnnotationSummary from './AnnotationSummary.vue';
 
@@ -20,6 +21,8 @@ const PROFILE = 'https://anncur.example/profiles/test/1';
 const INDIVIDUAL = 'https://anncur.example/profiles/individual/1';
 const FACT = 'https://anncur.example/profiles/fact/1';
 const SEEN = 'http://api.test/annotations/22222222-2222-4222-8222-222222222222';
+// Another server's annotation, with the same identifier as SEEN.
+const FOREIGN = 'http://other.test/annotations/22222222-2222-4222-8222-222222222222';
 const HIDDEN = 'http://api.test/annotations/33333333-3333-4333-8333-333333333333';
 const base: Annotation = {
   '@context': 'http://www.w3.org/ns/anno.jsonld',
@@ -49,6 +52,11 @@ function mountSummary(annotation: Annotation) {
                 items: { type: 'string' },
                 annotation: { profile: INDIVIDUAL, label: 'case' },
               },
+              proband: {
+                title: 'Proband',
+                type: 'string',
+                annotation: { profile: INDIVIDUAL, label: 'name' },
+              },
             },
           },
         },
@@ -58,7 +66,11 @@ function mountSummary(annotation: Annotation) {
       return json({
         ...base,
         id: SEEN,
-        body: { type: 'StructuredBody', profile: INDIVIDUAL, value: { case: 'II-1' } },
+        body: {
+          type: 'StructuredBody',
+          profile: INDIVIDUAL,
+          value: { case: 'II-1', name: 'the proband' },
+        },
       });
     }
     if (url.href === HIDDEN) return problem(404, 'Not Found');
@@ -99,5 +111,64 @@ describe('AnnotationSummary', () => {
     const terms = wrapper.findAll('dt').map((d) => d.text());
     expect(terms).toEqual(['Test profile', 'Kind']);
     expect(wrapper.get('dd').text()).toBe('case');
+  });
+
+  it('names the annotations a body links to, fetched when it is shown', async () => {
+    const { wrapper, api } = mountSummary({
+      ...base,
+      body: { type: 'StructuredBody', profile: FACT, value: { individuals: [SEEN, HIDDEN] } },
+    });
+    await flushPromises();
+    // Until its profile arrives the body isn't known to link anything.
+    expect(api.calls.map((c) => c.url.pathname)).toEqual([
+      '/x/profiles',
+      '/annotations/22222222-2222-4222-8222-222222222222',
+      '/annotations/33333333-3333-4333-8333-333333333333',
+    ]);
+    const individuals = () => wrapper.findAll('dd')[0]!;
+    expect(individuals().text()).toBe("II-1, an annotation you can't see");
+    const link = individuals().get('a');
+    expect(link.attributes('href')).toBe('/browse/22222222-2222-4222-8222-222222222222');
+    expect(link.text()).toBe('II-1');
+  });
+
+  const fetched = (api: { calls: { url: URL }[] }) =>
+    api.calls.filter((c) => c.url.pathname.startsWith('/annotations/')).length;
+
+  it("reads each field's own label from a linked annotation fetched once", async () => {
+    const { wrapper, api } = mountSummary({
+      ...base,
+      body: {
+        type: 'StructuredBody',
+        profile: FACT,
+        value: { individuals: [SEEN], proband: SEEN },
+      },
+    });
+    await flushPromises();
+    expect(wrapper.findAll('dd').map((d) => d.text())).toEqual(['II-1', 'the proband']);
+    expect(fetched(api)).toBe(1);
+  });
+
+  it("doesn't take another server's annotation for this one's", async () => {
+    const { wrapper } = mountSummary({
+      ...base,
+      body: { type: 'StructuredBody', profile: FACT, value: { individuals: [FOREIGN] } },
+    });
+    await flushPromises();
+    expect(wrapper.get('dd').text()).toBe('a linked annotation');
+    expect(wrapper.get('dd').find('a').exists()).toBe(false);
+  });
+
+  it('fetches linked annotations again when the session changes', async () => {
+    const { wrapper, api } = mountSummary({
+      ...base,
+      body: { type: 'StructuredBody', profile: FACT, value: { individuals: [SEEN] } },
+    });
+    await flushPromises();
+    expect(fetched(api)).toBe(1);
+    forgetLinkedAnnotations();
+    await flushPromises();
+    expect(fetched(api)).toBe(2);
+    expect(wrapper.get('dd').text()).toBe('II-1');
   });
 });

@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { entriesOf, isObject, type Entry, type LinkLabel } from './entries';
 import { fieldsOf } from './fields';
 
+/** Each linked annotation shows through the `link` slot, which gets its `iri` and `label`. */
 const props = defineProps<{
   body: StructuredBody;
   /** Its profile, for the title and field labels; without it the keys show as they are. */
@@ -38,6 +39,12 @@ const entries = computed<Entry[]>(() => {
             <dd>{{ sub.text }}</dd>
           </template>
         </dl>
+      </dd>
+      <dd v-else-if="entry.links">
+        <template v-for="(link, i) in entry.links" :key="link.iri"
+          ><template v-if="i > 0">, </template
+          ><slot name="link" v-bind="link">{{ link.label }}</slot></template
+        >
       </dd>
       <dd v-else>{{ entry.text }}</dd>
     </template>
