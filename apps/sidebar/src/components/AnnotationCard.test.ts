@@ -9,7 +9,7 @@ import { setUserManagerFactory, useAuthStore } from '../auth/store';
 import { forgetCurrentUser } from '../current-user';
 import { GUEST_KEY } from '../guest';
 import { createFakeGuest } from '../guest/fake';
-import { markdownLoaded } from '../util/lazy-markdown';
+import { markdownLoaded } from '@anncur/ui/lazy-markdown';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 import { installFakeApi, json, type FakeApi } from '../test/fake-api';
@@ -109,7 +109,7 @@ describe('AnnotationCard', () => {
       value: '**Proband** has <b>no</b> [notes](https://example.org/n)',
       purpose: 'commenting',
     });
-    const comment = mountCard({ annotation: note }).find('.comment');
+    const comment = mountCard({ annotation: note }).find('.markdown');
     expect(comment.find('strong').text()).toBe('Proband');
     expect(comment.find('b').exists()).toBe(false);
     expect(comment.text()).toContain('<b>no</b>');

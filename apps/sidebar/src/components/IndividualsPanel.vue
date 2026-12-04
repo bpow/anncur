@@ -2,8 +2,8 @@
 import { caseIndividualProfile, individualProfile, summarizeIndividuals } from '@anncur/model';
 import { computed, watch } from 'vue';
 import { useGuest } from '../guest';
-import { entriesOf } from '../profiles/entries';
-import { fieldsOf } from '../profiles/schema';
+import { entriesOf } from '@anncur/ui/entries';
+import { fieldsOf } from '@anncur/ui/fields';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useCurrentLinksStore } from '../stores/current-links';
 import { useProfilesStore } from '../stores/profiles';

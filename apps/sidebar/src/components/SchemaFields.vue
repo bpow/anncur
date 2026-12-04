@@ -17,7 +17,8 @@ import {
   linkCandidates,
   type LinkCandidate,
 } from '../profiles/links';
-import type { SchemaField, Term } from '../profiles/schema';
+import type { SchemaField } from '@anncur/ui/fields';
+import type { Term } from '../profiles/schema';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 import LinkInput from './LinkInput.vue';

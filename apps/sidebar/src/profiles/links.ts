@@ -5,7 +5,7 @@
 import type { Annotation } from '@anncur/api-client';
 import type { InjectionKey, Ref } from 'vue';
 import { quoteOf, structuredBodies, type AnnotationLink, type BodyProfile } from '@anncur/model';
-import { fieldsOf, type SchemaField } from './schema';
+import { fieldsOf, type SchemaField } from '@anncur/ui/fields';
 
 /** Annotations a link may name besides those saved: a batch's items, by local id (ADR 0037). */
 export interface ExtraLink {

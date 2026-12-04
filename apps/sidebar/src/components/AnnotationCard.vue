@@ -38,11 +38,11 @@ import { useGuest } from '../guest';
 import { linkFieldOf, linkLabels } from '../profiles/links';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
-import { markdown } from '../util/lazy-markdown';
 import { formatTime } from '../util/time';
-import AnchoringBadge from './AnchoringBadge.vue';
+import AnchoringBadge from '@anncur/ui/AnchoringBadge.vue';
 import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
-import HintTooltip from './HintTooltip.vue';
+import HintTooltip from '@anncur/ui/HintTooltip.vue';
+import MarkdownText from '@anncur/ui/MarkdownText.vue';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import { AnnotationEditor, SharingPanel } from './lazy';
 import StructuredBodyView from './StructuredBodyView.vue';
@@ -65,9 +65,6 @@ const replyDraft = ref<AnnotationDraft>({ text: '', tags: [] });
 const quote = computed(() => quoteOf(props.annotation));
 const creator = computed(() => creatorOf(props.annotation));
 const comment = computed(() => commentOf(props.annotation));
-const commentHtml = computed(() =>
-  comment.value && markdown.value ? markdown.value(comment.value) : '',
-);
 const tags = computed(() => tagsOf(props.annotation));
 const structured = computed(() => structuredBodies(props.annotation));
 const anchoring = computed(
@@ -329,9 +326,7 @@ async function repair(): Promise<void> {
       />
     </template>
     <template v-else>
-      <!-- eslint-disable-next-line vue/no-v-html -- markdown-it escapes raw HTML (util/markdown.ts) -->
-      <div v-if="commentHtml" class="comment my-1 wrap-anywhere" v-html="commentHtml"></div>
-      <p v-else-if="comment" class="my-1 wrap-anywhere whitespace-pre-wrap">{{ comment }}</p>
+      <MarkdownText v-if="comment" :text="comment" class="my-1" />
       <StructuredBodyView v-for="(body, i) in structured" :key="i" :body="body" />
       <ul v-if="tags.length" class="my-1 flex flex-wrap gap-1" aria-label="Tags">
         <li v-for="tag in tags" :key="tag" class="badge badge-sm badge-soft badge-primary">
@@ -448,78 +443,3 @@ async function repair(): Promise<void> {
     />
   </article>
 </template>
-
-<style scoped>
-/* Comments rendered from Markdown, whose elements carry no classes. */
-.comment :deep(> :first-child) {
-  margin-top: 0;
-}
-
-.comment :deep(> :last-child) {
-  margin-bottom: 0;
-}
-
-.comment :deep(:is(p, ul, ol, pre, blockquote, table, h1, h2, h3, h4, h5, h6)) {
-  margin: 0.4rem 0;
-}
-
-.comment :deep(:is(h1, h2, h3, h4, h5, h6)) {
-  font-size: 1em;
-  font-weight: 600;
-}
-
-.comment :deep(:is(ul, ol)) {
-  padding-left: 1.4rem;
-  list-style: revert;
-}
-
-.comment :deep(li.task-item) {
-  list-style: none;
-}
-
-.comment :deep(input.task) {
-  margin: 0 0.3rem 0 -1.2rem;
-  vertical-align: middle;
-}
-
-.comment :deep(code) {
-  font-family: ui-monospace, monospace;
-  font-size: 0.9em;
-  background: var(--color-base-200);
-  border-radius: 3px;
-  padding: 0.05rem 0.25rem;
-}
-
-.comment :deep(pre) {
-  background: var(--color-base-200);
-  border-radius: 4px;
-  padding: 0.4rem 0.6rem;
-  overflow-x: auto;
-}
-
-.comment :deep(pre code) {
-  background: none;
-  padding: 0;
-}
-
-.comment :deep(blockquote) {
-  border-left: 3px solid var(--color-base-300);
-  padding-left: 0.6rem;
-  color: var(--color-muted);
-}
-
-.comment :deep(table) {
-  display: block;
-  overflow-x: auto;
-  border-collapse: collapse;
-}
-
-.comment :deep(:is(th, td)) {
-  border: 1px solid var(--color-base-300);
-  padding: 0.15rem 0.4rem;
-}
-
-.comment :deep(a) {
-  color: var(--color-primary);
-}
-</style>
