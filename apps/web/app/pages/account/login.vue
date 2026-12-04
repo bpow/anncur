@@ -180,7 +180,7 @@ async function cancel(): Promise<void> {
           Cancel
         </button>
       </div>
-      <ul v-if="providers.length && !pendingLabel" class="flex flex-col gap-2">
+      <ul v-if="providers.length && !pendingLabel" class="flex list-none flex-col gap-2 p-0">
         <li v-for="p in providers" :key="p.id">
           <a class="btn w-full" :href="`/oidc/interaction/${uid}/upstream/${p.id}`"
             >Sign in with {{ p.label }}</a
