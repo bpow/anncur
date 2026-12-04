@@ -1,6 +1,6 @@
 # 0047. daisyUI, Reka UI and a shared UI package for the sidebar and the management site
 
-**Status:** Proposed
+**Status:** Accepted (2026-12-04)
 
 **Date:** 2026-12-03
 
