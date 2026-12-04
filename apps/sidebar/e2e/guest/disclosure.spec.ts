@@ -75,13 +75,15 @@ test("another site's annotations reach the page only if public or allowed", asyn
   const sidebar = await injectGuest(page);
 
   // All three are listed; the page's own and the public one are highlighted.
-  const cards = sidebar.locator('article.card');
+  const cards = sidebar.locator(
+    'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])',
+  );
   await expect(cards).toHaveCount(3);
   await expect
     .poll(() => highlightedTexts(page).then((t) => t.sort()))
     .toEqual([PUBLIC_QUOTE, OTHER_QUOTE].sort());
   const kept = cards.filter({ hasText: `A note on ${PRIVATE_QUOTE}` });
-  await expect(kept.locator('.badge.elsewhere')).toHaveText('from publisher.test');
+  await expect(kept.getByText('from publisher.test', { exact: true })).toBeVisible();
   const seen = () => page.evaluate(() => window.__seen.join('\n'));
   expect(await seen()).not.toContain(PRIVATE_ID);
 
@@ -99,7 +101,7 @@ test("another site's annotations reach the page only if public or allowed", asyn
     .toEqual([PUBLIC_QUOTE, OTHER_QUOTE, PRIVATE_QUOTE].sort());
   expect(await seen()).toContain(PRIVATE_ID);
   await expect(prompt).toHaveCount(0);
-  await expect(kept.locator('.badge.elsewhere')).toHaveCount(0);
+  await expect(kept.getByText(/^from /)).toHaveCount(0);
 
   // The sidebar remembers for the rest of the session: a reload highlights it at once.
   await page.reload();

@@ -42,23 +42,29 @@ test('the sidebar has no axe violations in any of its states', async ({ context 
   await stubApi(context, PAGE_URL);
   const page = await context.newPage();
   await page.goto(`${SIDEBAR_URL}?uri=${encodeURIComponent(PAGE_URL)}`);
-  await expect(page.locator('article.card')).toHaveCount(1);
+  await expect(
+    page.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(1);
   await expectNoViolations(page, 'the list');
 
   await page.getByText('Development guest').click();
   await page.getByLabel('Selected text').fill('Two members supported it');
   await page.getByRole('button', { name: 'Select' }).click();
   await page.getByRole('button', { name: 'Annotate selection' }).click();
-  await page
-    .getByLabel('Structured data')
-    .selectOption({ index: 1 })
-    .catch(() => undefined);
+  // The stubbed API may offer no profiles, and then there is nothing to pick.
+  const profile = page.getByRole('combobox', { name: 'Structured data' });
+  if (await profile.count()) {
+    await profile.click();
+    await page.getByRole('option').nth(1).click();
+  }
   await expectNoViolations(page, 'the composer');
   await page.getByLabel('Comment').fill('A note of my own');
   await page.getByRole('button', { name: 'Post' }).click();
 
   // The user's own annotation (newest first) has every action.
-  const card = page.locator('article.card').first();
+  const card = page
+    .locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])')
+    .first();
   await expect(card).toContainText('A note of my own');
   await card.getByRole('button', { name: 'Edit' }).click();
   await expect(card.getByLabel('Comment')).toBeVisible();
@@ -81,7 +87,10 @@ test('deleting asks first in a dialog that keeps focus and can be cancelled', as
   await page.getByRole('button', { name: 'New page note' }).click();
   await page.getByLabel('Comment').fill('A note to delete');
   await page.getByRole('button', { name: 'Post' }).click();
-  const card = page.locator('article.card', { hasText: 'A note to delete' });
+  const card = page.locator(
+    'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])',
+    { hasText: 'A note to delete' },
+  );
   const remove = card.getByRole('button', { name: 'Delete' });
   const dialog = page.getByRole('alertdialog', { name: 'Delete this annotation?' });
 
@@ -123,10 +132,12 @@ test('the sidebar has no axe violations with annotations from another site', asy
   });
   const page = await context.newPage();
   await page.goto(`${SIDEBAR_URL}?uri=${encodeURIComponent(PAGE_URL)}`);
-  await expect(page.locator('article.card')).toHaveCount(2);
+  await expect(
+    page.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(2);
   const prompt = page.getByRole('region', { name: 'Annotations made on publisher.test' });
   await expect(prompt).toBeVisible();
-  await expect(page.locator('.badge.elsewhere')).toHaveText('from publisher.test');
+  await expect(page.getByText('from publisher.test', { exact: true })).toBeVisible();
   await expectNoViolations(page, "the list with another site's annotations");
   await prompt.getByRole('button', { name: 'Highlight on 127.0.0.1:4180' }).click();
   await expect(prompt).toHaveCount(0);
@@ -137,7 +148,9 @@ test('the sidebar has no axe violations when signed out', async ({ context }) =>
   const page = await context.newPage();
   await page.goto(`${SIDEBAR_URL}?uri=${encodeURIComponent(PAGE_URL)}`);
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
-  await expect(page.locator('article.card')).toHaveCount(1);
+  await expect(
+    page.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(1);
   await expectNoViolations(page, 'the signed-out sidebar');
 });
 
@@ -197,11 +210,15 @@ test('the sidebar is operable from the keyboard and focus follows the highlight'
   // alone), and every action of a card is a native button.
   await page.keyboard.press('Tab');
   await expect(sidebar.getByRole('button', { name: 'Reply' })).toBeFocused();
-  expect(
-    await sidebar.evaluate(() =>
-      [...document.querySelectorAll('.card .actions > *')].every((el) => el.tagName === 'BUTTON'),
-    ),
-  ).toBe(true);
+  const actions = await sidebar.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "]) [role="toolbar"][aria-label="Actions"] > *',
+      ),
+    ].map((el) => el.tagName),
+  );
+  expect(actions.length).toBeGreaterThan(0);
+  expect(actions.every((tag) => tag === 'BUTTON')).toBe(true);
 });
 
 test('highlights stay visible in forced-colors mode', async ({ context }) => {
