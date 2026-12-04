@@ -26,7 +26,7 @@ const id = useId();
       <li v-for="(w, i) in result.warnings" :key="i" :data-code="w.code">{{ w.message }}</li>
     </ul>
     <p v-if="result.candidates.length === 0" class="text-muted">{{ empty }}</p>
-    <ol class="grid gap-2" aria-label="Candidates">
+    <ol class="m-0 grid list-none gap-2 p-0" aria-label="Candidates">
       <li
         v-for="(c, i) in result.candidates"
         :key="i"

@@ -328,7 +328,7 @@ async function repair(): Promise<void> {
     <template v-else>
       <MarkdownText v-if="comment" :text="comment" class="my-1" />
       <StructuredBodyView v-for="(body, i) in structured" :key="i" :body="body" />
-      <ul v-if="tags.length" class="my-1 flex flex-wrap gap-1" aria-label="Tags">
+      <ul v-if="tags.length" class="my-1 flex list-none flex-wrap gap-1 p-0" aria-label="Tags">
         <li v-for="tag in tags" :key="tag" class="badge badge-sm badge-soft badge-primary">
           {{ tag }}
         </li>
