@@ -8,7 +8,7 @@ import { useApi } from '../api/client';
 import { useRequest } from '../composables/request';
 import { formatDate } from '../util/time';
 import AnnotationList from './AnnotationList.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import ResultPager from './ResultPager.vue';
 import StaleRegion from './StaleRegion.vue';
 
@@ -67,13 +67,16 @@ function within(id: string): Record<string, string> {
         v-for="group in groups.data.value.items"
         :key="group.document?.id ?? 'none'"
         as="section"
-        class="card group"
+        class="my-3 rounded-box border border-base-300 px-4 py-3.5"
         :open="!!group.document && open.has(group.document.id)"
         :disabled="!group.document"
         @update:open="(on: boolean) => group.document && emit('open', group.document.id, on)"
       >
-        <header class="group-head">
-          <CollapsibleTrigger v-if="group.document" class="disclosure">
+        <header class="flex flex-wrap items-baseline gap-2">
+          <CollapsibleTrigger
+            v-if="group.document"
+            class="cursor-pointer text-left font-semibold wrap-anywhere"
+          >
             {{ open.has(group.document.id) ? '▾' : '▸' }}
             {{
               group.document.title ||
@@ -82,13 +85,16 @@ function within(id: string): Record<string, string> {
               group.document.id
             }}
           </CollapsibleTrigger>
-          <span v-else class="muted">Without a document</span>
-          <span class="badge">
+          <span v-else class="text-muted">Without a document</span>
+          <span class="badge badge-sm badge-ghost">
             {{ group.count }} annotation{{ group.count === 1 ? '' : 's' }}
           </span>
-          <span class="muted latest">{{ formatDate(group.latest) }}</span>
+          <span class="ml-auto text-sm text-muted">{{ formatDate(group.latest) }}</span>
         </header>
-        <p v-if="group.document?.title && webLink(group.document)" class="uri">
+        <p
+          v-if="group.document?.title && webLink(group.document)"
+          class="mt-1 mb-0 text-sm wrap-anywhere"
+        >
           <a :href="webLink(group.document)" rel="noopener" target="_blank">{{
             webLink(group.document)
           }}</a>
@@ -105,7 +111,7 @@ function within(id: string): Record<string, string> {
           />
         </CollapsibleContent>
       </CollapsibleRoot>
-      <p v-if="groups.data.value.items.length === 0" class="muted">No annotations match.</p>
+      <p v-if="groups.data.value.items.length === 0" class="text-muted">No annotations match.</p>
       <ResultPager
         v-if="groups.data.value.total > limit"
         :total="groups.data.value.total"
@@ -114,35 +120,6 @@ function within(id: string): Record<string, string> {
         @change="emit('page', $event)"
       />
     </StaleRegion>
-    <p v-else-if="groups.pending.value" class="muted">Searching…</p>
+    <p v-else-if="groups.pending.value" class="text-muted">Searching…</p>
   </div>
 </template>
-
-<style scoped>
-.group-head {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: baseline;
-}
-
-.disclosure {
-  border: none;
-  background: none;
-  padding: 0;
-  font-weight: 600;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-.latest {
-  margin-left: auto;
-  font-size: 0.85rem;
-}
-
-.uri {
-  margin: 0.3rem 0 0;
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
-}
-</style>

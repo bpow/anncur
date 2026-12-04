@@ -5,8 +5,8 @@ import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
 import { NuxtLink } from '#components';
 import { definePageMeta } from '#imports';
 import { useApi } from '../../api/client';
-import ProblemAlert from '../../components/ProblemAlert.vue';
-import LookupCandidates from '../../components/LookupCandidates.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
+import ResolutionCandidates from '@anncur/ui/ResolutionCandidates.vue';
 import { excerpt } from '../../annotations/view';
 import {
   LOOKUP,
@@ -191,53 +191,54 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 <template>
   <section>
     <h1>Variants without IDs</h1>
-    <p class="muted">
+    <p class="text-muted">
       Case-variant annotations you can read that have no CAID or ClinVar ID and are not marked
       unresolvable, grouped by the variant as written. Look a variant up once and save its IDs to
       every annotation that reports it.
     </p>
     <ProblemAlert :problem="problem" />
     <p v-if="lastOutcome" role="status">{{ lastOutcome }}</p>
-    <p v-if="incomplete" class="muted">
+    <p v-if="incomplete" class="text-muted">
       Only the first {{ annotations.length }} of {{ total }} case-variant annotations were read.
     </p>
-    <p v-if="loading && annotations.length === 0" class="muted">Loading…</p>
+    <p v-if="loading && annotations.length === 0" class="text-muted">Loading…</p>
     <template v-else-if="!problem">
-      <p class="muted">
+      <p class="text-muted">
         {{ plural(groups.length, 'variant') }} in {{ plural(facts, 'annotation') }}.
       </p>
-      <p v-if="groups.length === 0" class="muted">Every case variant has its IDs.</p>
+      <p v-if="groups.length === 0" class="text-muted">Every case variant has its IDs.</p>
       <article
         v-for="(group, i) in groups"
         :key="group.key"
-        class="variant"
+        class="grid gap-2 border-t border-base-300 py-3"
         :aria-labelledby="`variant-${i}`"
       >
         <header>
-          <h2 :id="`variant-${i}`">
+          <h2 :id="`variant-${i}`" class="m-0 text-base wrap-anywhere">
             <code>{{ group.variant }}</code>
-            <span v-if="group.gene" class="muted"> in {{ group.gene }}</span>
+            <span v-if="group.gene" class="text-muted"> in {{ group.gene }}</span>
           </h2>
-          <p class="muted">
+          <p class="m-0 text-muted">
             {{ plural(group.facts.length, 'annotation') }} on
             {{ plural(documents(group), 'document') }}
           </p>
         </header>
         <details>
-          <summary>Annotations</summary>
-          <ul class="facts">
+          <summary class="cursor-pointer">Annotations</summary>
+          <ul class="mt-1 mb-0 wrap-anywhere [&_a]:mr-1.5">
             <li v-for="fact in group.facts" :key="fact.iri">
               <a :href="fact.source" target="_blank" rel="noopener">{{ fact.source }}</a>
-              <span v-if="fact.quote" class="muted"> — “{{ excerpt(fact.quote, 120) }}”</span>
+              <span v-if="fact.quote" class="text-muted"> — “{{ excerpt(fact.quote, 120) }}”</span>
               <NuxtLink :to="`/browse/${fact.uuid}`">Open</NuxtLink>
-              <span v-if="!fact.writable" class="muted"> (read only)</span>
+              <span v-if="!fact.writable" class="text-muted"> (read only)</span>
             </li>
           </ul>
         </details>
-        <form class="inline" @submit.prevent="lookUp(group)">
-          <label class="field">
+        <form class="flex flex-wrap items-end gap-2" @submit.prevent="lookUp(group)">
+          <label class="flex flex-col gap-1 text-sm text-muted">
             Gene
             <input
+              class="input"
               :value="workFor(group).gene"
               name="gene"
               size="10"
@@ -246,28 +247,29 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
               @input="setGene(group, $event)"
             />
           </label>
-          <button type="submit" :disabled="workFor(group).busy">
+          <button class="btn" type="submit" :disabled="workFor(group).busy">
             {{ workFor(group).busy ? 'Working…' : 'Look up IDs' }}
           </button>
           <button
             type="button"
-            class="link"
+            class="link link-primary"
             :disabled="workFor(group).busy"
             @click="markUnresolvable(group)"
           >
             Mark unresolvable
           </button>
         </form>
-        <p :id="`gene-hint-${i}`" class="muted hint">
+        <p :id="`gene-hint-${i}`" class="m-0 text-sm text-muted">
           Needed for a change given without a transcript, or a protein change on its own.
         </p>
         <ProblemAlert :problem="workFor(group).problem ?? null" />
         <p v-if="workFor(group).outcome" role="status">{{ workFor(group).outcome }}</p>
-        <LookupCandidates
+        <ResolutionCandidates
           v-if="workFor(group).result"
           :lookup="LOOKUP"
           :result="workFor(group).result!"
           :busy="workFor(group).busy"
+          empty="Nothing found. Mark it unresolvable, or correct it in the annotations."
           :action="`Use for ${plural(group.facts.filter((f) => f.writable).length, 'annotation')}`"
           @use="use(group, $event)"
         />
@@ -275,37 +277,3 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
     </template>
   </section>
 </template>
-
-<style scoped>
-.variant {
-  border-top: 1px solid var(--border);
-  padding: 0.75rem 0;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.variant header h2 {
-  font-size: 1.05rem;
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.variant header p,
-.hint {
-  margin: 0;
-}
-
-.hint {
-  font-size: 0.9em;
-}
-
-.facts {
-  margin: 0.3rem 0 0;
-  padding-left: 1.2rem;
-  overflow-wrap: anywhere;
-}
-
-.facts a {
-  margin-right: 0.4rem;
-}
-</style>

@@ -223,7 +223,7 @@ describe('the variants page', () => {
     // Whitespace and gene case still represent the original group.
     stored.set(uuid(2), fact(2, { variant: ' c.1208G>A ', geneName: 'myh7' }));
 
-    await wrapper.get('.candidate button').trigger('click');
+    await wrapper.get('ol[aria-label="Candidates"] button').trigger('click');
     await flushPromises();
     expect(api.calls.filter((c) => c.method === 'PUT').map((c) => c.url.pathname)).toEqual([
       `/annotations/${uuid(2)}`,
@@ -236,9 +236,9 @@ describe('the variants page', () => {
     await flushPromises();
     await wrapper.find('form').trigger('submit');
     await flushPromises();
-    expect(wrapper.find('.candidate').exists()).toBe(true);
+    expect(wrapper.find('ol[aria-label="Candidates"] > li').exists()).toBe(true);
     await wrapper.get('input[name="gene"]').setValue('TNNT2');
-    expect(wrapper.find('.candidate').exists()).toBe(false);
+    expect(wrapper.find('ol[aria-label="Candidates"] > li').exists()).toBe(false);
     expect(api.calls.filter((c) => c.method === 'PUT')).toHaveLength(0);
   });
 
@@ -265,7 +265,7 @@ describe('the variants page', () => {
           : json({ query: 'c.1208G>A', candidates: [candidate], warnings: [], steps: [] }),
       );
       await flushPromises();
-      expect(wrapper.find('.candidate').exists()).toBe(false);
+      expect(wrapper.find('ol[aria-label="Candidates"] > li').exists()).toBe(false);
       expect(wrapper.find('[role="alert"]').exists()).toBe(false);
       expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined();
     },

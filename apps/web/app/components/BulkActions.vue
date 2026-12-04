@@ -4,9 +4,9 @@ import { useElementSize, useIntersectionObserver } from '@vueuse/core';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useApi } from '../api/client';
 import { useAction } from '../composables/request';
-import ConfirmDialog from './ConfirmDialog.vue';
+import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
 import PrincipalPicker from './PrincipalPicker.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 /**
  * Bulk actions on the selected annotations: delete and restore, share and
@@ -209,16 +209,16 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
   <section
     v-if="ids.length > 0 || result"
     ref="bar"
-    class="bulk card"
-    :class="{ compact }"
+    class="sticky top-0 z-10 my-3 rounded-box border border-base-300 bg-base-100 px-4 shadow-md"
+    :class="compact ? 'py-2' : 'py-3.5'"
     aria-label="Bulk actions"
   >
-    <div v-if="ids.length > 0" class="row">
+    <div v-if="ids.length > 0" class="flex flex-wrap items-end gap-x-3 gap-y-2">
       <strong>{{ count }} selected</strong>
       <button
         v-if="deleted"
         type="button"
-        class="primary"
+        class="btn btn-primary"
         :disabled="action.busy.value"
         @click="restore(ids)"
       >
@@ -231,18 +231,20 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           action="Delete"
           @confirm="remove"
         >
-          <button type="button" class="danger" :disabled="action.busy.value">Delete</button>
+          <button type="button" class="btn btn-soft btn-error" :disabled="action.busy.value">
+            Delete
+          </button>
         </ConfirmDialog>
-        <button type="button" :disabled="action.busy.value" @click="exportAs('jsonld')">
+        <button class="btn" type="button" :disabled="action.busy.value" @click="exportAs('jsonld')">
           Export JSON-LD
         </button>
-        <button type="button" :disabled="action.busy.value" @click="exportAs('tsv')">
+        <button class="btn" type="button" :disabled="action.busy.value" @click="exportAs('tsv')">
           Export TSV
         </button>
         <button
           v-if="stuck"
           type="button"
-          class="link more"
+          class="link link-primary ml-auto"
           :aria-expanded="expanded"
           @click="expanded = !expanded"
         >
@@ -250,20 +252,29 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
         </button>
       </template>
     </div>
-    <div v-if="ids.length > 0 && !deleted" v-show="!compact" class="rest">
-      <div class="row" role="group" aria-label="Sharing">
-        <label class="field">
+    <div v-if="ids.length > 0 && !deleted" v-show="!compact" class="mt-2 grid gap-2">
+      <div class="flex flex-wrap items-end gap-x-3 gap-y-2" role="group" aria-label="Sharing">
+        <label class="flex flex-col gap-1 text-sm text-muted">
           Group
-          <select v-model="target" aria-label="Group to share with">
+          <select v-model="target" class="select" aria-label="Group to share with">
             <option value="" disabled>choose…</option>
             <option v-for="g in groups" :key="g.id" :value="g.id">{{ g.name }}</option>
           </select>
         </label>
-        <label class="inline"> <input v-model="allowEdit" type="checkbox" /> may edit </label>
-        <button type="button" :disabled="!target || action.busy.value" @click="share">Share</button>
-        <label class="field">
+        <label class="flex items-center gap-1.5 self-center text-sm">
+          <input
+            v-model="allowEdit"
+            class="checkbox checkbox-sm checkbox-primary"
+            type="checkbox"
+          />
+          may edit
+        </label>
+        <button class="btn" type="button" :disabled="!target || action.busy.value" @click="share">
+          Share
+        </button>
+        <label class="flex flex-col gap-1 text-sm text-muted">
           Move from
-          <select v-model="from" aria-label="Group to move from">
+          <select v-model="from" class="select" aria-label="Group to move from">
             <option value="" disabled>choose…</option>
             <option v-for="g in groups" :key="g.id" :value="g.id" :disabled="g.id === target">
               {{ g.name }}
@@ -271,6 +282,7 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           </select>
         </label>
         <button
+          class="btn"
           type="button"
           :disabled="!target || !from || from === target || action.busy.value"
           @click="move"
@@ -278,12 +290,13 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           Move
         </button>
       </div>
-      <div class="row" role="group" aria-label="Tagging">
-        <label class="field">
+      <div class="flex flex-wrap items-end gap-x-3 gap-y-2" role="group" aria-label="Tagging">
+        <label class="flex flex-col gap-1 text-sm text-muted">
           Tags
-          <input v-model="tagText" type="text" placeholder="review, batch 3" />
+          <input v-model="tagText" class="input" type="text" placeholder="review, batch 3" />
         </label>
         <button
+          class="btn"
           type="button"
           :disabled="tagList.length === 0 || action.busy.value"
           @click="tags('add')"
@@ -291,6 +304,7 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           Add tags
         </button>
         <button
+          class="btn"
           type="button"
           :disabled="tagList.length === 0 || action.busy.value"
           @click="tags('remove')"
@@ -298,20 +312,25 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           Remove tags
         </button>
       </div>
-      <div class="row" role="group" aria-label="Term replacement">
-        <label class="field">
+      <div
+        class="flex flex-wrap items-end gap-x-3 gap-y-2"
+        role="group"
+        aria-label="Term replacement"
+      >
+        <label class="flex flex-col gap-1 text-sm text-muted">
           Replace term
-          <input v-model="termFrom" type="text" placeholder="HP:0000000" />
+          <input v-model="termFrom" class="input" type="text" placeholder="HP:0000000" />
         </label>
-        <label class="field">
+        <label class="flex flex-col gap-1 text-sm text-muted">
           with
-          <input v-model="termTo" type="text" placeholder="HP:0000000" />
+          <input v-model="termTo" class="input" type="text" placeholder="HP:0000000" />
         </label>
-        <label class="field">
+        <label class="flex flex-col gap-1 text-sm text-muted">
           Label (if not loaded)
-          <input v-model="termLabel" type="text" />
+          <input v-model="termLabel" class="input" type="text" />
         </label>
         <button
+          class="btn"
           type="button"
           :disabled="!termFrom.trim() || !termTo.trim() || action.busy.value"
           @click="replaceTerm"
@@ -319,7 +338,12 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           Replace
         </button>
       </div>
-      <div v-if="admin" class="row" role="group" aria-label="Transfer">
+      <div
+        v-if="admin"
+        class="flex flex-wrap items-end gap-x-3 gap-y-2"
+        role="group"
+        aria-label="Transfer"
+      >
         <PrincipalPicker
           label="Transfer to"
           placeholder="Name or email"
@@ -335,16 +359,17 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           action="Transfer"
           @confirm="transfer"
         >
-          <button type="button" class="danger" :disabled="action.busy.value">
+          <button type="button" class="btn btn-soft btn-error" :disabled="action.busy.value">
             Transfer to {{ newOwner.name }}
           </button>
         </ConfirmDialog>
       </div>
     </div>
-    <p v-if="result" class="row" role="status">
+    <p v-if="result" class="mt-2 mb-0 flex flex-wrap items-end gap-x-3 gap-y-2" role="status">
       <span>{{ summary }}</span>
       <button
         v-if="undoable.length > 0"
+        class="btn"
         type="button"
         :disabled="action.busy.value"
         @click="restore(undoable)"
@@ -356,44 +381,3 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
   </section>
   <div v-if="spacer > 0" :style="{ height: `${spacer}px` }" aria-hidden="true"></div>
 </template>
-
-<style scoped>
-.bulk {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: var(--bg);
-  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
-}
-
-.bulk.compact {
-  padding-block: 0.5rem;
-}
-
-.more {
-  margin-left: auto;
-}
-
-.rest {
-  margin-top: 0.5rem;
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 0.5rem 0.8rem;
-  margin: 0;
-}
-
-.row + .row,
-.rest + .row {
-  margin-top: 0.5rem;
-}
-
-.inline {
-  display: flex;
-  align-items: center;
-  gap: 0.3rem;
-}
-</style>

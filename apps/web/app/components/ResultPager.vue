@@ -9,16 +9,22 @@ const to = computed(() => Math.min(props.offset + props.limit, props.total));
 </script>
 
 <template>
-  <div class="pager">
-    <span class="muted">{{ from }}–{{ to }} of {{ total }}</span>
+  <div class="my-3 flex items-center gap-3">
+    <span class="text-muted">{{ from }}–{{ to }} of {{ total }}</span>
     <button
       type="button"
+      class="btn"
       :disabled="offset === 0"
       @click="emit('change', Math.max(0, offset - limit))"
     >
       Previous
     </button>
-    <button type="button" :disabled="to >= total" @click="emit('change', offset + limit)">
+    <button
+      type="button"
+      class="btn"
+      :disabled="to >= total"
+      @click="emit('change', offset + limit)"
+    >
       Next
     </button>
   </div>

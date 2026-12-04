@@ -103,11 +103,11 @@ async function addEmail(): Promise<void> {
 </script>
 
 <template>
-  <section v-if="account" class="account-settings">
+  <section v-if="account">
     <h2>Sign-in</h2>
     <p
       v-if="message"
-      :class="['notice', { error: message.error }]"
+      :class="['alert alert-soft my-3', message.error ? 'alert-error' : 'alert-info']"
       :role="message.error ? 'alert' : 'status'"
     >
       {{ message.text }}
@@ -117,22 +117,28 @@ async function addEmail(): Promise<void> {
       >.
     </p>
 
-    <form v-if="account.login" @submit.prevent="changePassword">
+    <form
+      v-if="account.login"
+      class="grid max-w-sm justify-items-start gap-2"
+      @submit.prevent="changePassword"
+    >
       <h3>Change password</h3>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Current password
         <input
           v-model="current"
+          class="input"
           name="current"
           type="password"
           autocomplete="current-password"
           required
         />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         New password (at least 10 characters)
         <input
           v-model="next"
+          class="input"
           name="next"
           type="password"
           autocomplete="new-password"
@@ -140,24 +146,30 @@ async function addEmail(): Promise<void> {
           required
         />
       </label>
-      <button type="submit" :disabled="busy">Change password</button>
+      <button class="btn" type="submit" :disabled="busy">Change password</button>
     </form>
 
     <template v-if="account.providers.length">
       <h3>Connected accounts</h3>
       <ul v-if="account.links.length">
         <li v-for="l in account.links" :key="l.provider">
-          {{ l.label }} <span v-if="l.email" class="muted">({{ l.email }})</span>
-          <button type="button" class="link" :disabled="busy" @click="disconnect(l.provider)">
+          {{ l.label }} <span v-if="l.email" class="text-muted">({{ l.email }})</span>
+          <button
+            type="button"
+            class="link link-primary"
+            :disabled="busy"
+            @click="disconnect(l.provider)"
+          >
             Disconnect
           </button>
         </li>
       </ul>
-      <p v-else class="muted">No other accounts are connected.</p>
-      <label v-if="account.login" class="field">
+      <p v-else class="text-muted">No other accounts are connected.</p>
+      <label v-if="account.login" class="flex flex-col gap-1 text-sm text-muted">
         Your password, to connect or disconnect
         <input
           v-model="linkPassword"
+          class="input"
           name="link-password"
           type="password"
           autocomplete="current-password"
@@ -169,6 +181,7 @@ async function addEmail(): Promise<void> {
             (x) => !account!.links.some((l) => l.provider === x.id),
           )"
           :key="p.id"
+          class="btn"
           type="button"
           :disabled="busy"
           @click="connect(p.id)"
@@ -182,13 +195,13 @@ async function addEmail(): Promise<void> {
     <ul v-if="account.emails.length">
       <li v-for="e in account.emails" :key="e.email">
         {{ e.email }}
-        <span class="muted">{{
+        <span class="text-muted">{{
           e.primary ? '(primary)' : e.verified ? '(verified)' : '(not verified)'
         }}</span>
         <button
           v-if="e.verified && !e.primary"
           type="button"
-          class="link"
+          class="link link-primary"
           :disabled="busy"
           @click="act('/idp/emails/primary', { email: e.email }, 'Primary address changed.')"
         >
@@ -197,7 +210,7 @@ async function addEmail(): Promise<void> {
         <button
           v-if="!e.primary"
           type="button"
-          class="link"
+          class="link link-primary"
           :disabled="busy"
           @click="act('/idp/emails/remove', { email: e.email }, 'Address removed.')"
         >
@@ -205,14 +218,25 @@ async function addEmail(): Promise<void> {
         </button>
       </li>
     </ul>
-    <p v-else class="muted">No addresses yet.</p>
-    <form v-if="account.mail" @submit.prevent="addEmail">
-      <label class="field">
+    <p v-else class="text-muted">No addresses yet.</p>
+    <form
+      v-if="account.mail"
+      class="grid max-w-sm justify-items-start gap-2"
+      @submit.prevent="addEmail"
+    >
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Add an address
-        <input v-model="newEmail" name="new-email" type="email" autocomplete="email" required />
+        <input
+          v-model="newEmail"
+          class="input"
+          name="new-email"
+          type="email"
+          autocomplete="email"
+          required
+        />
       </label>
-      <button type="submit" :disabled="busy">Send a verification link</button>
+      <button class="btn" type="submit" :disabled="busy">Send a verification link</button>
     </form>
-    <p v-else class="muted">This server cannot send mail, so addresses cannot be added.</p>
+    <p v-else class="text-muted">This server cannot send mail, so addresses cannot be added.</p>
   </section>
 </template>

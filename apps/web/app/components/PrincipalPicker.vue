@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { listbox, option } from '@anncur/ui/classes';
 import type { PrincipalRef } from '@anncur/api-client';
 import {
   AutocompleteContent,
@@ -94,66 +95,33 @@ async function pick(event: Event, principal: PrincipalRef): Promise<void> {
     ignore-filter
     @update:open="wanted = $event"
   >
-    <div class="picker">
-      <label class="field">
+    <div class="relative flex flex-wrap items-end gap-2">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         {{ label }}
-        <AutocompleteInput type="search" :placeholder="placeholder" v-bind="closedList" />
+        <AutocompleteInput
+          class="input"
+          type="search"
+          :placeholder="placeholder"
+          v-bind="closedList"
+        />
       </label>
-      <AutocompleteContent class="candidates" :aria-label="`${label}: matches`">
+      <AutocompleteContent :class="listbox" :aria-label="`${label}: matches`">
         <AutocompleteItem
           v-for="candidate in candidates"
           :key="candidate.id"
           :value="candidate.id"
           :text-value="nameOf(candidate)"
           :disabled="busy"
-          class="candidate"
+          :class="option"
           @select="pick($event, candidate)"
         >
           <slot :principal="candidate">{{ candidate.name ?? candidate.id }}</slot>
         </AutocompleteItem>
       </AutocompleteContent>
-      <span v-if="failed" class="muted">The search failed; try again.</span>
-      <span v-else-if="typed && !searching && candidates.length === 0" class="muted">
+      <span v-if="failed" class="text-muted">The search failed; try again.</span>
+      <span v-else-if="typed && !searching && candidates.length === 0" class="text-muted">
         {{ noMatch }}
       </span>
     </div>
   </AutocompleteRoot>
 </template>
-
-<style scoped>
-.picker {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  align-items: end;
-}
-
-.picker :deep(.candidates) {
-  position: absolute;
-  z-index: 10;
-  top: 100%;
-  left: 0;
-  min-width: 16rem;
-  margin: 0.1rem 0 0;
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  max-height: 16rem;
-  overflow-y: auto;
-}
-
-.picker :deep(.candidate) {
-  padding: 0.3rem 0.6rem;
-  cursor: pointer;
-}
-
-.picker :deep(.candidate[data-highlighted]) {
-  background: var(--panel);
-}
-
-.picker :deep(.candidate[data-disabled]) {
-  color: var(--muted);
-  cursor: default;
-}
-</style>

@@ -143,7 +143,7 @@ describe('the sign-in page of the embedded issuer', () => {
     );
     const wrapper = mountLogin();
     await flushPromises();
-    const hrefs = wrapper.findAll('a.button').map((a) => a.attributes('href'));
+    const hrefs = wrapper.findAll('a[href^="/oidc/"]').map((a) => a.attributes('href'));
     expect(hrefs).toEqual([
       `/oidc/interaction/${UID}/upstream/google`,
       `/oidc/interaction/${UID}/upstream/github`,
@@ -174,7 +174,7 @@ describe('the sign-in page of the embedded issuer', () => {
     const wrapper = mountLogin();
     await flushPromises();
     expect(wrapper.find('[role=status]').text()).toContain('owner@example.org');
-    expect(wrapper.find('a.button').exists()).toBe(false);
+    expect(wrapper.find('a[href^="/oidc/"]').exists()).toBe(false);
     await fill(wrapper, 'owner@example.org', 'a long password');
     const posted = interactionCalls()[0]?.[1];
     expect(JSON.parse(posted?.body as string)).toEqual({

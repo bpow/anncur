@@ -133,25 +133,26 @@ async function cancel(): Promise<void> {
 <template>
   <section>
     <h1>Sign in</h1>
-    <p v-if="!uid" class="notice error" role="alert">
+    <p v-if="!uid" class="alert alert-soft alert-error my-3" role="alert">
       This page is part of signing in. Open the application and sign in from there.
     </p>
-    <p v-else-if="expired" class="notice error" role="alert">
+    <p v-else-if="expired" class="alert alert-soft alert-error my-3" role="alert">
       This sign-in has expired or was not started in this browser. Close this window and sign in
       again.
     </p>
     <form v-else @submit.prevent="submit">
-      <p v-if="error || upstreamError" class="notice error" role="alert">
+      <p v-if="error || upstreamError" class="alert alert-soft alert-error my-3" role="alert">
         {{ error ?? upstreamError }}
       </p>
-      <p v-if="pendingLabel" class="notice" role="status">
+      <p v-if="pendingLabel" class="alert alert-soft alert-info my-3" role="status">
         An account with {{ pendingEmail }} already exists. Sign in to it to connect your
         {{ pendingLabel }} account; nothing is connected until you do.
       </p>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Email or user name
         <input
           v-model="login"
+          class="input"
           name="login"
           type="text"
           autocomplete="username"
@@ -161,10 +162,11 @@ async function cancel(): Promise<void> {
           :disabled="busy"
         />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Password
         <input
           v-model="password"
+          class="input"
           name="password"
           type="password"
           autocomplete="current-password"
@@ -172,13 +174,15 @@ async function cancel(): Promise<void> {
           :disabled="busy"
         />
       </label>
-      <div class="actions">
-        <button type="submit" class="primary" :disabled="busy">Sign in</button>
-        <button type="button" class="link" :disabled="busy" @click="cancel">Cancel</button>
+      <div class="flex items-center gap-3">
+        <button type="submit" class="btn btn-primary" :disabled="busy">Sign in</button>
+        <button type="button" class="link link-primary" :disabled="busy" @click="cancel">
+          Cancel
+        </button>
       </div>
-      <ul v-if="providers.length && !pendingLabel" class="providers">
+      <ul v-if="providers.length && !pendingLabel" class="flex flex-col gap-2">
         <li v-for="p in providers" :key="p.id">
-          <a class="button" :href="`/oidc/interaction/${uid}/upstream/${p.id}`"
+          <a class="btn w-full" :href="`/oidc/interaction/${uid}/upstream/${p.id}`"
             >Sign in with {{ p.label }}</a
           >
         </li>

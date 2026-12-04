@@ -4,7 +4,7 @@ import { NuxtLink } from '#components';
 import { definePageMeta, navigateTo, useRoute } from '#imports';
 import { useApi } from '../../api/client';
 import ResultPager from '../../components/ResultPager.vue';
-import ProblemAlert from '../../components/ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import { useAuth } from '../../composables/auth';
 import { useAction, useRequest } from '../../composables/request';
 
@@ -51,19 +51,19 @@ async function createGroup(): Promise<void> {
 <template>
   <section>
     <h1>Groups</h1>
-    <p class="muted">
+    <p class="text-muted">
       {{ auth.isAdmin.value ? 'Every group on this instance.' : 'The groups you belong to.' }}
     </p>
-    <form class="inline" @submit.prevent="search">
-      <label class="field">
+    <form class="my-3 flex flex-wrap items-end gap-2" @submit.prevent="search">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Name
-        <input v-model="draft" type="search" />
+        <input v-model="draft" class="input" type="search" />
       </label>
-      <button type="submit">Search</button>
+      <button class="btn" type="submit">Search</button>
     </form>
     <ProblemAlert :problem="groups.problem.value" />
     <template v-if="groups.data.value">
-      <table>
+      <table class="table table-sm">
         <thead>
           <tr>
             <th>Name</th>
@@ -77,12 +77,12 @@ async function createGroup(): Promise<void> {
             <td>
               <NuxtLink :to="`/groups/${group.id}`">{{ group.name }}</NuxtLink>
             </td>
-            <td class="muted">{{ group.description ?? '' }}</td>
+            <td class="text-muted">{{ group.description ?? '' }}</td>
             <td>{{ group.memberCount ?? '' }}</td>
             <td>{{ group.role ?? '' }}</td>
           </tr>
           <tr v-if="groups.data.value.items.length === 0">
-            <td colspan="4" class="muted">No groups.</td>
+            <td colspan="4" class="text-muted">No groups.</td>
           </tr>
         </tbody>
       </table>
@@ -93,19 +93,19 @@ async function createGroup(): Promise<void> {
         @change="page"
       />
     </template>
-    <p v-else-if="groups.pending.value" class="muted">Loading…</p>
+    <p v-else-if="groups.pending.value" class="text-muted">Loading…</p>
 
     <h2>New group</h2>
-    <form class="inline" @submit.prevent="createGroup">
-      <label class="field">
+    <form class="my-3 flex flex-wrap items-end gap-2" @submit.prevent="createGroup">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Name
-        <input v-model="newName" type="text" required />
+        <input v-model="newName" class="input" type="text" required />
       </label>
-      <label class="field">
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Description
-        <input v-model="newDescription" type="text" />
+        <input v-model="newDescription" class="input" type="text" />
       </label>
-      <button type="submit" class="primary" :disabled="create.busy.value">Create</button>
+      <button type="submit" class="btn btn-primary" :disabled="create.busy.value">Create</button>
     </form>
     <ProblemAlert :problem="create.problem.value" />
   </section>

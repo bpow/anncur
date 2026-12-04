@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 import { useApi } from '../api/client';
 import { useAction, useRequest } from '../composables/request';
 import PrincipalPicker from './PrincipalPicker.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const props = defineProps<{
   annotationId: string;
@@ -77,9 +77,9 @@ const has = (entries: AclEntry[] | null, id: string, permission: Permission): bo
 </script>
 
 <template>
-  <section class="sharing">
+  <section>
     <ProblemAlert :problem="acl.problem.value ?? action.problem.value" />
-    <table v-if="acl.data.value">
+    <table v-if="acl.data.value" class="table table-sm">
       <thead>
         <tr>
           <th>Principal</th>
@@ -90,11 +90,14 @@ const has = (entries: AclEntry[] | null, id: string, permission: Permission): bo
         <tr v-for="row in rows" :key="row.principal.id">
           <td>
             {{ nameOf(row.principal) }}
-            <span class="badge">{{ row.principal.kind }}</span>
-            <span v-if="row.principal.id === creatorId" class="badge">creator</span>
+            <span class="badge badge-sm badge-ghost">{{ row.principal.kind }}</span>
+            <span v-if="row.principal.id === creatorId" class="badge badge-sm badge-ghost"
+              >creator</span
+            >
           </td>
           <td v-for="permission in PERMISSIONS" :key="permission">
             <input
+              class="checkbox checkbox-sm checkbox-primary"
               type="checkbox"
               :aria-label="`${permission} for ${nameOf(row.principal)}`"
               :checked="has(acl.data.value, row.principal.id, permission)"
@@ -107,7 +110,7 @@ const has = (entries: AclEntry[] | null, id: string, permission: Permission): bo
         </tr>
       </tbody>
     </table>
-    <p v-else-if="acl.pending.value" class="muted">Loading permissions…</p>
+    <p v-else-if="acl.pending.value" class="text-muted">Loading permissions…</p>
 
     <PrincipalPicker
       label="Share with"
@@ -118,7 +121,7 @@ const has = (entries: AclEntry[] | null, id: string, permission: Permission): bo
       :add="share"
     >
       <template #default="{ principal }">
-        {{ nameOf(principal) }} <span class="badge">{{ principal.kind }}</span>
+        {{ nameOf(principal) }} <span class="badge badge-sm badge-ghost">{{ principal.kind }}</span>
       </template>
     </PrincipalPicker>
   </section>

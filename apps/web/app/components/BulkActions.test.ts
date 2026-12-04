@@ -85,7 +85,7 @@ describe('BulkActions', () => {
     await button(wrapper, 'Delete').trigger('click');
     await flushPromises();
     const confirm = [...document.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Delete' && b.closest('.confirm'),
+      (b) => b.textContent?.trim() === 'Delete' && b.closest('[role="alertdialog"]'),
     );
     confirm!.click();
     await flushPromises();
@@ -103,7 +103,7 @@ describe('BulkActions', () => {
       await button(wrapper, 'Delete').trigger('click');
       await flushPromises();
       [...document.querySelectorAll('button')]
-        .find((b) => b.textContent?.trim() === 'Delete' && b.closest('.confirm'))!
+        .find((b) => b.textContent?.trim() === 'Delete' && b.closest('[role="alertdialog"]'))!
         .click();
       await flushPromises();
     };

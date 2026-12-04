@@ -26,16 +26,17 @@ async function submit(): Promise<void> {
 <template>
   <section>
     <h1>Forgot your password</h1>
-    <p v-if="sent" class="notice" role="status">
+    <p v-if="sent" class="alert alert-soft alert-info my-3" role="status">
       If an account has that address, a message with a link to choose a new password is on its way.
       The link works once, for an hour.
     </p>
     <form v-else @submit.prevent="submit">
-      <p v-if="error" class="notice error" role="alert">{{ error }}</p>
-      <label class="field">
+      <p v-if="error" class="alert alert-soft alert-error my-3" role="alert">{{ error }}</p>
+      <label class="flex flex-col gap-1 text-sm text-muted">
         Your email address
         <input
           v-model="email"
+          class="input"
           name="email"
           type="email"
           autocomplete="email"
@@ -43,8 +44,8 @@ async function submit(): Promise<void> {
           :disabled="busy"
         />
       </label>
-      <div class="actions">
-        <button type="submit" class="primary" :disabled="busy">Send the link</button>
+      <div class="flex items-center gap-3">
+        <button type="submit" class="btn btn-primary" :disabled="busy">Send the link</button>
       </div>
     </form>
   </section>

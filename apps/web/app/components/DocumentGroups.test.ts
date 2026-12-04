@@ -83,7 +83,7 @@ describe('DocumentGroups', () => {
     expect(text).toContain('3 annotations');
     expect(text).toContain('Without a document');
     expect(text).toContain('1 annotation');
-    const trigger = wrapper.find('button.disclosure');
+    const trigger = wrapper.find('button[aria-expanded]');
     expect(trigger.attributes('aria-expanded')).toBe('false');
     await trigger.trigger('click');
     expect(wrapper.emitted('open')).toEqual([[DOC, true]]);
@@ -118,7 +118,7 @@ describe('DocumentGroups', () => {
     expect(wrapper.find('[inert]').exists()).toBe(false);
     slow.close();
     await wrapper.setProps({ query: { tag: 'other' } });
-    expect(wrapper.find('button.disclosure').element.closest('[inert]')).not.toBeNull();
+    expect(wrapper.find('button[aria-expanded]').element.closest('[inert]')).not.toBeNull();
     slow.open();
     await flushPromises();
     expect(wrapper.find('[inert]').exists()).toBe(false);
@@ -129,7 +129,7 @@ describe('DocumentGroups', () => {
     const wrapper = mountGroups(new Set([DOC]));
     await flushPromises();
     await wrapper
-      .find('.group')
+      .find('section')
       .findAll('button')
       .find((b) => b.text() === 'Next')!
       .trigger('click');
