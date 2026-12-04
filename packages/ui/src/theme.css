@@ -1,0 +1,115 @@
+/*
+ * The shared theme (ADR 0047): daisyUI's components, in a light and a dark theme that follow the
+ * browser's colour scheme. The colours are the sidebar's, chosen for contrast: text at 4.5:1 on
+ * every surface, and the edges that identify a control at 3:1.
+ *
+ * Each app imports this after Tailwind (`@import 'tailwindcss'`), and tells Tailwind to scan this
+ * package's source (`@source`), since each scans only its own.
+ */
+@plugin 'daisyui' {
+  themes: false;
+  logs: false;
+}
+
+@plugin 'daisyui/theme' {
+  name: 'anncur-light';
+  default: true;
+  color-scheme: light;
+  --color-base-100: #ffffff;
+  --color-base-200: #eef1f4;
+  --color-base-300: #c4c9cf;
+  --color-base-content: #1a1d21;
+  --color-primary: #1f4fb8;
+  --color-primary-content: #ffffff;
+  --color-secondary: #4a515b;
+  --color-secondary-content: #ffffff;
+  --color-accent: #1f4fb8;
+  --color-accent-content: #ffffff;
+  --color-neutral: #2b3036;
+  --color-neutral-content: #ffffff;
+  --color-info: #1f4fb8;
+  --color-info-content: #ffffff;
+  --color-success: #1a6f35;
+  --color-success-content: #ffffff;
+  --color-warning: #8a5a00;
+  --color-warning-content: #ffffff;
+  --color-error: #a3160d;
+  --color-error-content: #ffffff;
+  --radius-selector: 0.25rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.375rem;
+  --size-selector: 0.2rem;
+  --size-field: 0.2rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+@plugin 'daisyui/theme' {
+  name: 'anncur-dark';
+  prefersdark: true;
+  color-scheme: dark;
+  --color-base-100: #1a1d21;
+  --color-base-200: #262b31;
+  --color-base-300: #4a515a;
+  --color-base-content: #e8eaed;
+  --color-primary: #8fb0ff;
+  --color-primary-content: #0d1a33;
+  --color-secondary: #b3bbc5;
+  --color-secondary-content: #1a1d21;
+  --color-accent: #8fb0ff;
+  --color-accent-content: #0d1a33;
+  --color-neutral: #d5d9de;
+  --color-neutral-content: #1a1d21;
+  --color-info: #8fb0ff;
+  --color-info-content: #0d1a33;
+  --color-success: #5fd38d;
+  --color-success-content: #062b14;
+  --color-warning: #ffc466;
+  --color-warning-content: #2b1a00;
+  --color-error: #ff9e96;
+  --color-error-content: #2a0300;
+  --radius-selector: 0.25rem;
+  --radius-field: 0.25rem;
+  --radius-box: 0.375rem;
+  --size-selector: 0.2rem;
+  --size-field: 0.2rem;
+  --border: 1px;
+  --depth: 0;
+  --noise: 0;
+}
+
+/*
+ * Two colours daisyUI has no name for: secondary text at 4.5:1 on every surface (`text-muted`),
+ * and the edge that identifies a control at 3:1 (`border-control`). They follow the theme's
+ * color-scheme.
+ */
+@theme {
+  --color-muted: light-dark(#4a515b, #b3bbc5);
+  --color-control: light-dark(#7b838d, #8a939e);
+  --color-highlight: light-dark(#c99a00, #d4a72c);
+}
+
+/*
+ * daisyUI draws the edges of fields and plain buttons at 20% of the text colour, fainter than
+ * 3:1. Outside any layer, so that these beat daisyUI's own rules, which are all layered.
+ */
+:is(.input, .select, .textarea):not(:focus, :focus-within) {
+  --input-color: var(--color-control);
+}
+
+.btn:not(.btn-ghost, .btn-link) {
+  --btn-border: var(--btn-color, var(--color-control));
+}
+
+/* daisyUI styles a disabled `btn` but not a disabled `link`: the apps use both for buttons. */
+.link:is(:disabled, [disabled]) {
+  color: var(--color-muted);
+  text-decoration-line: none;
+  cursor: default;
+}
+
+/* daisyUI draws table headings at 60% of the text colour, under 4.5:1. */
+.table :where(thead, tfoot) {
+  color: var(--color-muted);
+}

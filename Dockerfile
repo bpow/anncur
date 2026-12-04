@@ -23,6 +23,7 @@ COPY packages/model/package.json packages/model/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/extract/package.json packages/extract/
 COPY packages/guest/package.json packages/guest/
+COPY packages/ui/package.json packages/ui/
 COPY apps/api/package.json apps/api/
 COPY apps/sidebar/package.json apps/sidebar/
 COPY apps/pdf-viewer/package.json apps/pdf-viewer/

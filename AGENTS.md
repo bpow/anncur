@@ -20,7 +20,7 @@ just dev                             # API, sidebar, PDF viewer and site on one 
 - `pnpm test` — vitest across the workspace (projects: `node`, plus `apps/sidebar` and `apps/web` with happy-dom).
 - Single test file: `pnpm vitest run apps/api/src/routes/search.test.ts`; single test: add `-t "name"`. Single project: `pnpm vitest run --project node`.
 - Server suites (`apps/api/src/**/*.test.ts` using `src/test/harness.ts`) need `DATABASE_URL`; each creates and drops a scratch database. **Without `DATABASE_URL` they skip silently** — a green run without it does not cover the server.
-- `pnpm build` (`tsc -b`) — workspace packages are consumed through their `dist/`, so rebuild after changing `packages/*` before running dependents outside vitest.
+- `pnpm build` (`tsc -b`) — workspace packages are consumed through their `dist/`, so rebuild after changing `packages/*` before running dependents outside vitest. The exception is `packages/ui`, which the apps compile from source (ADR 0047).
 - Browser suites (Playwright, separate from `pnpm check`): `pnpm --filter @anncur/guest test:browser`, `pnpm --filter @anncur/guest trial` (anchoring corpus), `pnpm --filter @anncur/extension test:browser`, `pnpm --filter @anncur/sidebar e2e` / `e2e:guest`, `pnpm --filter @anncur/web e2e`. Set `E2E_AUTH=embedded` to run without Zitadel.
 - Without Zitadel: `AUTH_MODE=embedded` (plus `AUTH_SECRET`, `PUBLIC_URL`), then `pnpm --filter @anncur/api account create --login you@example.org --admin` (ADR 0028).
 
