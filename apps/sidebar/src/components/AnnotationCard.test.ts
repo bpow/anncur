@@ -9,6 +9,7 @@ import { setUserManagerFactory, useAuthStore } from '../auth/store';
 import { forgetCurrentUser } from '../current-user';
 import { GUEST_KEY } from '../guest';
 import { createFakeGuest } from '../guest/fake';
+import { markdownLoaded } from '../util/lazy-markdown';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 import { installFakeApi, json, type FakeApi } from '../test/fake-api';
@@ -101,7 +102,8 @@ describe('AnnotationCard', () => {
     store.upsert(fact, PAGE);
   });
 
-  it('renders the comment as Markdown, escaping raw HTML', () => {
+  it('renders the comment as Markdown, escaping raw HTML', async () => {
+    await markdownLoaded;
     const note = annotation(7, {
       type: 'TextualBody',
       value: '**Proband** has <b>no</b> [notes](https://example.org/n)',

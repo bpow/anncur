@@ -8,7 +8,7 @@ import {
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { TooltipProvider } from 'reka-ui';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { h } from 'vue';
 import { forgetCurrentUser } from '../current-user';
 import { GUEST_KEY } from '../guest';
@@ -116,6 +116,9 @@ const mountReview = () =>
   });
 
 describe('BatchReview', () => {
+  // The editor loads when first shown; loaded ahead, it appears within a flush.
+  beforeAll(() => import('./AnnotationEditor.vue'));
+
   it("shows a group's pending batch on the page, a fact under its individual", async () => {
     const wrapper = mountReview();
     await flushPromises();
@@ -165,6 +168,7 @@ describe('BatchReview', () => {
       .findAll('button')
       .find((b) => b.text() === 'Review and save')!
       .trigger('click');
+    await flushPromises();
     expect(fact.find('.chip').attributes('title')).toBe('II-1, a boy of 12');
   });
 
@@ -214,6 +218,7 @@ describe('BatchReview', () => {
       .findAll('button')
       .find((b) => b.text() === 'Review and save')!
       .trigger('click');
+    await flushPromises();
     await fact.find('form').trigger('submit');
     await flushPromises();
     const accept = api.calls.find((c) => c.url.pathname.endsWith('/accept'));
@@ -251,6 +256,7 @@ describe('BatchReview', () => {
       .findAll('button')
       .find((b) => b.text() === 'Review and save')!
       .trigger('click');
+    await flushPromises();
     await fact.find('button.remove').trigger('click');
     await fact.find('select[name="individuals"]').setValue('_:i2');
     await fact.find('form').trigger('submit');
@@ -282,6 +288,7 @@ describe('BatchReview', () => {
       .findAll('button')
       .find((b) => b.text() === 'Review and save')!
       .trigger('click');
+    await flushPromises();
     await fact.find('button.remove').trigger('click');
     await fact.find('select[name="individuals"]').setValue(saved);
     await fact.find('form').trigger('submit');

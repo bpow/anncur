@@ -1,13 +1,10 @@
 /**
- * The body profile registry on the client side (ADR 0016): the same
- * `ProfileRegistry` the server uses, compiled with Ajv from the schemas the
- * server lists, plus the field list an editor is built from.
+ * Body profiles on the client side (ADR 0016): the profiles the server lists
+ * and the field list an editor is built from. The registry that validates
+ * against them is in `registry.ts`.
  */
 import type { BodyProfile as ApiBodyProfile } from '@anncur/api-client';
 import {
-  addAnnotationFormats,
-  addProfileKeywords,
-  ProfileRegistry,
   type BodyProfile,
   isDerived,
   type AnnotationLink,
@@ -15,8 +12,6 @@ import {
   type OntologyLookup,
   type FieldLookup,
 } from '@anncur/model';
-import { Ajv2020 } from 'ajv/dist/2020.js';
-import addFormats from 'ajv-formats';
 
 export function toModelProfile(profile: ApiBodyProfile): BodyProfile {
   return {
@@ -26,14 +21,6 @@ export function toModelProfile(profile: ApiBodyProfile): BodyProfile {
     ...(profile.defaultPurpose !== undefined ? { defaultPurpose: profile.defaultPurpose } : {}),
     schema: profile.schema,
   };
-}
-
-export function createRegistry(profiles: Iterable<BodyProfile>): ProfileRegistry {
-  const ajv = new Ajv2020({ allErrors: true, strict: false });
-  addFormats(ajv);
-  addAnnotationFormats(ajv);
-  addProfileKeywords(ajv);
-  return new ProfileRegistry(ajv, profiles);
 }
 
 /** A term-list item: a picked ontology term, or text that matched none (no `id`). */

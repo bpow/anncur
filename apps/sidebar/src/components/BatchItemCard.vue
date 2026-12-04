@@ -5,7 +5,7 @@ import { computed, ref } from 'vue';
 import type { AnnotationDraft } from '../api/annotations';
 import { useGuest } from '../guest';
 import { draftOf, useBatchesStore, type ReviewItem } from '../stores/batches';
-import AnnotationEditor from './AnnotationEditor.vue';
+import { AnnotationEditor } from './lazy';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import StructuredBodyView from './StructuredBodyView.vue';
 

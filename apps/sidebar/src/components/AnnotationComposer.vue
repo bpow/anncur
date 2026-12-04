@@ -5,7 +5,7 @@ import { toProblem, type Problem } from '@anncur/api-client';
 import { useGuest } from '../guest';
 import { usePostAnnotation } from '../post-annotation';
 import { useAnnotationsStore } from '../stores/annotations';
-import AnnotationEditor from './AnnotationEditor.vue';
+import { AnnotationEditor } from './lazy';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const guest = useGuest();
