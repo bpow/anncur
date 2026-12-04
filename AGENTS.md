@@ -38,12 +38,16 @@ just dev                             # API, sidebar, PDF viewer and site on one 
 
 **Structured bodies and suggestions.** Annotation bodies follow body profiles (`docs/body-profiles.md`, `packages/model/src/profiles`) — the ClinGen-style case kinds (individual, variant, phenotypes, family, testing, disease). `packages/extract` turns article text into suggested bodies via an OpenAI-compatible endpoint; both the sidebar and `apps/suggester` (a CLI posting suggestion batches for a group to review, ADR 0037) use it. The `.claude/skills/anncur-suggest` skill produces the same batches by hand.
 
+**Styling** (ADR 0047). The sidebar and the site style templates with Tailwind v4 utilities and daisyUI classes, with no `<style>` blocks except for Markdown output, whose elements carry no classes. The theme (light and dark, following the browser) and its contrast fixes are in `packages/ui/src/theme.css`; components both apps use are in `@anncur/ui`. Plain controls stay native elements with daisyUI classes (`btn`, `input`, `select`, `checkbox`); Reka UI provides what native elements don't: dialogs, comboboxes, the tags input, menus and tooltips. Icons are `@lucide/vue` components. The guest and the PDF viewer don't use Tailwind.
+
 **Serving.** In production one container serves the API and the static clients (ADR 0015, 0021); the Helm chart is in `deploy/helm/anncur`.
 
 ## Pitfalls in the clients
 
 - **Document links are identifiers, not URLs.** `Document.uris[].uri` is stored as the page reported it: relative links, bare DOIs and `urn:x-pdf:` fingerprints included. Use `webAddress` from `@anncur/model` before putting one in an `href`.
 - **`useRequest` keeps showing the previous data while it reloads** (`apps/web/app/composables/request.ts`). Controls that act on it — selecting, opening, paging — must be disabled while `stale` is true, or they act on results the current filters no longer describe: wrap such results in `StaleRegion`.
+- **daisyUI components on the `exclude` list in `theme.css` are never generated.** The list keeps out unused components whose names occur as plain words in the source. To use one, take it off the list first, or it renders unstyled.
+- **Use `text-muted` and `border-control` for secondary text and control edges,** not opacity variants of `base-content`, which fall below 4.5:1 for text and 3:1 for edges.
 - **Find controls by role and exact name in tests** (`getByRole('textbox', { name: 'Tag', exact: true })` in Playwright, the accessible name in component tests). The axe check in `expectNoViolations` doesn't catch a label that swallows neighbouring buttons; an exact name does.
 - **Test what can be done while a request is in flight** for anything people act on: hold the response with `gate()` from `apps/web/app/test/fake-api.ts`.
 
