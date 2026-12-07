@@ -71,11 +71,16 @@ const form = reactive<Record<Filter | 'sort' | 'order', string> & Record<Flag, b
   tagIgnoreCase: false,
   tagSubstring: false,
 });
+/** Filters that start out folded away under "Other search options". */
+const OTHER_FILTERS = ['uri', 'purpose', 'profile', 'state', 'parent', 'since', 'until'] as const;
+const showOther = ref(false);
 const groupByDocument = ref(true);
 watch(
   query,
   (q) => {
     for (const key of FILTERS) form[key] = q[key] ?? '';
+    // A filter in effect stays in view.
+    if (OTHER_FILTERS.some((key) => q[key])) showOther.value = true;
     form.sort = q['sort'] ?? 'created';
     form.order = q['order'] ?? 'desc';
     for (const key of SEARCH_FLAGS) form[key] = q[key] === 'true';
@@ -156,10 +161,6 @@ function bulkDone(): void {
         @submit.prevent="submit"
       >
         <label class="flex flex-col gap-1 text-sm text-muted sm:max-lg:col-span-2">
-          Document URI
-          <input v-model="form.uri" class="input" type="url" placeholder="https://…" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm text-muted sm:max-lg:col-span-2">
           Document title
           <input v-model="form.title" class="input" type="search" />
         </label>
@@ -177,30 +178,8 @@ function bulkDone(): void {
           <input v-model="form.motivation" class="input" type="text" list="motivations" />
         </label>
         <label class="flex flex-col gap-1 text-sm text-muted">
-          Body purpose
-          <input v-model="form.purpose" class="input" type="text" list="motivations" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm text-muted">
-          Body profile IRI
-          <input v-model="form.profile" class="input" type="url" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm text-muted">
           Creator (user id)
           <input v-model="form.creator" class="input" type="text" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm text-muted">
-          Anchoring state
-          <select v-model="form.state" class="select">
-            <option value="">any</option>
-            <option value="anchored">anchored</option>
-            <option value="orphaned">orphaned</option>
-            <option value="ambiguous">ambiguous</option>
-            <option value="repaired">repaired</option>
-          </select>
-        </label>
-        <label class="flex flex-col gap-1 text-sm text-muted">
-          Replies to (annotation id)
-          <input v-model="form.parent" class="input" type="text" />
         </label>
         <label class="flex flex-col gap-1 text-sm text-muted">
           Shared with group
@@ -243,14 +222,6 @@ function bulkDone(): void {
           <input v-model="form.term" class="input" type="text" placeholder="HP:0001250" />
         </label>
         <label class="flex flex-col gap-1 text-sm text-muted">
-          Modified since
-          <input v-model="form.since" class="input" type="datetime-local" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm text-muted">
-          Modified before
-          <input v-model="form.until" class="input" type="datetime-local" />
-        </label>
-        <label class="flex flex-col gap-1 text-sm text-muted">
           Sort by
           <select v-model="form.sort" class="select">
             <option value="created">created</option>
@@ -284,6 +255,53 @@ function bulkDone(): void {
             Group by document</span
           >
         </label>
+        <details
+          class="group col-span-full"
+          :open="showOther"
+          @toggle="showOther = ($event.target as HTMLDetailsElement).open"
+        >
+          <summary class="cursor-pointer text-sm text-muted group-open:mb-2.5">
+            Other search options
+          </summary>
+          <div
+            class="grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] items-end gap-x-4 gap-y-2.5"
+          >
+            <label class="flex flex-col gap-1 text-sm text-muted">
+              Document URI
+              <input v-model="form.uri" class="input" type="url" placeholder="https://…" />
+            </label>
+            <label class="flex flex-col gap-1 text-sm text-muted">
+              Body purpose
+              <input v-model="form.purpose" class="input" type="text" list="motivations" />
+            </label>
+            <label class="flex flex-col gap-1 text-sm text-muted">
+              Body profile IRI
+              <input v-model="form.profile" class="input" type="url" />
+            </label>
+            <label class="flex flex-col gap-1 text-sm text-muted">
+              Anchoring state
+              <select v-model="form.state" class="select">
+                <option value="">any</option>
+                <option value="anchored">anchored</option>
+                <option value="orphaned">orphaned</option>
+                <option value="ambiguous">ambiguous</option>
+                <option value="repaired">repaired</option>
+              </select>
+            </label>
+            <label class="flex flex-col gap-1 text-sm text-muted">
+              Replies to (annotation id)
+              <input v-model="form.parent" class="input" type="text" />
+            </label>
+            <label class="flex flex-col gap-1 text-sm text-muted">
+              Modified since
+              <input v-model="form.since" class="input" type="datetime-local" />
+            </label>
+            <label class="flex flex-col gap-1 text-sm text-muted">
+              Modified before
+              <input v-model="form.until" class="input" type="datetime-local" />
+            </label>
+          </div>
+        </details>
         <datalist id="motivations">
           <option
             v-for="m in [
