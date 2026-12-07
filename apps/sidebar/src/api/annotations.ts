@@ -128,7 +128,7 @@ function single<T>(items: T[]): T | T[] {
 }
 
 export interface BuildOptions {
-  /** The purpose a structured body carries, usually the profile's first purpose. */
+  /** The purpose a structured body carries: its profile's `defaultPurpose` (ADR 0030). */
   structuredPurpose?: Motivation;
   reply?: boolean;
 }
