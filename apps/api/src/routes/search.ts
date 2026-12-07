@@ -10,6 +10,7 @@ interface SearchQuery {
   uri?: string;
   document?: string;
   text?: string;
+  title?: string;
   motivation?: string;
   purpose?: string;
   profile?: string;
@@ -45,6 +46,7 @@ export function searchHandlers(ctx: AppContext): Handlers {
     return {
       documentId,
       text: q.text,
+      title: q.title,
       motivation: q.motivation,
       purpose: q.purpose,
       profile: q.profile,
