@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { BulkResult, Group, PrincipalRef } from '@anncur/api-client';
-import { useElementSize, useIntersectionObserver } from '@vueuse/core';
-import { computed, ref, useTemplateRef, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useApi } from '../api/client';
 import { useAction } from '../composables/request';
 import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
@@ -178,39 +177,13 @@ async function exportAs(format: keyof typeof EXPORTS): Promise<void> {
   URL.revokeObjectURL(url);
 }
 
-/**
- * While the bar is stuck to the top of the window, only its first row shows,
- * unless the curator asks for the rest, so that it doesn't cover the results.
- */
-const stuck = ref(false);
-const expanded = ref(false);
-const compact = computed(() => stuck.value && !expanded.value);
-const bar = useTemplateRef<HTMLElement>('bar');
-useIntersectionObserver(useTemplateRef('sentinel'), ([entry]) => {
-  const nowStuck = !!entry && !entry.isIntersecting && entry.boundingClientRect.top < 0;
-  if (nowStuck && !stuck.value) fullHeight.value = bar.value?.offsetHeight ?? 0;
-  stuck.value = nowStuck;
-  if (!stuck.value) expanded.value = false;
-});
-/*
- * Collapsing shortens the page, and the browser's scroll anchoring then scrolls back up by as
- * much, which brings the sentinel back into view and expands the bar again. A spacer below it
- * keeps the page's height while it is collapsed.
- */
-const fullHeight = ref(0);
-const { height } = useElementSize(bar, undefined, { box: 'border-box' });
-const spacer = computed(() => (compact.value ? Math.max(0, fullHeight.value - height.value) : 0));
-
 const count = computed(() => `${props.ids.length} annotation${props.ids.length === 1 ? '' : 's'}`);
 </script>
 
 <template>
-  <div ref="sentinel" aria-hidden="true"></div>
   <section
     v-if="ids.length > 0 || result"
-    ref="bar"
-    class="sticky top-0 z-10 my-3 rounded-box border border-base-300 bg-base-100 px-4 shadow-md"
-    :class="compact ? 'py-2' : 'py-3.5'"
+    class="rounded-box border border-base-300 bg-base-100 px-4 py-3.5 [&_.input]:w-full [&_.select]:w-full"
     aria-label="Bulk actions"
   >
     <div v-if="ids.length > 0" class="flex flex-wrap items-end gap-x-3 gap-y-2">
@@ -241,20 +214,11 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
         <button class="btn" type="button" :disabled="action.busy.value" @click="exportAs('tsv')">
           Export TSV
         </button>
-        <button
-          v-if="stuck"
-          type="button"
-          class="link link-primary ml-auto"
-          :aria-expanded="expanded"
-          @click="expanded = !expanded"
-        >
-          {{ expanded ? 'Fewer actions' : 'More actions' }}
-        </button>
       </template>
     </div>
-    <div v-if="ids.length > 0 && !deleted" v-show="!compact" class="mt-2 grid gap-2">
+    <div v-if="ids.length > 0 && !deleted" class="mt-3 grid gap-3">
       <div class="flex flex-wrap items-end gap-x-3 gap-y-2" role="group" aria-label="Sharing">
-        <label class="flex flex-col gap-1 text-sm text-muted">
+        <label class="flex min-w-40 flex-1 flex-col gap-1 text-sm text-muted">
           Group
           <select v-model="target" class="select" aria-label="Group to share with">
             <option value="" disabled>choose…</option>
@@ -269,10 +233,7 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
           />
           may edit
         </label>
-        <button class="btn" type="button" :disabled="!target || action.busy.value" @click="share">
-          Share
-        </button>
-        <label class="flex flex-col gap-1 text-sm text-muted">
+        <label class="flex min-w-40 flex-1 flex-col gap-1 text-sm text-muted lg:basis-full">
           Move from
           <select v-model="from" class="select" aria-label="Group to move from">
             <option value="" disabled>choose…</option>
@@ -281,6 +242,9 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
             </option>
           </select>
         </label>
+        <button class="btn" type="button" :disabled="!target || action.busy.value" @click="share">
+          Share
+        </button>
         <button
           class="btn"
           type="button"
@@ -291,7 +255,7 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
         </button>
       </div>
       <div class="flex flex-wrap items-end gap-x-3 gap-y-2" role="group" aria-label="Tagging">
-        <label class="flex flex-col gap-1 text-sm text-muted">
+        <label class="flex min-w-40 flex-1 flex-col gap-1 text-sm text-muted">
           Tags
           <input v-model="tagText" class="input" type="text" placeholder="review, batch 3" />
         </label>
@@ -317,15 +281,15 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
         role="group"
         aria-label="Term replacement"
       >
-        <label class="flex flex-col gap-1 text-sm text-muted">
+        <label class="flex min-w-40 flex-1 flex-col gap-1 text-sm text-muted">
           Replace term
           <input v-model="termFrom" class="input" type="text" placeholder="HP:0000000" />
         </label>
-        <label class="flex flex-col gap-1 text-sm text-muted">
+        <label class="flex min-w-40 flex-1 flex-col gap-1 text-sm text-muted">
           with
           <input v-model="termTo" class="input" type="text" placeholder="HP:0000000" />
         </label>
-        <label class="flex flex-col gap-1 text-sm text-muted">
+        <label class="flex min-w-40 flex-1 flex-col gap-1 text-sm text-muted">
           Label (if not loaded)
           <input v-model="termLabel" class="input" type="text" />
         </label>
@@ -379,5 +343,4 @@ const count = computed(() => `${props.ids.length} annotation${props.ids.length =
     </p>
     <ProblemAlert :problem="action.problem.value" />
   </section>
-  <div v-if="spacer > 0" :style="{ height: `${spacer}px` }" aria-hidden="true"></div>
 </template>

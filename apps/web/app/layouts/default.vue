@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { ClientOnly, NuxtLink } from '#components';
+import { useRoute } from '#imports';
 import ColorSchemeMenu from '@anncur/ui/ColorSchemeMenu.vue';
 import UserMenu from '../components/UserMenu.vue';
 import AdminNav from '../components/AdminNav.vue';
 import AccountStatusBanner from '../components/AccountStatusBanner.vue';
+
+/** A page with `wide: true` in its meta lays out the window's whole width itself. */
+const route = useRoute();
 </script>
 
 <template>
@@ -25,7 +29,7 @@ import AccountStatusBanner from '../components/AccountStatusBanner.vue';
         <UserMenu />
       </ClientOnly>
     </header>
-    <main class="mx-auto my-6 w-[min(64rem,100%-2.5rem)]">
+    <main class="my-6" :class="route.meta['wide'] ? 'px-5' : 'mx-auto w-[min(64rem,100%-2.5rem)]'">
       <ClientOnly><AccountStatusBanner /></ClientOnly>
       <slot />
     </main>
