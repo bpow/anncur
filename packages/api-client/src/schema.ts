@@ -1949,6 +1949,8 @@ export interface components {
         searchDocument: string;
         /** @description Full-text query over textual bodies and quoted text. */
         searchText: string;
+        /** @description Full-text query over the title of the annotated document, like `text`. */
+        searchTitle: string;
         searchMotivation: components["schemas"]["Motivation"];
         /** @description Body purpose. */
         searchPurpose: components["schemas"]["Motivation"];
@@ -2116,6 +2118,7 @@ export type ResponseUnprocessableContent = components['responses']['Unprocessabl
 export type ParameterSearchUri = components['parameters']['searchUri'];
 export type ParameterSearchDocument = components['parameters']['searchDocument'];
 export type ParameterSearchText = components['parameters']['searchText'];
+export type ParameterSearchTitle = components['parameters']['searchTitle'];
 export type ParameterSearchMotivation = components['parameters']['searchMotivation'];
 export type ParameterSearchPurpose = components['parameters']['searchPurpose'];
 export type ParameterSearchProfile = components['parameters']['searchProfile'];
@@ -2352,6 +2355,8 @@ export interface operations {
                 document?: components["parameters"]["searchDocument"];
                 /** @description Full-text query over textual bodies and quoted text. */
                 text?: components["parameters"]["searchText"];
+                /** @description Full-text query over the title of the annotated document, like `text`. */
+                title?: components["parameters"]["searchTitle"];
                 motivation?: components["parameters"]["searchMotivation"];
                 /** @description Body purpose. */
                 purpose?: components["parameters"]["searchPurpose"];
@@ -2412,6 +2417,8 @@ export interface operations {
                 document?: components["parameters"]["searchDocument"];
                 /** @description Full-text query over textual bodies and quoted text. */
                 text?: components["parameters"]["searchText"];
+                /** @description Full-text query over the title of the annotated document, like `text`. */
+                title?: components["parameters"]["searchTitle"];
                 motivation?: components["parameters"]["searchMotivation"];
                 /** @description Body purpose. */
                 purpose?: components["parameters"]["searchPurpose"];
