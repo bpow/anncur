@@ -118,6 +118,17 @@ describe.skipIf(!databaseUrl)('search', () => {
     expect(phrase.total).toBe(1);
   });
 
+  it("searches the annotated document's title", async () => {
+    const onPage = (await search(`document=${documentId}`)).total;
+    expect((await search('title=article')).total).toBe(onPage);
+    expect((await search('title=ARTICLE')).total).toBe(onPage);
+    expect((await search('title=articles')).total).toBe(onPage);
+    expect((await search('title=elsewhere')).total).toBe(0);
+    const combined = await search('title=article&text=powerhouse');
+    expect(combined.total).toBe(1);
+    expect(combined.items[0]?.body?.value).toMatch(/mitochondria/);
+  });
+
   it('applies the documented filters', async () => {
     expect((await search('motivation=tagging')).total).toBe(1);
     expect((await search('purpose=classifying')).total).toBe(1);

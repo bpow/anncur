@@ -23,6 +23,7 @@ import { annotationIdFromIri, type AnnotationRecord } from './serialize.js';
 export interface SearchFilters {
   documentId?: string | undefined;
   text?: string | undefined;
+  title?: string | undefined;
   motivation?: string | undefined;
   purpose?: string | undefined;
   profile?: string | undefined;
@@ -610,6 +611,15 @@ function applyFilters(query: AnnotationQuery, f: SearchFilters): AnnotationQuery
             .select('targets.annotation_id')
             .where(sql<boolean>`targets.quote_search @@ ${tsquery}`),
         ),
+    );
+  }
+  if (f.title !== undefined && f.title.trim() !== '') {
+    const tsquery = sql`websearch_to_tsquery('english', ${f.title})`;
+    q = q.where('annotations.document_id', 'in', (eb) =>
+      eb
+        .selectFrom('documents')
+        .select('documents.id')
+        .where(sql<boolean>`documents.title_search @@ ${tsquery}`),
     );
   }
   return q;

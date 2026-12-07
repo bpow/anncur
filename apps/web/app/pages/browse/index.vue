@@ -15,6 +15,7 @@ definePageMeta({ middleware: 'auth', wide: true });
 /** The documented filters of `GET /x/search`, carried in the page's query string. */
 const FILTERS = [
   'uri',
+  'title',
   'text',
   'motivation',
   'purpose',
@@ -51,6 +52,7 @@ const grouped = computed(() => str('view') !== 'annotations');
 
 const form = reactive<Record<Filter | 'sort' | 'order', string> & Record<Flag, boolean>>({
   uri: '',
+  title: '',
   text: '',
   motivation: '',
   purpose: '',
@@ -156,6 +158,10 @@ function bulkDone(): void {
         <label class="flex flex-col gap-1 text-sm text-muted sm:max-lg:col-span-2">
           Document URI
           <input v-model="form.uri" class="input" type="url" placeholder="https://…" />
+        </label>
+        <label class="flex flex-col gap-1 text-sm text-muted sm:max-lg:col-span-2">
+          Document title
+          <input v-model="form.title" class="input" type="search" />
         </label>
         <label class="flex flex-col gap-1 text-sm text-muted sm:max-lg:col-span-2">
           Text

@@ -296,6 +296,7 @@ paths:
         - $ref: '#/components/parameters/searchUri'
         - $ref: '#/components/parameters/searchDocument'
         - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/searchTitle'
         - $ref: '#/components/parameters/searchMotivation'
         - $ref: '#/components/parameters/searchPurpose'
         - $ref: '#/components/parameters/searchProfile'
@@ -343,6 +344,7 @@ paths:
         - $ref: '#/components/parameters/searchUri'
         - $ref: '#/components/parameters/searchDocument'
         - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/searchTitle'
         - $ref: '#/components/parameters/searchMotivation'
         - $ref: '#/components/parameters/searchPurpose'
         - $ref: '#/components/parameters/searchProfile'
@@ -1766,6 +1768,13 @@ components:
       name: text
       in: query
       description: Full-text query over textual bodies and quoted text.
+      schema:
+        type: string
+    searchTitle:
+      name: title
+      in: query
+      description: >-
+        Full-text query over the title of the annotated document, like `text`.
       schema:
         type: string
     searchMotivation:
