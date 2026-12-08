@@ -1236,7 +1236,7 @@ export interface components {
          * @description How a URI relates to the page that reported it (docs/document-identity.md).
          * @enum {string}
          */
-        DocumentUriRelation: "self" | "canonical" | "shortlink" | "alternate" | "og_url" | "dc_identifier" | "doi" | "pdf_fingerprint" | "pdf_url";
+        DocumentUriRelation: "self" | "canonical" | "shortlink" | "alternate" | "og_url" | "dc_identifier" | "doi" | "pdf_fingerprint" | "pdf_url" | "unproxied";
         DocumentLink: {
             /** @description The identifier exactly as the page reported it: a relative link, a bare DOI or a PDF fingerprint are all accepted and normalized by the server (docs/document-identity.md). */
             uri: string;
@@ -1260,6 +1260,11 @@ export interface components {
             id: string;
             title?: string;
             uris: components["schemas"]["DocumentLink"][];
+            /**
+             * Format: uri
+             * @description The address to show for the document: an open repository's, else the publisher's, else the DOI's, and one through an institutional proxy only when there is no other (ADR 0049). Absent when none of the URIs is a web address.
+             */
+            preferred?: string;
             /** Format: date-time */
             created: string;
             /** Format: date-time */
@@ -1328,7 +1333,7 @@ export interface components {
             groupName: string;
             /** Format: uuid */
             document: string;
-            /** @description A URL that opens the document, its own page's when known. */
+            /** @description The document's preferred address (as `Document.preferred`), or its oldest URI when none is a web address. */
             documentUri: string;
             documentTitle?: string;
             engine: components["schemas"]["SuggestionEngine"];
