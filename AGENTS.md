@@ -44,7 +44,7 @@ just dev                             # API, sidebar, PDF viewer and site on one 
 
 ## Pitfalls in the clients
 
-- **Document links are identifiers, not URLs.** `Document.uris[].uri` is stored as the page reported it: relative links, bare DOIs and `urn:x-pdf:` fingerprints included. Use `webAddress` from `@anncur/model` before putting one in an `href`.
+- **Document links are identifiers, not URLs.** `Document.uris[].uri` is stored as the page reported it: relative links, bare DOIs and `urn:x-pdf:` fingerprints included. For an `href`, use `Document.preferred`, which the server picks from them (ADR 0049); `preferredAddress` in `@anncur/model` does the same for links held elsewhere.
 - **`useRequest` keeps showing the previous data while it reloads** (`apps/web/app/composables/request.ts`). Controls that act on it — selecting, opening, paging — must be disabled while `stale` is true, or they act on results the current filters no longer describe: wrap such results in `StaleRegion`.
 - **daisyUI components on the `exclude` list in `theme.css` are never generated.** The list keeps out unused components whose names occur as plain words in the source. To use one, take it off the list first, or it renders unstyled.
 - **Use `text-muted` and `border-control` for secondary text and control edges,** not opacity variants of `base-content`, which fall below 4.5:1 for text and 3:1 for edges.

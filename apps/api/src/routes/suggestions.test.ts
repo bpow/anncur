@@ -122,6 +122,17 @@ describe.skipIf(!databaseUrl)('suggestion batches', () => {
     expect((await list(bob)).json()).toEqual({ total: 0, items: [] });
   });
 
+  it('lists a batch whose document has lost its URIs', async () => {
+    const batch = await batchOf(alice, [individual('_:i1', 'II-1')], {
+      document: { uri: 'https://journal.example/raced', links: [] },
+    });
+    await ctx.db.deleteFrom('document_uris').where('document_id', '=', batch.document).execute();
+    const list = await ctx.as(alice, { method: 'GET', url: '/x/suggestion-batches' });
+    expect(list.statusCode, list.body).toBe(200);
+    const listed = list.json<{ items: Batch[] }>().items.find((b) => b.id === batch.id);
+    expect(listed).toMatchObject({ documentUri: '' });
+  });
+
   it('refuses items that link wrongly or fail their profile', async () => {
     const res = await post(alice, [
       individual('_:i1', 'II-1'),

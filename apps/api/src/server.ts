@@ -102,12 +102,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   const profiles = new ProfileService(db, strict);
   const bridge = new EventBridge(config.databaseUrl, app.log);
-  const store = new AnnotationStore(db, config.publicUrl);
+  const store = new AnnotationStore(db, config.publicUrl, config.proxySuffixes);
   const ctx: AppContext = {
     db,
     config,
     store,
-    suggestions: new SuggestionStore(db, store, profiles, config.publicUrl),
+    suggestions: new SuggestionStore(db, store, profiles, config.publicUrl, config.proxySuffixes),
     profiles,
     bridge,
     metrics,

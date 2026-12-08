@@ -14,10 +14,11 @@ export {
 export {
   DOCUMENT_URI_RELATIONS,
   deriveDocumentUris,
+  preferredAddress,
   rankDocumentUris,
   resolveLink,
   type DocumentUri,
   type DocumentUriRelation,
   type PageMetadata,
-  webAddress,
 } from './identity.js';
+export { unproxyCandidates } from './proxy.js';

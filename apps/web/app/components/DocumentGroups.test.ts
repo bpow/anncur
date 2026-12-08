@@ -31,6 +31,7 @@ describe('DocumentGroups', () => {
                   { uri: '/article/42', relation: 'canonical' },
                   { uri: 'https://journal.example/42', relation: 'self' },
                 ],
+                preferred: 'https://journal.example/42',
                 created: '2026-12-01T00:00:00Z',
                 modified: '2026-12-01T00:00:00Z',
               },

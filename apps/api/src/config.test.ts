@@ -157,6 +157,23 @@ describe('loadConfig', () => {
       );
     });
   });
+  describe('proxy hosts', () => {
+    const external = { ...base, OIDC_ISSUER: 'https://idp.example', OIDC_CLIENT_ID: 'sidebar' };
+
+    it('lists none by default, and those given in lower case', () => {
+      expect(loadConfig(external).proxySuffixes).toEqual([]);
+      expect(
+        loadConfig({ ...external, PROXY_SUFFIXES: 'LibProxy.lib.unc.edu, ezproxy.example.org' })
+          .proxySuffixes,
+      ).toEqual(['libproxy.lib.unc.edu', 'ezproxy.example.org']);
+    });
+
+    it('refuses what is not a host name', () => {
+      expect(() =>
+        loadConfig({ ...external, PROXY_SUFFIXES: 'https://libproxy.lib.unc.edu' }),
+      ).toThrow(/PROXY_SUFFIXES/);
+    });
+  });
   describe('variant lookup', () => {
     const external = { ...base, OIDC_ISSUER: 'https://idp.example', OIDC_CLIENT_ID: 'sidebar' };
 

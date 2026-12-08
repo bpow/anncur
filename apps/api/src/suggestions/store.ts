@@ -14,7 +14,9 @@ import {
   type ItemInput,
   linkFieldsOf,
   linkedIris,
+  preferredAddress,
   type AnnotationInput,
+  type DocumentUriRelation,
   type ProfileRegistry,
   type StructuredBody,
 } from '@anncur/model';
@@ -68,6 +70,7 @@ export class SuggestionStore {
     private readonly annotations: AnnotationStore,
     private readonly profiles: ProfileService,
     private readonly publicUrl: string,
+    private readonly proxySuffixes: readonly string[] = [],
   ) {}
 
   private summaries(db: Kysely<Database>, caller: UserCaller) {
@@ -101,9 +104,10 @@ export class SuggestionStore {
           >`(select d.title from documents d where d.id = suggestion_batches.document_id)`.as(
             'document_title',
           ),
-          // The page's own URL first, as the document was first reported (ADR 0014).
-          sql<string>`(select u.uri from document_uris u where u.document_id = suggestion_batches.document_id order by (u.relation = 'self') desc, u.created_at, u.uri_normalized limit 1)`.as(
-            'document_uri',
+          sql<
+            { uri: string; relation: DocumentUriRelation }[]
+          >`(select coalesce(json_agg(json_build_object('uri', u.uri, 'relation', u.relation) order by u.created_at, u.uri_normalized), '[]'::json) from document_uris u where u.document_id = suggestion_batches.document_id)`.as(
+            'document_uris',
           ),
           count('pending').as('pending'),
           count('accepted').as('accepted'),
@@ -120,7 +124,10 @@ export class SuggestionStore {
       group: row.group_id,
       groupName: row.group_name,
       document: row.document_id,
-      documentUri: row.document_uri,
+      // One with no web address is named by its oldest URI. Registrations that race can
+      // leave a document none at all.
+      documentUri:
+        preferredAddress(row.document_uris, this.proxySuffixes) ?? row.document_uris[0]?.uri ?? '',
       ...(row.document_title !== null ? { documentTitle: row.document_title } : {}),
       engine: {
         name: row.engine_name,
@@ -156,7 +163,7 @@ export class SuggestionStore {
     const registry = await this.profiles.registry();
     const issues = checkItems(input.items, registry);
     if (issues.length) throw unprocessable('the batch cannot be stored', issues);
-    const uris = normalizeLinks(input.document);
+    const uris = await normalizeLinks(this.db, input.document, this.proxySuffixes);
     if (uris.length === 0) throw badRequest('none of the reported URIs identifies a document');
 
     const id = await this.db.transaction().execute(async (trx) => {

@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import type { Document } from '@anncur/api-client';
-import { webAddress } from '@anncur/model';
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui';
 import { computed, reactive, watch } from 'vue';
 import { searchParams } from '../annotations/search';
@@ -45,8 +43,6 @@ watch(
   () => offsets.clear(),
 );
 
-const webLink = (document: Document) => webAddress(document.uris.map((u) => u.uri));
-
 function within(id: string): Record<string, string> {
   const rest = Object.entries(props.query).filter(([key]) => key !== 'uri');
   return { ...Object.fromEntries(rest), document: id };
@@ -80,7 +76,7 @@ function within(id: string): Record<string, string> {
             {{ open.has(group.document.id) ? '▾' : '▸' }}
             {{
               group.document.title ||
-              webLink(group.document) ||
+              group.document.preferred ||
               group.document.uris[0]?.uri ||
               group.document.id
             }}
@@ -92,11 +88,11 @@ function within(id: string): Record<string, string> {
           <span class="ml-auto text-sm text-muted">{{ formatDate(group.latest) }}</span>
         </header>
         <p
-          v-if="group.document?.title && webLink(group.document)"
+          v-if="group.document?.title && group.document.preferred"
           class="mt-1 mb-0 text-sm wrap-anywhere"
         >
-          <a :href="webLink(group.document)" rel="noopener" target="_blank">{{
-            webLink(group.document)
+          <a :href="group.document.preferred" rel="noopener" target="_blank">{{
+            group.document.preferred
           }}</a>
         </p>
         <CollapsibleContent v-if="group.document">
