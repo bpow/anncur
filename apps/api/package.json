@@ -24,6 +24,7 @@
     "spike:manual": "node --experimental-strip-types spike/manual.ts",
     "account:merge": "tsc -b && node --env-file-if-exists=../../.env dist/accounts/merge-cli.js",
     "document:merge": "tsc -b && node --env-file-if-exists=../../.env dist/documents/merge-cli.js",
+    "document:unproxy": "tsc -b && node --env-file-if-exists=../../.env dist/documents/unproxy-cli.js",
     "account": "tsc -b && node --env-file-if-exists=../../.env dist/auth/embedded/cli.js",
     "ontology": "tsc -b && node --env-file-if-exists=../../.env dist/ontologies/cli.js",
     "migrate": "node --env-file-if-exists=../../.env --experimental-strip-types src/db/migrate.ts",
