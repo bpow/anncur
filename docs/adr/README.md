@@ -58,3 +58,4 @@ An architecture decision record (ADR) captures one decision that shapes the syst
 | [0044](0044-batch-create.md) | Annotations can be created in batches of up to 100, all or none | Accepted |
 | [0045](0045-search-grouped-by-document.md) | Search results can be grouped by document, with counts from the server | Accepted |
 | [0047](0047-daisyui-reka-and-shared-ui-package.md) | daisyUI on Reka UI and native controls, with a shared UI package, for the sidebar and the site | Accepted |
+| [0049](0049-unproxied-links-and-preferred-uri.md) | A proxied page also identifies its unproxied address, and the server names each document's preferred link | Proposed |
