@@ -89,17 +89,39 @@ export interface Config {
   proxySuffixes: string[];
 }
 
-/** `PROXY_SUFFIXES`: host names, separated by spaces or commas. */
+/**
+ * Proxies known without being configured (ADR 0049): OCLC's hosted EZproxy,
+ * which every subscribing institution is served under, and the institutions'
+ * own proxies seen in curated data so far.
+ */
+export const KNOWN_PROXY_SUFFIXES: readonly string[] = [
+  '*.idm.oclc.org',
+  'libproxy.lib.unc.edu',
+  'proxy1.lib.uwo.ca',
+  'proxy.insermbiblio.inist.fr',
+  'myaccess.library.utoronto.ca',
+  'ezproxy.lib.ryerson.ca',
+  'ezproxy.bu.edu',
+  'proxy.library.vanderbilt.edu',
+  'libaccess.lib.mcmaster.ca',
+  'proxy.lib.umich.edu',
+];
+
+/**
+ * The known proxies and those of `PROXY_SUFFIXES`: host names separated by
+ * spaces or commas, `*.` before one allowing a further label.
+ */
 export function proxySuffixes(value: string | undefined): string[] {
-  return (value || '')
+  const listed = (value || '')
     .split(/[\s,]+/)
     .filter(Boolean)
     .map((host) => {
-      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)) {
+      if (!/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)) {
         throw new Error(`PROXY_SUFFIXES must list host names, not "${host}"`);
       }
       return host.toLowerCase();
     });
+  return [...new Set([...KNOWN_PROXY_SUFFIXES, ...listed])];
 }
 
 export interface VariantLookupConfig {

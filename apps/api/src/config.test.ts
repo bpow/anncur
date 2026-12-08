@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMBEDDED_CLIENT_ID, loadConfig } from './config.js';
+import { EMBEDDED_CLIENT_ID, KNOWN_PROXY_SUFFIXES, loadConfig } from './config.js';
 
 const base = { DATABASE_URL: 'postgres://db/x' };
 const secret = 's'.repeat(32);
@@ -160,12 +160,14 @@ describe('loadConfig', () => {
   describe('proxy hosts', () => {
     const external = { ...base, OIDC_ISSUER: 'https://idp.example', OIDC_CLIENT_ID: 'sidebar' };
 
-    it('lists none by default, and those given in lower case', () => {
-      expect(loadConfig(external).proxySuffixes).toEqual([]);
+    it('lists the known ones, and adds those given, in lower case and once each', () => {
+      expect(loadConfig(external).proxySuffixes).toEqual(KNOWN_PROXY_SUFFIXES);
       expect(
-        loadConfig({ ...external, PROXY_SUFFIXES: 'LibProxy.lib.unc.edu, ezproxy.example.org' })
-          .proxySuffixes,
-      ).toEqual(['libproxy.lib.unc.edu', 'ezproxy.example.org']);
+        loadConfig({
+          ...external,
+          PROXY_SUFFIXES: 'LibProxy.lib.unc.edu, ezproxy.example.org *.proxy.example.net',
+        }).proxySuffixes,
+      ).toEqual([...KNOWN_PROXY_SUFFIXES, 'ezproxy.example.org', '*.proxy.example.net']);
     });
 
     it('refuses what is not a host name', () => {
