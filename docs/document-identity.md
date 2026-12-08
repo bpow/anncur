@@ -57,8 +57,9 @@ The client collects the following from the page and sends them as `DocumentMetad
 | `shortlink`       | `<link rel="shortlink">`                                      | As `canonical`                                                                                |
 | `pdf_url`         | `<meta name="citation_pdf_url">`                              | As `canonical`                                                                                |
 | `alternate`       | Reserved for `<link rel="alternate">`; not emitted            | `rel=alternate` usually points at feeds, AMP copies or translations, which are not the same document |
+| `unproxied`       | Derived by the server from a proxied URL (section 4a)         | As `canonical`                                                                                |
 
-The table order is the precedence: when two sources give the same normalized URI, the first relation is recorded.
+The table order is the precedence, except that `unproxied` comes directly after `canonical`: when two sources give the same normalized URI, the first relation is recorded.
 
 Guards:
 
@@ -67,6 +68,19 @@ Guards:
 - A page whose own URL identifies nothing (`about:blank`, a `file:` URL) can still be identified through its other identifiers.
 
 The `urn:x-pdf:` and `urn:x-dc:` forms follow the Hypothesis conventions so that identifiers are comparable with that system's data if we ever import it.
+
+## 4a. Proxied pages
+
+An institutional proxy (EZproxy, proxying by hostname) serves `https://www.nature.com/articles/x` as `https://www-nature-com.libproxy.lib.unc.edu/articles/x`: dots in the publisher's host become hyphens and the proxy's host follows. Its older form keeps the dots: `https://www.jbc.org.libproxy.lib.unc.edu/`. The server, and only the server, adds the address such a URL stands for to the page's set, with the relation `unproxied` ([ADR 0049](adr/0049-unproxied-links-and-preferred-uri.md)):
+
+- for the page's own URL, when its host is under a listed proxy, or when it encodes the host of the page's own `canonical` or `og:url` link;
+- for the page's `canonical`, `og:url`, `shortlink` and `citation_pdf_url` links, on the same evidence.
+
+A link the guards of section 4 discard is not evidence either.
+
+The listed proxies are those built in (`KNOWN_PROXY_SUFFIXES` in `apps/api/src/config.ts`) and those the operator adds in `PROXY_SUFFIXES`; `*.idm.oclc.org` there allows one more label, for proxies hosted per institution. The shape of a host is never enough by itself, since many ordinary first labels read as a host name.
+
+Hyphens in the publisher's host stay hyphens, so `www-thieme-connect-com` does not say whether it is `www.thieme.connect.com` or `www.thieme-connect.com`. The server takes the reading whose host the page's own links name, else the first whose host some page has reported (addresses it derived itself do not count), else the one with most dots. The address keeps the path and query, drops the proxy's port, and uses `https`. A link a client reports as `unproxied` is ignored. `document:unproxy` records the addresses of URIs stored before their proxy was listed (the [operator guide](operator-guide.md) has the usage).
 
 ## 5. Lookup
 
@@ -79,6 +93,15 @@ select distinct document_id from document_uris where uri_normalized = any($1)
 - No match: create a document with every URI in `S`.
 - One match: add to it any URI in `S` not yet recorded.
 - Several matches: the page's own URI's document is used when it is known, otherwise the oldest match; URIs in `S` that already belong to another document stay there, and the conflict is logged. Documents are never merged on a client's say-so (section 6).
+
+Every `Document` the API returns carries `preferred`, the address to show for it, chosen by `preferredAddress` when the document is read and stored nowhere:
+
+1. an address at an open repository (PubMed Central, Europe PMC, bioRxiv, medRxiv, arXiv);
+2. the publisher's address: a `canonical` link, then an `unproxied` one, then a page's own URL, then any other link;
+3. `https://doi.org/<name>` for a `doi` link;
+4. a proxied address: one under a listed proxy, or one whose host encodes, in either form, the host of another of the document's URIs.
+
+Among equals the oldest wins. Links that are not web addresses (relative links, fingerprints) are never chosen, and `preferred` is absent when there is nothing else.
 
 Search by URI (`GET /x/search?uri=`) normalizes the query URI, resolves it to a document through the same table, and returns that document's annotations. A URI that matches no document yields no results rather than an error.
 
