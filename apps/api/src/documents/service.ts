@@ -9,8 +9,10 @@ import {
   canonicalizeUri,
   dcIdentifierUri,
   pdfFingerprintUri,
+  preferredAddress,
   rankDocumentUris,
   resolveLink,
+  unproxyCandidates,
   type DocumentUri,
   type DocumentUriRelation,
 } from '@anncur/model';
@@ -21,8 +23,16 @@ import { isoDate } from '../annotations/serialize.js';
 export type DocumentMetadata = components['schemas']['DocumentMetadata'];
 export type DocumentJson = components['schemas']['Document'];
 
-/** Apply the normalization and guards of docs/document-identity.md to reported links. */
-export function normalizeLinks(metadata: DocumentMetadata): DocumentUri[] {
+/**
+ * Apply the normalization and guards of docs/document-identity.md to reported
+ * links, and add the addresses that proxied ones stand for (ADR 0049).
+ * `proxySuffixes` are the listed proxy hosts.
+ */
+export async function normalizeLinks(
+  db: Kysely<Database>,
+  metadata: DocumentMetadata,
+  proxySuffixes: readonly string[] = [],
+): Promise<DocumentUri[]> {
   const candidates: DocumentUri[] = [];
   const add = (uri: string, relation: DocumentUriRelation, normalized: string | null): void => {
     if (normalized) candidates.push({ uri, normalized, relation });
@@ -59,9 +69,77 @@ export function normalizeLinks(metadata: DocumentMetadata): DocumentUri[] {
       case 'alternate':
         // Reserved: feeds, AMP copies and translations are not the same document.
         break;
+      case 'unproxied':
+        // Derived here, never taken from a client: a page could name any address.
+        break;
     }
   }
+  candidates.push(...(await unproxiedLinks(db, metadata, proxySuffixes)));
   return rankDocumentUris(candidates);
+}
+
+const REWRITABLE: ReadonlySet<DocumentUriRelation> = new Set([
+  'canonical',
+  'og_url',
+  'shortlink',
+  'pdf_url',
+]);
+
+async function unproxiedLinks(
+  db: Kysely<Database>,
+  metadata: DocumentMetadata,
+  suffixes: readonly string[],
+): Promise<DocumentUri[]> {
+  // Only links that pass the guards: one that is discarded identifies nothing, here either.
+  const links = metadata.links
+    .filter((l) => REWRITABLE.has(l.relation) && resolveLink(l.uri, metadata.uri) !== null)
+    .map((l) => ({ relation: l.relation, url: new URL(l.uri.trim(), metadata.uri) }));
+  const found: DocumentUri[] = [];
+  const add = (uri: string | null, normalized: string | null): void => {
+    if (uri && normalized) found.push({ uri, normalized, relation: 'unproxied' });
+  };
+  // The hosts the page says it is at, which also settle how a proxied host's hyphens read,
+  // for the page's URL and for its links that the proxy rewrote alike.
+  const evidence = {
+    suffixes,
+    hosts: links
+      .filter((l) => l.relation === 'canonical' || l.relation === 'og_url')
+      .map((l) => l.url.hostname),
+  };
+  const own = await likeliestAddress(db, unproxyCandidates(metadata.uri, evidence));
+  add(own, own && canonicalizeUri(own));
+  for (const link of links) {
+    const address = await likeliestAddress(db, unproxyCandidates(link.url.href, evidence));
+    add(address, address && resolveLink(address, metadata.uri));
+  }
+  return found;
+}
+
+/**
+ * Of the addresses a proxied URL may stand for, the first on a host a page
+ * has reported, else the first. Addresses derived here are no evidence: a
+ * wrong guess would otherwise confirm itself. A proxied host does not say
+ * which of its hyphens were dots (`www-thieme-connect-com`), and a host that
+ * does not exist would be a dead link.
+ */
+export async function likeliestAddress(
+  db: Kysely<Database>,
+  candidates: readonly string[],
+): Promise<string | null> {
+  if (candidates.length > 1) {
+    for (const address of candidates) {
+      const prefix = `https://${new URL(address).host}/`;
+      const known = await db
+        .selectFrom('document_uris')
+        .select('document_id')
+        .where('uri_normalized', 'like', `${prefix.replace(/[\\%_]/g, '\\$&')}%`)
+        .where('relation', '!=', 'unproxied')
+        .limit(1)
+        .executeTakeFirst();
+      if (known) return address;
+    }
+  }
+  return candidates[0] ?? null;
 }
 
 export interface RegisterResult {
@@ -78,8 +156,9 @@ export async function registerDocument(
   metadata: DocumentMetadata,
   actorId: string,
   log: WarnLogger = console,
+  proxySuffixes: readonly string[] = [],
 ): Promise<RegisterResult> {
-  const uris = normalizeLinks(metadata);
+  const uris = await normalizeLinks(db, metadata, proxySuffixes);
   return db.transaction().execute(async (trx) => {
     const { documentId, created } = await resolveDocumentForUris(
       trx,
@@ -88,7 +167,7 @@ export async function registerDocument(
       actorId,
       log,
     );
-    const document = await loadDocument(trx, documentId);
+    const document = await loadDocument(trx, documentId, proxySuffixes);
     if (!document) throw new Error('document vanished during registration');
     return { document, created };
   });
@@ -184,15 +263,11 @@ export async function documentForSource(
   trx: Kysely<Database>,
   source: string,
   actorId: string | null,
+  proxySuffixes: readonly string[] = [],
 ): Promise<string | undefined> {
-  const normalized = canonicalizeUri(source);
-  if (!normalized) return undefined;
-  const { documentId } = await resolveDocumentForUris(
-    trx,
-    [{ uri: source, normalized, relation: 'self' }],
-    undefined,
-    actorId,
-  );
+  const uris = await normalizeLinks(trx, { uri: source, links: [] }, proxySuffixes);
+  if (uris.length === 0) return undefined;
+  const { documentId } = await resolveDocumentForUris(trx, uris, undefined, actorId);
   return documentId;
 }
 
@@ -213,14 +288,16 @@ export async function findDocumentIdByUri(
 export async function loadDocument(
   db: Kysely<Database>,
   id: string,
+  proxySuffixes: readonly string[] = [],
 ): Promise<DocumentJson | undefined> {
-  return (await loadDocuments(db, [id])).get(id);
+  return (await loadDocuments(db, [id], proxySuffixes)).get(id);
 }
 
 /** The documents among `ids` that exist, by id. */
 export async function loadDocuments(
   db: Kysely<Database>,
   ids: string[],
+  proxySuffixes: readonly string[] = [],
 ): Promise<Map<string, DocumentJson>> {
   if (ids.length === 0) return new Map();
   const docs = await db
@@ -236,17 +313,22 @@ export async function loadDocuments(
     .orderBy('uri_normalized', 'asc')
     .execute();
   return new Map(
-    docs.map((doc) => [
-      doc.id,
-      {
-        id: doc.id,
-        ...(doc.title !== null ? { title: doc.title } : {}),
-        uris: uris
-          .filter((u) => u.document_id === doc.id)
-          .map((u) => ({ uri: u.uri, relation: u.relation })),
-        created: isoDate(doc.created_at),
-        modified: isoDate(doc.updated_at),
-      },
-    ]),
+    docs.map((doc) => {
+      const links = uris
+        .filter((u) => u.document_id === doc.id)
+        .map((u) => ({ uri: u.uri, relation: u.relation }));
+      const preferred = preferredAddress(links, proxySuffixes);
+      return [
+        doc.id,
+        {
+          id: doc.id,
+          ...(doc.title !== null ? { title: doc.title } : {}),
+          uris: links,
+          ...(preferred !== undefined ? { preferred } : {}),
+          created: isoDate(doc.created_at),
+          modified: isoDate(doc.updated_at),
+        },
+      ];
+    }),
   );
 }

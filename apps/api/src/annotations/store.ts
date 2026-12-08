@@ -87,6 +87,7 @@ export class AnnotationStore {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly publicUrl: string,
+    private readonly proxySuffixes: readonly string[] = [],
   ) {}
 
   /** Annotations the caller may read, deleted ones included; callers decide how to answer for those. */
@@ -477,7 +478,9 @@ export class AnnotationStore {
         parentId ??= annotationId;
         documentIds.push(undefined);
       } else {
-        documentIds.push(await documentForSource(trx, target.source, caller.userId));
+        documentIds.push(
+          await documentForSource(trx, target.source, caller.userId, this.proxySuffixes),
+        );
       }
     }
     return { parentId, documentIds };

@@ -81,6 +81,7 @@ export interface TestContextOptions {
       | 'metricsEnabled'
       | 'extractEndpoints'
       | 'variantLookup'
+      | 'proxySuffixes'
     >
   >;
   /**
@@ -137,6 +138,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
       variantValidatorUrl: 'https://rest.variantvalidator.org',
       timeoutMs: 1000,
     },
+    proxySuffixes: [],
     ...options.config,
   };
   const db = createDb(testUrl);

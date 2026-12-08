@@ -86,6 +86,7 @@ export function searchHandlers(ctx: AppContext): Handlers {
       const documents = await loadDocuments(
         ctx.db,
         groups.items.flatMap((g) => (g.documentId === null ? [] : [g.documentId])),
+        ctx.config.proxySuffixes,
       );
       return {
         total: groups.total,

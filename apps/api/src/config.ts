@@ -85,6 +85,21 @@ export interface Config {
   extractEndpoints: ExtractEndpoint[];
   /** Variant ID lookup in the ClinGen Allele Registry (ADR 0039); `enabled: false` turns it off. */
   variantLookup: VariantLookupConfig;
+  /** Hosts of institutional proxies serving other sites under `<encoded host>.<this>` (ADR 0049). */
+  proxySuffixes: string[];
+}
+
+/** `PROXY_SUFFIXES`: host names, separated by spaces or commas. */
+export function proxySuffixes(value: string | undefined): string[] {
+  return (value || '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((host) => {
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)) {
+        throw new Error(`PROXY_SUFFIXES must list host names, not "${host}"`);
+      }
+      return host.toLowerCase();
+    });
 }
 
 export interface VariantLookupConfig {
@@ -149,6 +164,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     metricsEnabled: env['METRICS_ENABLED'] !== 'false',
     extractEndpoints: extractEndpoints(env['EXTRACT_ENDPOINTS'], env['EXTRACT_LOCAL_ONLY']),
     variantLookup: variantLookup(env),
+    proxySuffixes: proxySuffixes(env['PROXY_SUFFIXES']),
   };
 }
 

@@ -53,6 +53,7 @@ const config: Config = {
     variantValidatorUrl: 'https://rest.variantvalidator.org',
     timeoutMs: 20_000,
   },
+  proxySuffixes: [],
 };
 const db = createDb(databaseUrl);
 const app = await buildServer({
