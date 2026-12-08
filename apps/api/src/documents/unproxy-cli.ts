@@ -1,6 +1,7 @@
 /**
  * Records the unproxied addresses of URIs already stored (ADR 0049), for an
- * operator who has just listed a proxy. It needs DATABASE_URL and PROXY_SUFFIXES.
+ * operator who has just listed a proxy, or upgraded to a release that knows
+ * more of them. It needs DATABASE_URL, and reads PROXY_SUFFIXES as the server does.
  *
  *   node dist/documents/unproxy-cli.js [--yes]
  *
@@ -22,8 +23,8 @@ try {
   console.error((err as Error).message);
   process.exit(2);
 }
-if (!url || suffixes.length === 0) {
-  console.error('Usage: unproxy-cli.js [--yes]\n(DATABASE_URL and PROXY_SUFFIXES must be set)');
+if (!url) {
+  console.error('Usage: unproxy-cli.js [--yes]\n(DATABASE_URL must be set)');
   process.exit(2);
 }
 
