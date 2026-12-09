@@ -32,6 +32,28 @@ describe('articleFromBioc', () => {
     });
   });
 
+  it('takes the PMC id from article-id_pmcid when article-id_pmc is null', () => {
+    const doc = {
+      documents: [
+        {
+          id: 'unknown',
+          passages: [
+            {
+              infons: {
+                section_type: 'TITLE',
+                'article-id_pmc': null,
+                'article-id_pmcid': 'PMC4411707',
+                'article-id_doi': '10.1530/EJE-14-0852',
+              },
+              text: 'A title',
+            },
+          ],
+        },
+      ],
+    };
+    expect(articleFromBioc(doc).id).toBe('PMC4411707');
+  });
+
   it('says so when the service has no such article', async () => {
     const fake: typeof fetch = () => Promise.resolve(new Response('No result can be found.'));
     await expect(fetchBioc('PMC9', { fetch: fake })).rejects.toThrow(/not in PMC's open-access/);
