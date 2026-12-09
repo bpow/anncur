@@ -21,6 +21,9 @@
  *          writing the draft back (or to FILE) and listing what is left for a curator under notInBatch
  *   post   DRAFT --group ID [same article options as check]
  *          check, then post the batch
+ *   notes  --pmcid … | --annotations FILE
+ *          curators' Markdown notes on an article (ClinGen's Hypothes.is templates) read as the
+ *          whole-individual records `summarize` gives, to compare a draft with (JSON)
  *
  * Every command but `text` needs --api (or ANNCUR_API), and `post` and
  * `run` the token in ANNCUR_TOKEN (or --token-env). See README.md and docs/claude-skills-plan.md.
@@ -39,6 +42,7 @@ import {
   termResolver,
   type Profiles,
 } from './profiles.ts';
+import { labelTerms, readNotes } from './notes.ts';
 import { batchesInPlace, runKey, suggestFor } from './run.ts';
 import { documentKeys, savedSource, type Source } from './sources.ts';
 import { State } from './state.ts';
@@ -58,6 +62,7 @@ const { values, positionals } = parseArgs({
     'api-key-env': { type: 'string' },
     profile: { type: 'string', multiple: true, default: [] },
     pmcid: { type: 'string', multiple: true, default: [] },
+    annotations: { type: 'string' },
     list: { type: 'string' },
     bioc: { type: 'string', multiple: true, default: [] },
     html: { type: 'string', multiple: true, default: [] },
@@ -218,6 +223,31 @@ const commands: Record<string, () => Promise<number>> = {
       })),
       unlinked,
     });
+    return 0;
+  },
+
+  /** Curators' notes read as whole-individual records: from a file of annotations, or the API's for each PMC id. */
+  async notes() {
+    const api = values.api ? client(false) : undefined;
+    const sets: { article: string; annotations: AnnotationLike[] }[] = [];
+    if (values.annotations) {
+      sets.push({
+        article: values.annotations,
+        annotations: annotationsIn(await readFile(values.annotations, 'utf8')),
+      });
+    }
+    for (const id of values.pmcid.map((p) => p.toUpperCase())) {
+      if (!api) throw new Error('--pmcid needs --api');
+      sets.push({ article: id, annotations: await annotationsOn(api, id) });
+    }
+    if (!sets.length) throw new Error('usage: notes --pmcid … | --annotations FILE');
+    const out = [];
+    for (const { article, annotations } of sets) {
+      const notes = readNotes(annotations);
+      if (api) await labelTerms(notes, (ids) => hpoLabels(api, ids));
+      out.push({ source: article, ...notes });
+    }
+    print(out.length === 1 ? out[0] : out);
     return 0;
   },
 
@@ -398,6 +428,62 @@ const commands: Record<string, () => Promise<number>> = {
 };
 
 /** The draft named on the command line, checked against its article and the profiles. */
+type AnnotationLike = Parameters<typeof readNotes>[0][number];
+
+/** Annotations from a file: a JSON array, search results, an AnnotationCollection, or one per line. */
+function annotationsIn(text: string): AnnotationLike[] {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) return [];
+  try {
+    const data = JSON.parse(trimmed) as unknown;
+    if (Array.isArray(data)) return data as AnnotationLike[];
+    const d = data as { items?: unknown; first?: { items?: unknown } };
+    const items = d.items ?? d.first?.items;
+    if (Array.isArray(items)) return items as AnnotationLike[];
+    return [data as AnnotationLike];
+  } catch {
+    return trimmed
+      .split('\n')
+      .filter((l) => l.trim())
+      .map((l) => JSON.parse(l) as AnnotationLike);
+  }
+}
+
+/** Every annotation the caller can read on a PMC article. */
+async function annotationsOn(api: ApiClient, pmcid: string): Promise<AnnotationLike[]> {
+  const uri = `https://pmc.ncbi.nlm.nih.gov/articles/${pmcid}/`;
+  const all: AnnotationLike[] = [];
+  for (let offset = 0; ; offset += 200) {
+    let page;
+    try {
+      page = unwrap(await api.GET('/x/search', { params: { query: { uri, limit: 200, offset } } }));
+    } catch (err) {
+      if (err instanceof ApiError && err.problem.status === 403) {
+        throw new Error(
+          `${pmcid}: reading annotations needs a token with the annotations:read scope`,
+          { cause: err },
+        );
+      }
+      throw err;
+    }
+    all.push(...(page.items as AnnotationLike[]));
+    if (!page.items.length || all.length >= page.total) return all;
+  }
+}
+
+/** HPO labels for terms the notes give only by ID. */
+async function hpoLabels(api: ApiClient, ids: string[]): Promise<Map<string, string>> {
+  const labels = new Map<string, string>();
+  for (const id of ids) {
+    const { data } = await api.GET('/x/ontologies/{name}/terms', {
+      params: { path: { name: 'hp' }, query: { q: id, limit: 1 } },
+    });
+    const term = data?.[0];
+    if (term?.id === id) labels.set(id, term.label);
+  }
+  return labels;
+}
+
 async function checked(api: ApiClient) {
   const file = positionals[1];
   if (!file) throw new Error(`usage: ${positionals[0]} DRAFT`);

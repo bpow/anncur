@@ -40,6 +40,7 @@ The `anncur-suggest` skill (`.claude/skills/anncur-suggest`) has Claude Code wri
 | `summarize DRAFT` | The whole-individual records the draft's facts add up to. |
 | `resolve DRAFT [--out FILE]` | Looks up the IDs of the draft's items through AnnCur's lookups (ADR 0039), such as the Allele Registry, ClinVar and gnomAD IDs of its case variants, and writes the draft back. It fills IDs, with `idSource: "looked up"`, only from a candidate the lookup marks `autoFill`: for a variant, a single registered allele with nothing wrong, and, where no transcript or version was given, only when the article's protein change confirms the MANE Select one. For every other item it adds a line under `notInBatch` with the candidates and what the lookup found. Needs the token. |
 | `post DRAFT --group ID` | Check, then post. The batch replaces the pending items of the last one posted for the same `gene` and kinds, not those for other genes. |
+| `notes --pmcid … \| --annotations FILE` | Curators' Markdown notes on an article, written with ClinGen's Hypothes.is templates, read as the whole-individual records `summarize` gives, to compare a draft or a run with. Family and group notes come separately, and an individual's "same as group" or "see family" takes the value from that note when the article has only one. `--pmcid` reads the annotations through the API, which needs a token with the `annotations:read` scope; `--annotations` reads an exported file. With `--api`, HPO terms written as bare IDs get their labels. |
 
 `ANNCUR_API` may stand in for `--api`.
 
