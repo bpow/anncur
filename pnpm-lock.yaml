@@ -237,6 +237,9 @@ importers:
       pdfjs-dist:
         specifier: 6.4.299
         version: 6.4.299
+      undici:
+        specifier: ^8.12.3
+        version: 8.12.3
 
   apps/web:
     dependencies:
