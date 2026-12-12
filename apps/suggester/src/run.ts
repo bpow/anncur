@@ -14,6 +14,7 @@ import {
   extractBatch,
   type BatchProgress,
   type Endpoint,
+  type RejectionReason,
 } from '@anncur/extract';
 import type { BodyProfile, StructuredBody } from '@anncur/model';
 import { selectorFor, type Article } from './bioc.ts';
@@ -43,6 +44,8 @@ export interface RunConfig {
 export interface RunOutcome {
   items: number;
   rejected: number;
+  /** How many were set aside for each reason. */
+  setAside: Partial<Record<RejectionReason, number>>;
   skipped: string[];
   /** The posted batch, or in a dry run the batch that would have been. */
   batch?: string;
@@ -134,6 +137,7 @@ export async function suggestFor(article: Article, config: RunConfig): Promise<R
   const outcome: RunOutcome = {
     items: result.items.length,
     rejected: result.rejected,
+    setAside: result.setAside,
     skipped: result.skipped,
   };
   if (!result.items.length) return outcome;

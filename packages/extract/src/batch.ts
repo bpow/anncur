@@ -16,7 +16,13 @@ import {
   type TextSelectors,
 } from '@anncur/model';
 import type { Endpoint } from './endpoint.js';
-import { extract, type ExtractOptions, type LinkTarget, type ScopeText } from './extract.js';
+import {
+  extract,
+  type ExtractOptions,
+  type LinkTarget,
+  type RejectionReason,
+  type ScopeText,
+} from './extract.js';
 
 export interface BatchInput {
   scopes: readonly ScopeText[];
@@ -49,6 +55,8 @@ export interface BatchResult {
   items: BatchItem[];
   /** Suggestions set aside: a quote not in the text, or a value that does not fit. */
   rejected: number;
+  /** How many were set aside for each reason. */
+  setAside: Partial<Record<RejectionReason, number>>;
   /** Kinds not asked about because there was nothing to link them to. */
   skipped: string[];
 }
@@ -95,6 +103,7 @@ export async function extractBatch(
   const items: BatchItem[] = [];
   const skipped: string[] = [];
   let rejected = 0;
+  const setAside: Partial<Record<RejectionReason, number>> = {};
   for (const [step, profile] of order.entries()) {
     const link = linkFieldsOf(profile.schema)[0]?.link;
     const links: LinkTarget[] = link
@@ -139,6 +148,7 @@ export async function extractBatch(
       },
     );
     rejected += result.rejected.length;
+    for (const r of result.rejected) setAside[r.reason] = (setAside[r.reason] ?? 0) + 1;
     for (const s of result.suggestions) {
       items.push({
         id: `_:s${items.length + 1}`,
@@ -150,5 +160,5 @@ export async function extractBatch(
       });
     }
   }
-  return { items, rejected, skipped };
+  return { items, rejected, setAside, skipped };
 }

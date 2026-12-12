@@ -495,7 +495,13 @@ const commands: Record<string, () => Promise<number>> = {
         });
         const notes = [
           `${outcome.items} suggestion${outcome.items === 1 ? '' : 's'}`,
-          ...(outcome.rejected ? [`${outcome.rejected} set aside`] : []),
+          ...(outcome.rejected
+            ? [
+                `${outcome.rejected} set aside (${Object.entries(outcome.setAside)
+                  .map(([reason, n]) => `${n} ${reason}`)
+                  .join(', ')})`,
+              ]
+            : []),
           ...(outcome.skipped.length ? [`not asked about ${outcome.skipped.join(', ')}`] : []),
         ];
         if (values['dry-run']) print(outcome.body ?? null);

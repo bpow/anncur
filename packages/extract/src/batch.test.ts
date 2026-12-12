@@ -125,7 +125,12 @@ describe('extractBatch', () => {
       { url: 'http://localhost:1234', model: 'm' },
       { validate, fetch: fake.fetch },
     );
-    expect(result).toEqual({ items: [], rejected: 0, skipped: [caseFamilyProfile.title] });
+    expect(result).toEqual({
+      items: [],
+      rejected: 0,
+      setAside: {},
+      skipped: [caseFamilyProfile.title],
+    });
     expect(fake.requests).toHaveLength(0);
   });
 
