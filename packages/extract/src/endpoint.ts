@@ -184,8 +184,10 @@ export interface RawSuggestion {
   value: unknown;
 }
 
-/** The suggestions in a model's answer, or undefined when it is not the expected JSON. */
-export function parseAnswer(content: string): RawSuggestion[] | undefined {
+/** The suggestions in a model's answer, or what is wrong with it when it is not the expected JSON. */
+export function readAnswer(
+  content: string,
+): { suggestions: RawSuggestion[] } | { problem: string } {
   // Some models wrap JSON in a code fence even under a response format.
   const text = content
     .trim()
@@ -194,13 +196,71 @@ export function parseAnswer(content: string): RawSuggestion[] | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
-  } catch {
-    return undefined;
+  } catch (err) {
+    // Without a schema the server enforces, a model sometimes closes a list with a brace, or
+    // copies a table row's tabs into a quote; asked again at temperature 0 it does the same.
+    try {
+      parsed = JSON.parse(mendJson(text));
+    } catch {
+      return { problem: err instanceof Error ? err.message : String(err) };
+    }
   }
   const list = (parsed as { suggestions?: unknown } | null)?.suggestions;
-  if (!Array.isArray(list)) return undefined;
-  return list.filter(
-    (s): s is RawSuggestion =>
-      typeof s === 'object' && s !== null && typeof (s as RawSuggestion).quote === 'string',
-  );
+  if (!Array.isArray(list)) return { problem: 'it is not an object with a "suggestions" list' };
+  return {
+    suggestions: list.filter(
+      (s): s is RawSuggestion =>
+        typeof s === 'object' && s !== null && typeof (s as RawSuggestion).quote === 'string',
+    ),
+  };
+}
+
+/** The suggestions in a model's answer, or undefined when it is not the expected JSON. */
+export function parseAnswer(content: string): RawSuggestion[] | undefined {
+  const answer = readAnswer(content);
+  return 'suggestions' in answer ? answer.suggestions : undefined;
+}
+
+// Escapes for the control characters a JSON string may not hold raw.
+const CONTROL: Record<string, string> = { '\t': '\\t', '\n': '\\n', '\r': '\\r' };
+
+/**
+ * `text` with the mistakes models make in JSON mended. Each closing bracket is made to match the
+ * one it closes, and any left open are closed at the end; where a closer does not match, the
+ * brackets still open above its match are closed first, as the model meant to. Control characters
+ * inside strings, such as the tabs of a table row a quote copies, are escaped.
+ */
+export function mendJson(text: string): string {
+  const pairs: Record<string, string> = { '{': '}', '[': ']' };
+  const open: string[] = [];
+  let out = '';
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      if (ch < ' ') {
+        out += CONTROL[ch] ?? `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`;
+        continue;
+      }
+      out += ch;
+      if (ch === '\\') out += text[++i] ?? '';
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    if (ch === '{' || ch === '[') open.push(ch);
+    if (ch === '}' || ch === ']') {
+      // Close what is open above the bracket this one can match; a closer with nothing to match is dropped.
+      const match = open.lastIndexOf(ch === '}' ? '{' : '[');
+      if (match < 0) {
+        out += open.length ? pairs[open.pop()!]! : '';
+        continue;
+      }
+      while (open.length > match + 1) out += pairs[open.pop()!]!;
+      open.pop();
+    }
+    out += ch;
+  }
+  while (open.length) out += pairs[open.pop()!]!;
+  return out;
 }

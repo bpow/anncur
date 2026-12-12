@@ -63,5 +63,6 @@ An architecture decision record (ADR) captures one decision that shapes the syst
 | [0050](0050-evaluations.md) | Readers evaluate an annotation with an agree or disagree verdict, stored outside the annotation tables | Proposed |
 | [0051](0051-suggestion-batches-to-keep.md) | A suggestion batch may name batches it must not replace | Accepted |
 | [0053](0053-event-stream-without-gaps.md) | Event streams are read from the table, and resume from a position no later event can fall behind | Accepted |
+| [0054](0054-ask-the-model-to-repair-its-answer.md) | A malformed answer is sent back to the model to repair, instead of asking again | Proposed |
 | [0055](0055-full-text-search-of-structured-bodies.md) | Full-text search covers every string inside a structured body | Accepted |
 | [0057](0057-search-cursor-and-background-loading.md) | Search pages follow a cursor, and the sidebar loads every annotation in the background | Accepted |

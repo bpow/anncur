@@ -24,12 +24,14 @@ export {
 export {
   AnswerTimedOut,
   AnswerTooLong,
+  mendJson,
   answerCap,
   EndpointError,
   complete,
   completionRequest,
   completionsUrl,
   parseAnswer,
+  readAnswer,
   type CompletionRequest,
   type Endpoint,
   type RawSuggestion,
@@ -49,7 +51,13 @@ export {
   type Suggestion,
 } from './extract.js';
 export { MIN_QUOTE_LENGTH, locateQuote, type Located } from './locate.js';
-export { PROMPT_VERSION, buildMessages, type ChatMessage } from './prompt.js';
+export {
+  PROMPT_VERSION,
+  buildMessages,
+  repairMessages,
+  type ChatMessage,
+  type Invalid,
+} from './prompt.js';
 export {
   UnsupportedProfileError,
   outputSchema,

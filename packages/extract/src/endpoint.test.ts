@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AnswerTimedOut,
   AnswerTooLong,
+  mendJson,
   answerCap,
   EndpointError,
   complete,
@@ -21,7 +22,32 @@ describe('completionsUrl', () => {
   });
 });
 
+describe('mendJson', () => {
+  it('closes a list the model closed with a brace, and what is left open', () => {
+    expect(mendJson('{"s": [{"v": {"c": "x"}}}')).toBe('{"s": [{"v": {"c": "x"}}]}');
+    expect(mendJson('{"s": [{"q": "a"}')).toBe('{"s": [{"q": "a"}]}');
+    expect(mendJson('{"s": [1, 2}]')).toBe('{"s": [1, 2]}');
+  });
+
+  it("escapes control characters inside strings, such as a table row's tabs", () => {
+    const tabbed = '{"q": "SERPINC1\tc.1011A>G\tAA"}';
+    expect(JSON.parse(mendJson(tabbed))).toEqual({ q: 'SERPINC1\tc.1011A>G\tAA' });
+  });
+
+  it('leaves brackets inside strings alone', () => {
+    const text = '{"q": "a } ] \\" [ {", "v": 1}';
+    expect(mendJson(text)).toBe(text);
+  });
+});
+
 describe('parseAnswer', () => {
+  it('mends mismatched brackets before giving up', () => {
+    const answer = '{"suggestions": [{"quote": "a b c d", "value": {"case": "The index patient"}}}';
+    expect(parseAnswer(answer)).toEqual([
+      { quote: 'a b c d', value: { case: 'The index patient' } },
+    ]);
+  });
+
   it('reads the suggestions list, with or without a code fence', () => {
     const json = '{"suggestions":[{"quote":"a b c d","value":{}}]}';
     expect(parseAnswer(json)).toEqual([{ quote: 'a b c d', value: {} }]);

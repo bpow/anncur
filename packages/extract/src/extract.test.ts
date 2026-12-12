@@ -114,16 +114,54 @@ describe('extract', () => {
       options(fake),
     );
     expect(result.suggestions).toEqual([]);
+    // The value that failed is sent back once; the same answer leaves it set aside.
     expect(result.rejected.map((r) => r.reason)).toEqual([
       'not-found',
       'ambiguous',
-      'invalid',
       'too-short',
+      'invalid',
     ]);
-    expect(result.rejected[2]?.errors?.[0]?.instancePath).toBe('/value/identifiers/0');
+    expect(result.rejected[3]?.errors?.[0]?.instancePath).toBe('/value/identifiers/0');
+    expect(fake.requests).toHaveLength(2);
   });
 
-  it('asks again once when the answer is not JSON, then gives up on that chunk', async () => {
+  it('sends values that fail the schema back to be corrected, and keeps only corrections', async () => {
+    const replies = [
+      answer([
+        {
+          quote: 'The variant was absent from gnomAD.',
+          value: { kind: 'population', identifiers: ['not a curie'] },
+        },
+        { quote: 'Functional studies showed reduced activity.', value: { kind: 'functional' } },
+      ]),
+      answer([
+        { quote: 'The variant was absent from gnomAD.', value: { kind: 'population' } },
+        {
+          quote: 'Then reduced activity was confirmed in a second assay.',
+          value: { kind: 'functional' },
+        },
+      ]),
+    ];
+    const fake = createFakeEndpoint((_r, call) => replies[call] ?? answer([]));
+    const result = await extract(
+      { scopes: [{ key: 'body', text: TEXT }], profile: evidenceExcerptProfile },
+      endpoint,
+      options(fake),
+    );
+    expect(result.rejected).toEqual([]);
+    expect(result.suggestions.map((s) => s.value)).toEqual([
+      { kind: 'functional' },
+      { kind: 'population' },
+    ]);
+    const repair = fake.requests[1]!.messages;
+    expect(repair.slice(0, 2)).toEqual(fake.requests[0]!.messages);
+    expect(repair[2]).toEqual({ role: 'assistant', content: replies[0] });
+    expect(repair[3]?.content).toContain('"not a curie"');
+    expect(repair[3]?.content).toContain('/identifiers/0');
+    expect(repair[3]?.content).not.toContain('Functional studies');
+  });
+
+  it('sends an answer that is not JSON back once to be fixed, then gives up on that chunk', async () => {
     const replies = [
       'not json',
       answer([{ quote: 'The variant was absent from gnomAD.', value: { kind: 'population' } }]),
@@ -136,6 +174,9 @@ describe('extract', () => {
     );
     expect(ok.suggestions).toHaveLength(1);
     expect(fake.requests).toHaveLength(2);
+    const [, , assistant, request] = fake.requests[1]!.messages;
+    expect(assistant).toEqual({ role: 'assistant', content: 'not json' });
+    expect(request?.content).toMatch(/could not be read as JSON: .+\. Give the same answer again/);
 
     const never = createFakeEndpoint(() => '```json\n{"nope": true}\n```');
     const failed = await extract(
@@ -369,6 +410,10 @@ describe('extract', () => {
     const [request] = fake.requests;
     expect(request?.messages[0]?.content).toContain('make one suggestion that names them all');
     expect(JSON.stringify(request?.response_format)).toContain('"enum":["II-1","II-2"]');
+    // The repair names the label that matched no one, not the field the validator found missing.
+    const repair = fake.requests[1]?.messages[3]?.content;
+    expect(repair).toContain('/individuals "II-9" is not one of the listed labels: "II-1", "II-2"');
+    expect(repair).not.toContain('required property');
 
     await expect(
       extract(

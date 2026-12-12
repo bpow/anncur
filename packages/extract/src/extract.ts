@@ -24,12 +24,18 @@ import {
   EndpointError,
   complete,
   completionRequest,
-  parseAnswer,
+  readAnswer,
   type Endpoint,
   type RawSuggestion,
 } from './endpoint.js';
 import { locateQuote } from './locate.js';
-import { PROMPT_VERSION, buildMessages } from './prompt.js';
+import {
+  PROMPT_VERSION,
+  buildMessages,
+  repairMessages,
+  type ChatMessage,
+  type Invalid,
+} from './prompt.js';
 import { outputSchema } from './schema.js';
 import { resolveOntologyFields, type ResolveTerms } from './terms.js';
 import { buildView, type ScopeView } from './view.js';
@@ -187,9 +193,35 @@ export async function extract(
   const rejected: Rejection[] = [];
   let done = 0;
 
-  async function ask(
-    job: Job,
-  ): Promise<RawSuggestion[] | 'unparseable' | 'too-long' | 'timed-out'> {
+  type Failure = 'too-long' | 'timed-out';
+
+  async function send(job: Job, messages: ChatMessage[]): Promise<{ content: string } | Failure> {
+    const request = completionRequest(endpoint, messages, schema, job.chunk.text.length);
+    let content: string;
+    try {
+      content = await complete(endpoint, request, {
+        ...(options.fetch ? { fetch: options.fetch } : {}),
+        signal: controller.signal,
+      });
+    } catch (err) {
+      // At temperature 0 asking again would run on the same way; the other chunks still count.
+      if (err instanceof AnswerTooLong) return 'too-long';
+      if (err instanceof AnswerTimedOut) return 'timed-out';
+      throw err;
+    }
+    // An endpoint may answer after the caller gave up; its answer no longer counts.
+    controller.signal.throwIfAborted();
+    return { content };
+  }
+
+  interface Answer {
+    messages: ChatMessage[];
+    content: string;
+    suggestions: RawSuggestion[];
+  }
+
+  /** The chunk's answer; one that cannot be read is sent back once to be fixed (ADR 0054). */
+  async function ask(job: Job): Promise<Answer | Failure | 'unparseable'> {
     const messages = buildMessages({
       profile,
       valueSchema,
@@ -201,26 +233,15 @@ export async function extract(
       linkedTo: links.map((l) => ({ name: l.label, quote: l.quote })),
       ...(input.carryForward ? { found: [...earlier] } : {}),
     });
-    const request = completionRequest(endpoint, messages, schema, job.chunk.text.length);
-    for (let attempt = 0; attempt < 2; attempt++) {
-      let content: string;
-      try {
-        content = await complete(endpoint, request, {
-          ...(options.fetch ? { fetch: options.fetch } : {}),
-          signal: controller.signal,
-        });
-      } catch (err) {
-        // At temperature 0 asking again would run on the same way; the other chunks still count.
-        if (err instanceof AnswerTooLong) return 'too-long';
-        if (err instanceof AnswerTimedOut) return 'timed-out';
-        throw err;
-      }
-      // An endpoint may answer after the caller gave up; its answer no longer counts.
-      controller.signal.throwIfAborted();
-      const answer = parseAnswer(content);
-      if (answer) return answer;
-    }
-    return 'unparseable';
+    const first = await send(job, messages);
+    if (typeof first === 'string') return first;
+    const answer = readAnswer(first.content);
+    if ('suggestions' in answer) return { messages, ...first, ...answer };
+    const second = await send(job, repairMessages(messages, first.content, answer));
+    if (typeof second === 'string') return second;
+    const repaired = readAnswer(second.content);
+    // A later repair of values goes on as though the fixed answer had been the first.
+    return 'suggestions' in repaired ? { messages, ...second, ...repaired } : 'unparseable';
   }
 
   async function run(index: number): Promise<void> {
@@ -231,27 +252,72 @@ export async function extract(
       rejected.push({ scope: key, reason: answer });
       return;
     }
-    for (const raw of answer) {
+    const invalid = await accept(job, answer.suggestions);
+    if (!invalid.length) return;
+    const fixed = await send(
+      job,
+      repairMessages(answer.messages, answer.content, { invalid: invalid.map((i) => i.item) }),
+    );
+    const repaired = typeof fixed === 'string' ? undefined : readAnswer(fixed.content);
+    // Only corrections count: the repair turn is not a second reading of the chunk.
+    const asked = new Set(invalid.map((i) => i.item.quote));
+    const suggestions =
+      repaired && 'suggestions' in repaired
+        ? repaired.suggestions.filter((s) => asked.has(s.quote))
+        : [];
+    const quotes = new Set(suggestions.map((s) => s.quote));
+    // A suggestion the repair leaves out stays set aside for what was wrong with it.
+    for (const i of invalid) if (!quotes.has(i.item.quote)) rejected.push(i.rejection);
+    for (const i of await accept(job, suggestions)) rejected.push(i.rejection);
+  }
+
+  /** Anchor and validate a chunk's suggestions, keeping those that pass; returns those whose value failed. */
+  async function accept(
+    job: Job,
+    suggestions: readonly RawSuggestion[],
+  ): Promise<{ item: Invalid; rejection: Rejection }[]> {
+    const key = job.scope.key;
+    const invalid: { item: Invalid; rejection: Rejection }[] = [];
+    for (const raw of suggestions) {
       const located = locateQuote(job.view, raw.quote, job.chunk);
       if (!located.ok) {
         rejected.push({ scope: key, reason: located.reason, quote: raw.quote, value: raw.value });
         continue;
       }
       const pruned = prune(raw.value) ?? {};
+      const own = structuredClone(pruned);
+      let unknown: string[] = [];
+      let unlinked = false;
       if (link && typeof pruned === 'object' && !Array.isArray(pruned)) {
         const record = pruned as Record<string, unknown>;
+        const labels = linkedIris(record[link.field]);
+        unknown = labels.filter((l) => !linkByLabel.has(l));
         // A label that names nothing is dropped; with none left, validation rejects the suggestion.
-        const ids = [
-          ...new Set(linkedIris(record[link.field]).flatMap((l) => linkByLabel.get(l) ?? [])),
-        ];
+        const ids = [...new Set(labels.flatMap((l) => linkByLabel.get(l) ?? []))];
         delete record[link.field];
         if (ids.length) record[link.field] = link.multiple ? ids : ids[0];
+        unlinked = !ids.length;
       }
       const resolved = await resolveOntologyFields(pruned, ontologyFields, options.resolveTerms);
       const value = resolved.value as JsonValue;
       const errors = options.validate({ type: 'StructuredBody', profile: profile.iri, value });
       if (errors.length) {
-        rejected.push({ scope: key, reason: 'invalid', quote: raw.quote, value, errors });
+        // The validator sees the value with unknown labels dropped, so it reports the field as
+        // missing; the model, whose value has the field, is told which labels named no one.
+        const told =
+          link && unknown.length
+            ? [
+                ...unknown.map((l) => ({
+                  instancePath: `/value/${link.field}`,
+                  message: `${JSON.stringify(l)} is not one of the listed labels: ${links.map((t) => JSON.stringify(t.label)).join(', ')}`,
+                })),
+                ...errors.filter((e) => !(unlinked && e.instancePath === '/value')),
+              ]
+            : errors;
+        invalid.push({
+          item: { quote: raw.quote, value: own, errors: told },
+          rejection: { scope: key, reason: 'invalid', quote: raw.quote, value, errors },
+        });
         continue;
       }
       const source = job.view.source;
@@ -276,6 +342,7 @@ export async function extract(
         },
       });
     }
+    return invalid;
   }
 
   try {

@@ -9,10 +9,10 @@
 import type { BodyProfile, JsonSchema } from '@anncur/model';
 
 /** Recorded in each accepted body's creator (ADR 0034); change it whenever the wording changes. */
-export const PROMPT_VERSION = '4';
+export const PROMPT_VERSION = '5';
 
 export interface ChatMessage {
-  role: 'system' | 'user';
+  role: 'system' | 'user' | 'assistant';
   content: string;
 }
 
@@ -105,4 +105,42 @@ export function buildMessages(input: PromptInput): ChatMessage[] {
     { role: 'system', content: system },
     { role: 'user', content: user },
   ];
+}
+
+/** A suggestion from an answer whose value failed the profile's schema, with why. */
+export interface Invalid {
+  quote: string;
+  value: unknown;
+  errors: readonly { instancePath: string; message: string }[];
+}
+
+const FORM = 'JSON of the form {"suggestions": [{"quote": "...", "value": {...}}]}';
+
+/**
+ * The conversation so far, the model's answer and a request to fix what is wrong with it
+ * (ADR 0054). `problem` is why the answer could not be read; `invalid`, the suggestions in it
+ * whose value failed the schema.
+ */
+export function repairMessages(
+  messages: readonly ChatMessage[],
+  answer: string,
+  fault: { problem: string } | { invalid: readonly Invalid[] },
+): ChatMessage[] {
+  const request =
+    'problem' in fault
+      ? `Your answer could not be read as JSON: ${fault.problem}. Give the same answer again, corrected, as ${FORM} and nothing else.`
+      : [
+          'These suggestions in your answer do not follow the schema for "value":',
+          '',
+          ...fault.invalid.map((i) =>
+            [
+              `- quote: ${JSON.stringify(i.quote)}`,
+              `  value: ${JSON.stringify(i.value)}`,
+              `  errors: ${i.errors.map((e) => `${e.instancePath.replace(/^\/value/, '') || '/'} ${e.message}`).join('; ')}`,
+            ].join('\n'),
+          ),
+          '',
+          `Answer with corrected versions of these suggestions only, each with its quote unchanged, as ${FORM} and nothing else. Leave out a field the document does not state rather than guessing; leave out a suggestion that cannot be corrected.`,
+        ].join('\n');
+  return [...messages, { role: 'assistant', content: answer }, { role: 'user', content: request }];
 }
