@@ -89,6 +89,9 @@ export async function extractBatch(
 ): Promise<BatchResult> {
   const { onProgress, validate, ...rest } = options;
   const order = runOrder(input.profiles);
+  const linkedTo = new Set(
+    input.profiles.flatMap((p) => linkFieldsOf(p.schema).map((f) => f.link.profile)),
+  );
   const items: BatchItem[] = [];
   const skipped: string[] = [];
   let rejected = 0;
@@ -99,7 +102,9 @@ export async function extractBatch(
           ...(input.saved?.(link) ?? []),
           ...items.flatMap((i) => {
             const label = labelOf(i.value, link.label);
-            return i.profile === link.profile && label ? [{ id: i.id, label }] : [];
+            return i.profile === link.profile && label
+              ? [{ id: i.id, label, quote: i.selectors.quote.exact }]
+              : [];
           }),
         ]
       : [];
@@ -113,6 +118,7 @@ export async function extractBatch(
         profile,
         ...(input.instructions?.trim() ? { instructions: input.instructions } : {}),
         ...(links.length ? { links } : {}),
+        ...(linkedTo.has(profile.iri) ? { carryForward: true } : {}),
       },
       endpoint,
       {

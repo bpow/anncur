@@ -1,3 +1,4 @@
+import { PROMPT_VERSION } from '@anncur/extract';
 import { answer, createFakeEndpoint } from '@anncur/extract/testing';
 import {
   caseFamilyProfile,
@@ -94,7 +95,7 @@ describe('SuggestPanel', () => {
     );
     expect(post?.body).toMatchObject({
       group: GROUP,
-      engine: { nickname: 'qwen / prompt 3' },
+      engine: { nickname: `qwen / prompt ${PROMPT_VERSION}` },
       items: [
         { body: { profile: evidenceExcerptProfile.iri, value: { kind: 'functional' } } },
         { body: { profile: evidenceExcerptProfile.iri, value: { kind: 'population' } } },

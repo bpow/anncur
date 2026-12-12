@@ -1,3 +1,4 @@
+import { PROMPT_VERSION } from '@anncur/extract';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -79,8 +80,8 @@ describe('suggestFor', () => {
         document: article.document,
         engine: {
           name: 'anncur-suggester',
-          version: '0.1.0 / prompt 3',
-          nickname: 'qwen / prompt 3',
+          version: `0.1.0 / prompt ${PROMPT_VERSION}`,
+          nickname: `qwen / prompt ${PROMPT_VERSION}`,
         },
         key: rerunKey(kinds),
         items: [

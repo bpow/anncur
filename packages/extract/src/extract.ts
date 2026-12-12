@@ -52,11 +52,19 @@ export interface ExtractionInput {
    * The model picks one by label, and the suggestion gets its IRI.
    */
   links?: readonly LinkTarget[];
+  /**
+   * Read the chunks in order, telling each what the earlier ones found and asking for new items
+   * only (ADR 0048). For a kind others link to, so that one individual is not suggested once per
+   * chunk.
+   */
+  carryForward?: boolean;
 }
 
 export interface LinkTarget {
   id: string;
   label: string;
+  /** The passage the target was found at, so that the model can recognize it elsewhere. */
+  quote?: string;
 }
 
 export interface Suggestion {
@@ -171,6 +179,8 @@ export async function extract(
   const creator = softwareAgent(endpoint.model);
   const seen = new Set<string>();
   const found: { order: number; suggestion: Suggestion }[] = [];
+  // What earlier chunks found, in the order they found it, for a kind read with carryForward.
+  const earlier: { name: string; quote: string }[] = [];
   const rejected: Rejection[] = [];
   let done = 0;
 
@@ -183,6 +193,8 @@ export async function extract(
       parts: job.parts,
       instructions: input.instructions,
       linked: link !== undefined,
+      linkedTo: links.map((l) => ({ name: l.label, quote: l.quote })),
+      ...(input.carryForward ? { found: [...earlier] } : {}),
     });
     const request = completionRequest(endpoint, messages, schema);
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -237,6 +249,7 @@ export async function extract(
       const dedupe = `${key}\n${range.start}\n${range.end}\n${stableStringify(value)}`;
       if (seen.has(dedupe)) continue;
       seen.add(dedupe);
+      if (input.carryForward) earlier.push({ name: stableStringify(value), quote: raw.quote });
       found.push({
         order: input.scopes.indexOf(job.scope) * 1e9 + range.start,
         suggestion: {
@@ -261,7 +274,9 @@ export async function extract(
         options.onProgress?.(++done, jobs.length);
       }
     };
-    const workers = Array.from({ length: Math.max(1, options.concurrency ?? 2) }, worker);
+    // Carrying forward needs each chunk to finish before the next one starts.
+    const concurrency = input.carryForward ? 1 : Math.max(1, options.concurrency ?? 2);
+    const workers = Array.from({ length: concurrency }, worker);
     await Promise.all(workers).catch((err: unknown) => {
       controller.abort(err);
       throw err;

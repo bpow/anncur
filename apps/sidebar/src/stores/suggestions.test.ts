@@ -1,4 +1,5 @@
 import type { Annotation } from '@anncur/api-client';
+import { PROMPT_VERSION } from '@anncur/extract';
 import { answer, createFakeEndpoint } from '@anncur/extract/testing';
 import {
   caseFamilyProfile,
@@ -106,7 +107,11 @@ describe('suggestions store', () => {
     expect(batch).toMatchObject({
       group: GROUP,
       document: { uri: PAGE, title: 'Article', links: [{ uri: PAGE, relation: 'self' }] },
-      engine: { name: 'anncur-extract', version: 'prompt 3', nickname: 'm / prompt 3' },
+      engine: {
+        name: 'anncur-extract',
+        version: `prompt ${PROMPT_VERSION}`,
+        nickname: `m / prompt ${PROMPT_VERSION}`,
+      },
       items: [
         {
           id: '_:s1',
