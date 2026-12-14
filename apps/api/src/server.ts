@@ -17,6 +17,7 @@ import { TEXT_MODEL_VERSION } from '@anncur/model';
 import { createCoercingAjv, createStrictAjv } from './ajv.js';
 import { AnnotationStore } from './annotations/store.js';
 import { SuggestionStore } from './suggestions/store.js';
+import { EvaluationStore } from './evaluations/store.js';
 import { installAuth, securityHandlers } from './auth/plugin.js';
 import type { EmbeddedIssuer } from './auth/embedded/index.js';
 import type { TokenVerifier } from './auth/verifier.js';
@@ -108,6 +109,7 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     config,
     store,
     suggestions: new SuggestionStore(db, store, profiles, config.publicUrl, config.proxySuffixes),
+    evaluations: new EvaluationStore(db),
     profiles,
     bridge,
     metrics,

@@ -3,6 +3,7 @@ import { applicationHandlers } from './applications.js';
 import { bulkHandlers } from './bulk.js';
 import type { AppContext, Handlers } from './context.js';
 import { documentHandlers } from './documents.js';
+import { evaluationHandlers } from './evaluations.js';
 import { eventHandlers } from './events.js';
 import { groupHandlers } from './groups.js';
 import { ontologyHandlers } from './ontologies.js';
@@ -21,6 +22,7 @@ export function createHandlers(ctx: AppContext): Handlers {
     ...protocolHandlers(ctx),
     ...searchHandlers(ctx),
     ...aclHandlers(ctx),
+    ...evaluationHandlers(ctx),
     ...bulkHandlers(ctx),
     ...profileHandlers(ctx),
     ...ontologyHandlers(ctx),

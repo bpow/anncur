@@ -316,6 +316,17 @@ export function bulkHandlers(ctx: AppContext): Handlers {
             )
             .onConflict((oc) => oc.doNothing())
             .execute();
+          // A transfer moves the version on but not the content: the evaluations move with it,
+          // so that none becomes stale, or current, by it (ADR 0050).
+          await trx
+            .updateTable('evaluations')
+            .set({ annotation_version: sql`annotation_version + 1` })
+            .where(
+              'annotation_id',
+              'in',
+              moving.map((t) => t.id),
+            )
+            .execute();
           return touch(trx, moving, 'updated', caller.userId, { createdBy: to });
         },
       );

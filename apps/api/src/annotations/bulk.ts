@@ -8,7 +8,7 @@ import type { Permission } from '@anncur/model';
 import type { UserCaller } from '../auth/caller.js';
 import type { AnnotationEventKind, Database } from '../db/index.js';
 import { badRequest } from '../problems.js';
-import { hasPermission } from './store.js';
+import { hasPermission, nextModified } from './store.js';
 
 export type BulkSkipReason = 'not-found' | 'forbidden' | 'deleted' | 'not-deleted' | 'unchanged';
 
@@ -124,7 +124,7 @@ export async function touch(
         ? { deleted_at: change.deleted ? sql<Date>`now()` : null }
         : {}),
       ...(change.createdBy !== undefined ? { created_by: change.createdBy } : {}),
-      updated_at: sql`now()`,
+      updated_at: nextModified,
       version: sql`version + 1`,
     })
     .where('id', 'in', ids)

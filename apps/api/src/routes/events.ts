@@ -18,6 +18,7 @@ import { hasPermission } from '../annotations/store.js';
 import { toAnnotation } from '../annotations/serialize.js';
 import { refreshCaller } from '../auth/caller.js';
 import { findDocumentIdByUri } from '../documents/service.js';
+import { emptySummary } from '../evaluations/store.js';
 import type { EventPayload } from '../events/bridge.js';
 import { NIL_UUID, type AppContext, type Handlers } from './context.js';
 
@@ -26,8 +27,17 @@ interface EventsQuery {
   document?: string;
 }
 
+/**
+ * Events that carry the annotation's evaluation summary (ADR 0050): an
+ * evaluation itself, and an update, which can make evaluations stale, show
+ * the annotation to someone for the first time, restore it, or change whose
+ * it is and so whose verdict counts.
+ */
+const carriesEvaluations = (event: EventPayload): boolean =>
+  event.kind === 'evaluated' || event.kind === 'updated';
+
 export function eventHandlers(ctx: AppContext): Handlers {
-  const { db, store, bridge, config, metrics, replayPageSize } = ctx;
+  const { db, store, evaluations, bridge, config, metrics, replayPageSize } = ctx;
   return {
     async streamEvents(request, reply) {
       const query = request.query as EventsQuery;
@@ -89,6 +99,12 @@ export function eventHandlers(ctx: AppContext): Handlers {
           const record = await store.get(event.annotation_id, caller);
           if (!record || record.deleted_at !== null) return skip(event);
           data['annotation'] = toAnnotation(record, config.publicUrl);
+          if (carriesEvaluations(event)) {
+            // Most annotations have no evaluations: the record says so, and they cost no query.
+            data['evaluations'] = record.evaluated
+              ? await evaluations.summary(event.annotation_id, caller)
+              : emptySummary();
+          }
         }
         if (closed) return;
         write(event, data);
@@ -101,6 +117,8 @@ export function eventHandlers(ctx: AppContext): Handlers {
       const sendReplayed = async (events: EventPayload[]): Promise<void> => {
         const ids = events.filter((e) => e.kind !== 'deleted').map((e) => e.annotation_id);
         const records = await store.getMany([...new Set(ids)], caller);
+        const evaluated = events.filter(carriesEvaluations).map((e) => e.annotation_id);
+        const summaries = await evaluations.summaries([...new Set(evaluated)], caller);
         for (const event of events) {
           if (closed) return;
           if (event.id <= lastSent) continue;
@@ -112,6 +130,10 @@ export function eventHandlers(ctx: AppContext): Handlers {
               continue;
             }
             data['annotation'] = toAnnotation(record, config.publicUrl);
+          }
+          if (carriesEvaluations(event)) {
+            // `summaries` has no entry for an annotation without evaluations.
+            data['evaluations'] = summaries.get(event.annotation_id) ?? emptySummary();
           }
           write(event, data);
         }

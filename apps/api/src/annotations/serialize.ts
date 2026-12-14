@@ -47,6 +47,8 @@ export interface AnnotationRecord {
   permissions: Permission[];
   /** Whether the `public` principal may read the annotation. */
   public: boolean;
+  /** Whether anyone has evaluated the annotation (ADR 0050), counted or not. */
+  evaluated: boolean;
 }
 
 /** The W3C context, then this deployment's extension context (served at `/x/context.jsonld`). */

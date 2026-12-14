@@ -83,6 +83,14 @@ function hasHeldPermission(ids: string[], permission: Permission, asOf: string) 
   return sql<boolean>`exists (select 1 from acl where acl.annotation_id = annotations.id and acl.permission = ${permission} and acl.principal_id = any(${principalArray(ids)}) and acl.granted_at <= ${asOf}::timestamptz)`;
 }
 
+/**
+ * The `updated_at` of an annotation being written: now, or a millisecond past
+ * the last one when that is no earlier. Clients hold `modified` at
+ * millisecond precision and send it back as the version they saw (ADR 0050),
+ * so no two writes may leave an annotation with the same one.
+ */
+export const nextModified = sql<Date>`greatest(now(), date_trunc('milliseconds', annotations.updated_at) + interval '1 millisecond')`;
+
 export class AnnotationStore {
   constructor(
     private readonly db: Kysely<Database>,
@@ -138,6 +146,9 @@ export class AnnotationStore {
         ),
         sql<boolean>`exists (select 1 from acl where acl.annotation_id = annotations.id and acl.principal_id = ${PUBLIC_PRINCIPAL_ID} and acl.permission = 'read')`.as(
           'public',
+        ),
+        sql<boolean>`exists (select 1 from evaluations where evaluations.annotation_id = annotations.id)`.as(
+          'evaluated',
         ),
       ]);
   }
@@ -377,7 +388,7 @@ export class AnnotationStore {
             motivation: parsed.motivation,
             data: JSON.stringify(parsed.data),
             version: sql`version + 1`,
-            updated_at: sql`now()`,
+            updated_at: nextModified,
           })
           .where('id', '=', current.id),
         expected,
@@ -407,7 +418,7 @@ export class AnnotationStore {
       await this.claimVersion(
         trx
           .updateTable('annotations')
-          .set({ deleted_at: sql`now()`, updated_at: sql`now()`, version: sql`version + 1` })
+          .set({ deleted_at: sql`now()`, updated_at: nextModified, version: sql`version + 1` })
           .where('id', '=', current.id),
         expected,
       );

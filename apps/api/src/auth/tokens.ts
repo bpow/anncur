@@ -25,6 +25,7 @@ const ANNOTATIONS_READ = [
   'GET /x/search',
   'GET /x/search/documents',
   'GET /x/annotations/:id/acl',
+  'GET /x/annotations/:id/evaluations',
   'GET /x/events',
   // Reads only; a POST so that the ids fit (ADR 0043).
   'POST /x/annotations/export',
