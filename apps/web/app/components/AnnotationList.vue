@@ -77,7 +77,11 @@ const checked = (event: Event) => (event.target as HTMLInputElement).checked;
           :checked="selected.has(annotationUuid(annotation.id))"
           @change="emit('select', [annotationUuid(annotation.id)], checked($event))"
         />
-        <AnnotationSummary :annotation="annotation" :link="!deleted" />
+        <AnnotationSummary
+          :annotation="annotation"
+          :link="!deleted"
+          :evaluations="results.data.value.evaluations?.[annotation.id]"
+        />
       </div>
       <p v-if="results.data.value.items.length === 0" class="text-muted">No annotations match.</p>
       <ResultPager

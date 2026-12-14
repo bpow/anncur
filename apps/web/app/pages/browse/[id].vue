@@ -5,6 +5,7 @@ import { bodiesOf, creatorOf, selectorsOfTarget, sourceOf, targetsOf } from '@an
 import { type BodyView, viewBody } from '../../annotations/view';
 import { useApi } from '../../api/client';
 import AnnotationSummary from '../../components/AnnotationSummary.vue';
+import EvaluationList from '../../components/EvaluationList.vue';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import SharingPanel from '../../components/SharingPanel.vue';
 import { provideLinkLabels } from '../../composables/link-labels';
@@ -99,6 +100,9 @@ function describeTarget(target: ReturnType<typeof targetsOf>[number]): string {
         </template>
         <pre v-else>{{ body.json }}</pre>
       </div>
+
+      <h2>Evaluations</h2>
+      <EvaluationList :annotation-id="id" />
 
       <template v-if="permissions.includes('share')">
         <h2>Sharing</h2>
