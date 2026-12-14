@@ -97,12 +97,36 @@ test('alice annotates, shares with bob, and bob follows the changes live', async
   const bobGuestCalls = bob.getByRole('list', { name: 'Guest calls' });
   await expect(bobGuestCalls).toContainText('anchor 1');
 
+  // Bob disagrees and says why (ADR 0050). Alice, who cannot evaluate her own annotation,
+  // sees the count and who said what without reloading.
+  await bobCard.getByRole('button', { name: 'Disagree', exact: true }).click();
+  await bobCard
+    .getByRole('textbox', { name: 'Why you disagree (optional)', exact: true })
+    .fill('Which family is this?');
+  await bobCard.getByRole('button', { name: 'Save comment', exact: true }).click();
+  await expect(bobCard.getByRole('button', { name: 'Disagree', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(aliceCard.getByRole('button', { name: 'Disagree', exact: true })).toHaveCount(0);
+  await aliceCard.getByRole('button', { name: '1 evaluation', exact: true }).click();
+  const whoEvaluated = aliceCard.getByRole('list', { name: 'Who evaluated', exact: true });
+  await expect(whoEvaluated).toContainText('Bob Reviewer disagrees');
+  await expect(whoEvaluated).toContainText('Which family is this?');
+
   // Alice edits; bob sees the new text without reloading.
-  await aliceCard.getByRole('button', { name: 'Edit' }).click();
+  await aliceCard.getByRole('button', { name: 'Edit', exact: true }).click();
   await aliceCard.getByLabel('Comment').fill('Segregation evidence, revised');
   await aliceCard.getByRole('button', { name: 'Save' }).click();
   await expect(aliceCard).toContainText('(edited)');
   await expect(bobCard).toContainText('Segregation evidence, revised');
+  // The edit makes bob's verdict one of an earlier version, for both of them.
+  await expect(aliceCard).toContainText('1 disagreed with an earlier version');
+  await expect(bobCard).toContainText('You disagreed before the last edit');
+  await expect(bobCard.getByRole('button', { name: 'Disagree', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
 
   // Bob replies. The reply is bob's own annotation with its own ACL (ADR
   // 0006), so alice does not see it until bob shares it.
