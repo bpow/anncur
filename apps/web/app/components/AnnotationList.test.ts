@@ -41,4 +41,30 @@ describe('AnnotationList', () => {
     expect(wrapper.find('[inert]').exists()).toBe(false);
     expect(wrapper.find('input[aria-label^="Select 2"]').exists()).toBe(true);
   });
+
+  it('shows the evaluation counts of the annotations that have any', async () => {
+    const api = fakeApi(() =>
+      json({
+        total: 2,
+        items: [annotation(1), annotation(2)],
+        evaluations: {
+          [annotation(1).id]: {
+            current: { agree: 2, disagree: 1 },
+            stale: { agree: 0, disagree: 1 },
+            mine: { verdict: 'agree', stale: false },
+          },
+        },
+      }),
+    );
+    const wrapper = mount(AnnotationList, {
+      props: { query: {}, offset: 0, limit: 20, selected: new Set<string>() },
+      global: { provide: { [API_KEY as symbol]: api.client }, stubs: { NuxtLink: true } },
+    });
+    await flushPromises();
+    const [evaluated, quiet] = wrapper.findAll('article');
+    expect(evaluated?.text()).toContain('2 agree, 1 disagree');
+    expect(evaluated?.text()).toContain('1 disagreed with an earlier version');
+    expect(evaluated?.text()).toContain('You agree');
+    expect(quiet?.text()).not.toContain('agree');
+  });
 });

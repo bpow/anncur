@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Annotation } from '@anncur/api-client';
+import type { Annotation, EvaluationSummary } from '@anncur/api-client';
 import AnchoringBadge from '@anncur/ui/AnchoringBadge.vue';
 import MarkdownText from '@anncur/ui/MarkdownText.vue';
 import StructuredBodyView from '@anncur/ui/StructuredBodyView.vue';
@@ -21,8 +21,14 @@ import { excerpt } from '../annotations/view';
 import { useLinkLabels } from '../composables/link-labels';
 import { useProfiles } from '../composables/profiles';
 import { formatDate } from '../util/time';
+import EvaluationCounts from './EvaluationCounts.vue';
 
-const props = defineProps<{ annotation: Annotation; link?: boolean }>();
+const props = defineProps<{
+  annotation: Annotation;
+  link?: boolean;
+  /** The annotation's evaluations, when anyone has evaluated it (ADR 0050). */
+  evaluations?: EvaluationSummary | undefined;
+}>();
 
 const id = computed(() => annotationUuid(props.annotation.id));
 const creator = computed(() => creatorOf(props.annotation));
@@ -78,5 +84,6 @@ const links = useLinkLabels();
         {{ tag }}
       </li>
     </ul>
+    <EvaluationCounts v-if="evaluations" :summary="evaluations" />
   </article>
 </template>
