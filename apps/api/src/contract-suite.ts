@@ -461,6 +461,118 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
         }),
       },
     ]);
+    // The annotation is readable by the public from here to `replaceAcl`.
+    run('putEvaluation', [
+      {
+        name: 'evaluates',
+        as: bob,
+        status: 200,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'disagree', comment: 'The quote says otherwise.' },
+        }),
+        then: (res) => expect(res.json()).toMatchObject({ verdict: 'disagree', stale: false }),
+      },
+      {
+        name: '403 for the creator',
+        as: alice,
+        status: 403,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'agree' },
+        }),
+      },
+      {
+        name: '400 on an unknown verdict',
+        as: bob,
+        status: 400,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'maybe' },
+        }),
+      },
+      {
+        name: '401 anonymously',
+        as: null,
+        status: 401,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'agree' },
+        }),
+      },
+      {
+        name: '409 when the annotation changed since the caller saw it',
+        as: bob,
+        status: 409,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'agree', annotationModified: '2000-01-01T00:00:00.000Z' },
+        }),
+      },
+      {
+        name: '404',
+        as: bob,
+        status: 404,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${NIL}/evaluations/mine`,
+          payload: { verdict: 'agree' },
+        }),
+      },
+    ]);
+    run('listEvaluations', [
+      {
+        name: 'lists, anonymously too',
+        as: null,
+        status: 200,
+        request: () => ({
+          method: 'GET',
+          url: `/x/annotations/${state['annotationId']}/evaluations`,
+        }),
+        then: (res) =>
+          expect(res.json()).toMatchObject({
+            summary: { current: { agree: 0, disagree: 1 }, stale: { agree: 0, disagree: 0 } },
+            items: [{ verdict: 'disagree', comment: 'The quote says otherwise.' }],
+          }),
+      },
+      {
+        name: '404',
+        as: alice,
+        status: 404,
+        request: () => ({ method: 'GET', url: `/x/annotations/${NIL}/evaluations` }),
+      },
+    ]);
+    run('deleteEvaluation', [
+      {
+        name: 'withdraws',
+        as: bob,
+        status: 204,
+        request: () => ({
+          method: 'DELETE',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+        }),
+      },
+      {
+        name: '401 anonymously',
+        as: null,
+        status: 401,
+        request: () => ({
+          method: 'DELETE',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+        }),
+      },
+      {
+        name: '404',
+        as: bob,
+        status: 404,
+        request: () => ({ method: 'DELETE', url: `/x/annotations/${NIL}/evaluations/mine` }),
+      },
+    ]);
     run('updateAnnotation', [
       {
         name: '428 without If-Match',

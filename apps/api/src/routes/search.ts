@@ -1,6 +1,6 @@
 import type { AnchoringState } from '@anncur/model';
 import type { FastifyRequest } from 'fastify';
-import { toAnnotation } from '../annotations/serialize.js';
+import { annotationIri, toAnnotation } from '../annotations/serialize.js';
 import type { ListOptions } from '../annotations/store.js';
 import { findDocumentIdByUri, loadDocuments } from '../documents/service.js';
 import { forbidden } from '../problems.js';
@@ -73,9 +73,23 @@ export function searchHandlers(ctx: AppContext): Handlers {
       const options = await listOptions(request);
       if (options === undefined) return { total: 0, items: [] };
       const result = await ctx.store.list(request.caller, options);
+      // Deleted annotations' evaluations are hidden with them (ADR 0050).
+      const summaries = options.deleted
+        ? new Map<string, never>()
+        : await ctx.evaluations.summaries(
+            result.items.map((r) => r.id),
+            request.caller,
+          );
       return {
         total: result.total,
         items: result.items.map((r) => toAnnotation(r, ctx.config.publicUrl)),
+        ...(summaries.size > 0
+          ? {
+              evaluations: Object.fromEntries(
+                [...summaries].map(([id, s]) => [annotationIri(ctx.config.publicUrl, id), s]),
+              ),
+            }
+          : {}),
       };
     },
 
