@@ -195,7 +195,7 @@ test('alice sees matching annotations grouped by document and opens one', async 
   expect(cleaned.ok()).toBe(true);
 });
 
-test('alice sees how bob evaluated her annotation, in the list and on its page', async ({
+test('alice sees how bob evaluated her annotation, and evaluates one of his', async ({
   page,
   request,
 }) => {
@@ -232,6 +232,40 @@ test('alice sees how bob evaluated her annotation, in the list and on its page',
   );
   await expectNoViolations(page, 'an annotation page with evaluations');
 
+  // Her own annotation offers her no buttons; one of bob's, shared with her, does.
+  await expect(page.getByRole('button', { name: 'Agree', exact: true })).toHaveCount(0);
+  const theirs = await annotate(request, asBob);
+  const [bobs] = theirs.ids as [string, string];
+  const alice = (await (await request.get('/x/me', { headers })).json()) as { id: string };
+  const granted = await request.post(`/x/annotations/${bobs}/acl`, {
+    headers: asBob,
+    data: { principal: alice.id, permission: 'read' },
+  });
+  expect(granted.status()).toBe(201);
+  await page.goto(`/browse/${bobs}`);
+  await page.getByRole('button', { name: 'Disagree', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'Why you disagree (optional)', exact: true })
+    .fill('Not what the figure shows.');
+  await page.getByRole('button', { name: 'Save comment', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Disagree', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(who).toContainText('Alice Annotator disagrees');
+  await expect(who).toContainText('Not what the figure shows.');
+  await expectNoViolations(page, 'an annotation page after evaluating');
+  // Pressing the verdict again withdraws it.
+  await page.getByRole('button', { name: 'Disagree', exact: true }).click();
+  await expect(page.getByText('Nobody has evaluated this annotation.')).toBeVisible();
+  const listed = await request.get(`/x/annotations/${bobs}/evaluations`, { headers });
+  expect(((await listed.json()) as { items: unknown[] }).items).toEqual([]);
+
+  const theirsCleaned = await request.post('/x/annotations/bulk-delete', {
+    headers: asBob,
+    data: { ids: theirs.ids },
+  });
+  expect(theirsCleaned.ok()).toBe(true);
   const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
   expect(cleaned.ok()).toBe(true);
 });
