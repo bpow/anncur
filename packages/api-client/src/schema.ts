@@ -98,7 +98,7 @@ export interface paths {
         };
         /**
          * Search annotations
-         * @description Searches annotations by document, text, body and anchoring properties. Results contain only annotations the caller may read.
+         * @description Searches annotations by document, text, body and anchoring properties. Results contain only annotations the caller may read. `evaluations` summarizes the evaluations of those that have any (ADR 0050).
          */
         get: operations["searchAnnotations"];
         put?: never;
@@ -174,6 +174,54 @@ export interface paths {
          * @description Removes one ACL row. Requires the `share` permission. The creator's own permissions cannot be revoked.
          */
         delete: operations["revokePermission"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/{id}/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the evaluations of an annotation
+         * @description Every evaluation of the annotation, with who made it, and their counts. Whoever may read the annotation may read these (ADR 0050).
+         */
+        get: operations["listEvaluations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/{id}/evaluations/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Evaluate an annotation, or change your evaluation
+         * @description Makes the caller's evaluation of the annotation, or replaces it: the earlier verdict and comment are not kept. It records the annotation's current version, so replacing a stale evaluation renews it. With `annotationModified`, the annotation must still be as the caller saw it, or the request fails with 409 and changes nothing. Requires the `read` permission. The annotation's creator cannot evaluate it (403). The annotation itself, its `ETag` included, does not change.
+         */
+        put: operations["putEvaluation"];
+        post?: never;
+        /**
+         * Withdraw your evaluation
+         * @description Removes the caller's evaluation of the annotation. Requires the `read` permission. Withdrawing when there is none is a no-op.
+         */
+        delete: operations["deleteEvaluation"];
         options?: never;
         head?: never;
         patch?: never;
@@ -511,8 +559,12 @@ export interface paths {
          * Stream annotation changes
          * @description A server-sent events stream of changes to annotations the subscriber may read,
          *     optionally limited to one document. Event names are `annotation.created`,
-         *     `annotation.updated` and `annotation.deleted`; the `data` field is a JSON object
-         *     `{ "id": "<uuid>", "annotation": <Annotation> }`, with `annotation` omitted for deletions.
+         *     `annotation.updated`, `annotation.deleted` and `annotation.evaluated`; the `data` field
+         *     is a JSON object `{ "id": "<uuid>", "annotation": <Annotation> }`, with `annotation`
+         *     omitted for deletions. `annotation.evaluated` reports an evaluation made, changed or
+         *     withdrawn (ADR 0050): the annotation is unchanged. With `annotation.evaluated` and
+         *     `annotation.updated`, `data` also has `evaluations`, an `EvaluationSummary` as the
+         *     subscriber would read it, with zero counts when nobody has evaluated the annotation.
          *     Each event carries an `id` field; send it back as `Last-Event-ID` to resume after a
          *     disconnection: every event since then that the subscriber may read is replayed, in
          *     order, before any new one. The server writes a `: keepalive` comment every 30 seconds.
@@ -971,6 +1023,62 @@ export interface components {
         SearchResults: {
             total: number;
             items: components["schemas"]["Annotation"][];
+            /** @description Summaries of the evaluations of the annotations in `items`, by annotation IRI. An annotation nobody has evaluated has no entry. */
+            evaluations?: {
+                [key: string]: components["schemas"]["EvaluationSummary"];
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        Verdict: "agree" | "disagree";
+        EvaluationInput: {
+            verdict: components["schemas"]["Verdict"];
+            /** @description Plain text. Allowed with either verdict. */
+            comment?: string;
+            /**
+             * Format: date-time
+             * @description The `modified` of the annotation as the caller saw it. When given, the evaluation is refused with 409 if the annotation has changed since, so that a verdict is never recorded against a version its evaluator did not see.
+             */
+            annotationModified?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description One person's verdict on an annotation (ADR 0050). */
+        Evaluation: {
+            evaluator: components["schemas"]["UserRef"];
+            verdict: components["schemas"]["Verdict"];
+            comment?: string;
+            /** @description The annotation's version when the verdict was given or last changed. */
+            annotationVersion: number;
+            /** @description Whether the annotation has been edited since. */
+            stale: boolean;
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            modified: string;
+        } & {
+            [key: string]: unknown;
+        };
+        VerdictCounts: {
+            agree: number;
+            disagree: number;
+        } & {
+            [key: string]: unknown;
+        };
+        EvaluationSummary: {
+            /** @description Evaluations of the annotation as it is now. */
+            current: components["schemas"]["VerdictCounts"];
+            /** @description Evaluations of an earlier version. */
+            stale: components["schemas"]["VerdictCounts"];
+            /** @description The caller's own evaluation, if they made one. */
+            mine?: components["schemas"]["Evaluation"];
+        } & {
+            [key: string]: unknown;
+        };
+        EvaluationList: {
+            summary: components["schemas"]["EvaluationSummary"];
+            items: components["schemas"]["Evaluation"][];
         } & {
             [key: string]: unknown;
         };
@@ -2026,6 +2134,12 @@ export type Problem = components['schemas']['Problem'];
 export type AnnotationCollection = components['schemas']['AnnotationCollection'];
 export type AnnotationPage = components['schemas']['AnnotationPage'];
 export type SearchResults = components['schemas']['SearchResults'];
+export type Verdict = components['schemas']['Verdict'];
+export type EvaluationInput = components['schemas']['EvaluationInput'];
+export type Evaluation = components['schemas']['Evaluation'];
+export type VerdictCounts = components['schemas']['VerdictCounts'];
+export type EvaluationSummary = components['schemas']['EvaluationSummary'];
+export type EvaluationList = components['schemas']['EvaluationList'];
 export type DocumentSearchResults = components['schemas']['DocumentSearchResults'];
 export type PrincipalKind = components['schemas']['PrincipalKind'];
 export type PrincipalRef = components['schemas']['PrincipalRef'];
@@ -2575,6 +2689,85 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listEvaluations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evaluations, latest change first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putEvaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluationInput"];
+            };
+        };
+        responses: {
+            /** @description The caller's evaluation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Evaluation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteEvaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn */
             204: {
                 headers: {
                     [name: string]: unknown;
