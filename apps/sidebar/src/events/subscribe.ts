@@ -3,16 +3,21 @@
  * alive: on any disconnection it reconnects with the last event id, so
  * nothing is missed while the connection was down.
  */
-import type { Annotation } from '@anncur/api-client';
+import type { Annotation, EvaluationSummary } from '@anncur/api-client';
 import { useApi } from '../api/client';
 import { parseEventStream } from './sse';
 
 export type LiveStatus = 'connecting' | 'open' | 'retrying' | 'closed';
 
 export interface AnnotationEvent {
-  kind: 'created' | 'updated' | 'deleted';
+  kind: 'created' | 'updated' | 'deleted' | 'evaluated';
   id: string;
   annotation?: Annotation;
+  /**
+   * With `evaluated` and `updated`: the annotation's evaluations as this subscriber reads
+   * them (ADR 0050), with zero counts when it has none.
+   */
+  evaluations?: EvaluationSummary;
 }
 
 export interface SubscribeOptions {
@@ -53,12 +58,17 @@ export async function subscribeAnnotationEvents(options: SubscribeOptions): Prom
         if (message.id !== undefined) lastEventId = message.id;
         if (!message.event.startsWith(EVENT_PREFIX)) continue;
         const kind = message.event.slice(EVENT_PREFIX.length) as AnnotationEvent['kind'];
-        const payload = JSON.parse(message.data) as { id: string; annotation?: Annotation };
+        const payload = JSON.parse(message.data) as {
+          id: string;
+          annotation?: Annotation;
+          evaluations?: EvaluationSummary;
+        };
         options.onEvent(
           {
             kind,
             id: payload.id,
             ...(payload.annotation ? { annotation: payload.annotation } : {}),
+            ...(payload.evaluations ? { evaluations: payload.evaluations } : {}),
           },
           lastEventId,
         );

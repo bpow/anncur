@@ -45,6 +45,7 @@ import HintTooltip from '@anncur/ui/HintTooltip.vue';
 import MarkdownText from '@anncur/ui/MarkdownText.vue';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import { AnnotationEditor, SharingPanel } from './lazy';
+import EvaluationBar from './EvaluationBar.vue';
 import StructuredBodyView from './StructuredBodyView.vue';
 
 const props = defineProps<{ annotation: Annotation; reply?: boolean }>();
@@ -424,6 +425,8 @@ async function repair(): Promise<void> {
         Repair with selection
       </ToolbarButton>
     </ToolbarRoot>
+    <!-- After the actions, so that the first Tab into a card still reaches them. -->
+    <EvaluationBar v-if="mode !== 'edit'" :annotation="annotation" />
 
     <AnnotationEditor
       v-if="mode === 'reply'"
