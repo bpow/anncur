@@ -2,7 +2,7 @@ import type { Annotation } from '@anncur/api-client';
 import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { installFakeApi, json, type Call } from '../test/fake-api';
+import { installFakeApi, json, problem, type Call } from '../test/fake-api';
 import { useAnnotationsStore } from './annotations';
 
 const PAGE = 'https://example.org/page';
@@ -35,6 +35,11 @@ function openEventStream() {
     created(a: Annotation, id: number) {
       push(
         `event: annotation.created\nid: ${id}\ndata: ${JSON.stringify({ id: a.id.split('/').pop(), annotation: a })}\n\n`,
+      );
+    },
+    evaluated(a: Annotation, evaluations: unknown, id: number) {
+      push(
+        `event: annotation.evaluated\nid: ${id}\ndata: ${JSON.stringify({ id: a.id.split('/').pop(), annotation: a, evaluations })}\n\n`,
       );
     },
   };
@@ -207,5 +212,216 @@ describe('registering documents on load', () => {
     expect(await store.load([PAGE], { register: [withDoi] })).toBe(true);
     expect(store.items.size).toBe(1);
     expect(store.problem).toBeUndefined();
+  });
+});
+
+describe('evaluations in the annotations store', () => {
+  beforeEach(() => setActivePinia(createPinia()));
+
+  const summary = (agree: number, disagree: number, stale = { agree: 0, disagree: 0 }) => ({
+    current: { agree, disagree },
+    stale,
+  });
+  const evaluationsPath = (a: Annotation) =>
+    `/x/annotations/${a.id.split('/').pop() as string}/evaluations`;
+
+  it('takes summaries from search, and updates and clears them from events', async () => {
+    const streams: ReturnType<typeof openEventStream>[] = [];
+    installFakeApi(({ url }) => {
+      if (url.pathname === '/x/search') {
+        return json({
+          total: 2,
+          items: [annotation(1), annotation(2)],
+          evaluations: { [annotation(1).id]: summary(2, 1) },
+        });
+      }
+      if (url.pathname === '/x/events') {
+        const stream = openEventStream();
+        streams.push(stream);
+        return stream.response;
+      }
+      return undefined;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    expect(store.evaluationsOf(annotation(1).id)).toEqual(summary(2, 1));
+    expect(store.evaluationsOf(annotation(2).id)).toBeUndefined();
+
+    store.startLive([PAGE]);
+    await flushPromises();
+    streams[0]?.evaluated(annotation(2), summary(0, 1), 1);
+    await flushPromises();
+    expect(store.evaluationsOf(annotation(2).id)).toEqual(summary(0, 1));
+    // The last evaluation withdrawn: nothing left to hold.
+    streams[0]?.evaluated(annotation(2), summary(0, 0), 2);
+    await flushPromises();
+    expect(store.evaluationsOf(annotation(2).id)).toBeUndefined();
+
+    store.remove(annotation(1).id);
+    expect(store.evaluationsOf(annotation(1).id)).toBeUndefined();
+  });
+
+  it('takes the summary an update carries, and counts the events for open lists', async () => {
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search' ? json({ total: 1, items: [annotation(1)] }) : undefined,
+    );
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    // Shared with this reader, restored or edited: the update brings the evaluations along.
+    const stale = summary(0, 0, { agree: 1, disagree: 0 });
+    store.applyEvent('updated', 'unused', annotation(1, 'Edited'), PAGE, stale);
+    expect(store.evaluationsOf(annotation(1).id)).toEqual(stale);
+    expect(store.evaluationEvents.get(annotation(1).id)).toBe(1);
+    // A comment changed: the same summary, and one more event.
+    store.applyEvent('evaluated', 'unused', annotation(1, 'Edited'), PAGE, stale);
+    expect(store.evaluationEvents.get(annotation(1).id)).toBe(2);
+  });
+
+  it("asks for the counts again after the reader's own edit of an evaluated annotation", async () => {
+    const edited = annotation(1, 'Edited');
+    const api = installFakeApi(({ url, method }) => {
+      if (url.pathname === '/x/search') {
+        return json({
+          total: 2,
+          items: [annotation(1), annotation(2)],
+          evaluations: { [annotation(1).id]: summary(1, 0) },
+        });
+      }
+      if (method === 'PUT') {
+        return json(url.pathname.includes('00000001') ? edited : annotation(2, 'Edited'), {
+          headers: { etag: '"2"' },
+        });
+      }
+      if (url.pathname === evaluationsPath(edited)) {
+        return json({ summary: summary(0, 0, { agree: 1, disagree: 0 }), items: [] });
+      }
+      return undefined;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    await store.update(edited.id, edited, '"1"');
+    // An edit to one nobody evaluated asks for nothing.
+    await store.update(annotation(2).id, annotation(2, 'Edited'), '"1"');
+    await flushPromises();
+    expect(api.calls.filter((c) => c.url.pathname.endsWith('/evaluations'))).toHaveLength(1);
+    expect(store.evaluationsOf(edited.id)).toEqual(summary(0, 0, { agree: 1, disagree: 0 }));
+  });
+
+  it('keeps an event that arrives while the counts are being read', async () => {
+    const held = delayed({ summary: summary(0, 0), items: [] });
+    installFakeApi(({ url }) => {
+      if (url.pathname === '/x/search') return json({ total: 1, items: [annotation(1)] });
+      if (url.pathname === evaluationsPath(annotation(1))) return held.response;
+      return undefined;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    const loading = store.loadEvaluations(annotation(1).id);
+    store.applyEvent('evaluated', 'unused', annotation(1), PAGE, summary(1, 0));
+    held.send();
+    await loading;
+    expect(store.evaluationsOf(annotation(1).id)).toEqual(summary(1, 0));
+  });
+
+  it('keeps the counts of the latest of overlapping reads', async () => {
+    const first = delayed({ summary: summary(1, 0), items: [] });
+    const second = delayed({ summary: summary(2, 0), items: [] });
+    const answers = [first.response, second.response];
+    installFakeApi(({ url }) => {
+      if (url.pathname === '/x/search') return json({ total: 1, items: [annotation(1)] });
+      if (url.pathname === evaluationsPath(annotation(1))) return answers.shift();
+      return undefined;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    const earlier = store.loadEvaluations(annotation(1).id);
+    const later = store.loadEvaluations(annotation(1).id);
+    second.send();
+    await later;
+    first.send();
+    await earlier;
+    expect(store.evaluationsOf(annotation(1).id)).toEqual(summary(2, 0));
+  });
+
+  it('evaluates the annotation as held, and brings the card up to date when that is refused', async () => {
+    const held = { ...annotation(1), modified: '2026-11-01T08:00:00.000Z' };
+    const edited = { ...annotation(1, 'Edited'), modified: '2026-11-02T08:00:00.000Z' };
+    const api = installFakeApi(({ url, method }) => {
+      if (url.pathname === '/x/search') return json({ total: 1, items: [held] });
+      if (method === 'PUT') return problem(409, 'Conflict', 'the annotation has changed');
+      if (url.pathname === evaluationsPath(held))
+        return json({ summary: summary(0, 0), items: [] });
+      if (url.pathname === `/annotations/${held.id.split('/').pop() as string}`)
+        return json(edited);
+      return undefined;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    await expect(store.evaluate(held.id, { verdict: 'agree' })).rejects.toThrow(
+      'the annotation has changed',
+    );
+    expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({
+      verdict: 'agree',
+      annotationModified: held.modified,
+    });
+    expect(store.items.get(held.id)?.modified).toBe(edited.modified);
+  });
+
+  it('keeps what an event reported when the reload after a write then fails', async () => {
+    const mine = (stale: boolean) => ({
+      evaluator: { id: 'me' },
+      verdict: 'agree' as const,
+      annotationVersion: 1,
+      stale,
+      created: '2026-12-01T08:00:00Z',
+      modified: '2026-12-01T08:00:00Z',
+    });
+    // The read after each write is held, then fails.
+    let failRead: () => void = () => undefined;
+    installFakeApi(({ url, method }) => {
+      if (url.pathname === '/x/search') return json({ total: 1, items: [annotation(1)] });
+      if (method === 'PUT') return json(mine(false));
+      if (method === 'DELETE') return new Response(null, { status: 204 });
+      return new Promise<Response>((resolve) => {
+        failRead = () => resolve(json({ status: 503, title: 'Unavailable' }, { status: 503 }));
+      });
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    const iri = annotation(1).id;
+
+    // The author's edit arrives after the verdict was saved: it is of an earlier version now.
+    const afterEdit = { ...summary(0, 0, { agree: 1, disagree: 0 }), mine: mine(true) };
+    const saving = store.evaluate(iri, { verdict: 'agree' });
+    await flushPromises();
+    store.applyEvent('updated', 'unused', annotation(1, 'Edited'), PAGE, afterEdit);
+    failRead();
+    await saving;
+    expect(store.evaluationsOf(iri)).toEqual(afterEdit);
+
+    // Another reader's verdict arrives after the withdrawal: it is not taken for the reader's own.
+    const afterWithdrawal = summary(0, 1);
+    const withdrawing = store.withdrawEvaluation(iri);
+    await flushPromises();
+    store.applyEvent('evaluated', 'unused', annotation(1, 'Edited'), PAGE, afterWithdrawal);
+    failRead();
+    await withdrawing;
+    expect(store.evaluationsOf(iri)).toEqual(afterWithdrawal);
+  });
+
+  it('forgets summaries when the identity changes', async () => {
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search'
+        ? json({
+            total: 1,
+            items: [annotation(1)],
+            evaluations: { [annotation(1).id]: summary(1, 0) },
+          })
+        : undefined,
+    );
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    store.resetSession();
+    expect(store.evaluations.size).toBe(0);
   });
 });

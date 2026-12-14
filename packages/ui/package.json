@@ -15,6 +15,7 @@
     "./classes": "./src/classes.ts",
     "./color-scheme": "./src/color-scheme.ts",
     "./entries": "./src/entries.ts",
+    "./evaluations": "./src/evaluations.ts",
     "./fields": "./src/fields.ts",
     "./lazy-markdown": "./src/lazy-markdown.ts",
     "./theme.css": "./src/theme.css",
