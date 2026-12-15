@@ -55,6 +55,12 @@ export const useAnnotationsStore = defineStore('annotations', () => {
    * does not show, such as another reader's comment, still moves this on.
    */
   const evaluationEvents = ref(new Map<string, number>());
+  /**
+   * How many times the server has said what each annotation's evaluations are, by an event
+   * or an answered read. What is worked out here after a write gives way to anything newer.
+   */
+  const evaluationReports = new Map<string, number>();
+  const reportsOf = (iri: string): number => evaluationReports.get(iri) ?? 0;
   /** The latest request for each annotation's evaluations. */
   const evaluationLoads = new Map<string, number>();
   let evaluationLoadCount = 0;
@@ -154,6 +160,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     documentOf.value = new Map();
     evaluations.value = new Map();
     evaluationEvents.value = new Map();
+    evaluationReports.clear();
     problem.value = undefined;
   }
 
@@ -292,7 +299,10 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     // A later load, or an event that arrived meanwhile, knows better than this answer.
     const superseded =
       evaluationLoads.get(iri) !== load || (evaluationEvents.value.get(iri) ?? 0) !== events;
-    if (started === session && items.value.has(iri) && !superseded) setSummary(iri, list.summary);
+    if (started === session && items.value.has(iri) && !superseded) {
+      setSummary(iri, list.summary);
+      evaluationReports.set(iri, reportsOf(iri) + 1);
+    }
     return list.items;
   }
 
@@ -302,6 +312,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
    */
   async function evaluate(iri: string, input: EvaluationInput): Promise<void> {
     const started = session;
+    const reports = reportsOf(iri);
     const modified = items.value.get(iri)?.modified;
     const result = await useApi().PUT('/x/annotations/{id}/evaluations/mine', {
       params: { path: { id: annotationUuid(iri) } },
@@ -312,28 +323,32 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     }
     const saved = unwrap(result);
     await loadEvaluations(iri).catch(() => {
-      if (started === session) setMine(iri, saved);
+      if (started === session) setMine(iri, saved, reports);
     });
   }
 
   async function withdrawEvaluation(iri: string): Promise<void> {
     const started = session;
+    const reports = reportsOf(iri);
     unwrap(
       await useApi().DELETE('/x/annotations/{id}/evaluations/mine', {
         params: { path: { id: annotationUuid(iri) } },
       }),
     );
     await loadEvaluations(iri).catch(() => {
-      if (started === session) setMine(iri, undefined);
+      if (started === session) setMine(iri, undefined, reports);
     });
   }
 
   /**
    * Puts the reader's saved or withdrawn verdict into the summary held, for when the reload
-   * after the write fails: the write is done, and the card should say so.
+   * after the write fails: the write is done, and the card should say so. `reports` is how
+   * many times the server had reported the evaluations when the write began. If it has since,
+   * by an event or another read, that is kept: it is at least as new as the write's answer,
+   * which can already be out of date, as when an edit has made the saved verdict stale.
    */
-  function setMine(iri: string, mine: Evaluation | undefined): void {
-    if (!items.value.has(iri)) return;
+  function setMine(iri: string, mine: Evaluation | undefined, reports: number): void {
+    if (!items.value.has(iri) || reportsOf(iri) !== reports) return;
     const held = evaluations.value.get(iri);
     const current = { ...(held?.current ?? { agree: 0, disagree: 0 }) };
     const stale = { ...(held?.stale ?? { agree: 0, disagree: 0 }) };
@@ -410,6 +425,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
       // restoring or a transfer can show this reader evaluations they did not have.
       if (summary) {
         setSummary(annotation.id, summary);
+        evaluationReports.set(annotation.id, reportsOf(annotation.id) + 1);
         evaluationEvents.value.set(
           annotation.id,
           (evaluationEvents.value.get(annotation.id) ?? 0) + 1,

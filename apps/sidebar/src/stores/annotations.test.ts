@@ -367,6 +367,48 @@ describe('evaluations in the annotations store', () => {
     expect(store.items.get(held.id)?.modified).toBe(edited.modified);
   });
 
+  it('keeps what an event reported when the reload after a write then fails', async () => {
+    const mine = (stale: boolean) => ({
+      evaluator: { id: 'me' },
+      verdict: 'agree' as const,
+      annotationVersion: 1,
+      stale,
+      created: '2026-12-01T08:00:00Z',
+      modified: '2026-12-01T08:00:00Z',
+    });
+    // The read after each write is held, then fails.
+    let failRead: () => void = () => undefined;
+    installFakeApi(({ url, method }) => {
+      if (url.pathname === '/x/search') return json({ total: 1, items: [annotation(1)] });
+      if (method === 'PUT') return json(mine(false));
+      if (method === 'DELETE') return new Response(null, { status: 204 });
+      return new Promise<Response>((resolve) => {
+        failRead = () => resolve(json({ status: 503, title: 'Unavailable' }, { status: 503 }));
+      });
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    const iri = annotation(1).id;
+
+    // The author's edit arrives after the verdict was saved: it is of an earlier version now.
+    const afterEdit = { ...summary(0, 0, { agree: 1, disagree: 0 }), mine: mine(true) };
+    const saving = store.evaluate(iri, { verdict: 'agree' });
+    await flushPromises();
+    store.applyEvent('updated', 'unused', annotation(1, 'Edited'), PAGE, afterEdit);
+    failRead();
+    await saving;
+    expect(store.evaluationsOf(iri)).toEqual(afterEdit);
+
+    // Another reader's verdict arrives after the withdrawal: it is not taken for the reader's own.
+    const afterWithdrawal = summary(0, 1);
+    const withdrawing = store.withdrawEvaluation(iri);
+    await flushPromises();
+    store.applyEvent('evaluated', 'unused', annotation(1, 'Edited'), PAGE, afterWithdrawal);
+    failRead();
+    await withdrawing;
+    expect(store.evaluationsOf(iri)).toEqual(afterWithdrawal);
+  });
+
   it('forgets summaries when the identity changes', async () => {
     installFakeApi(({ url }) =>
       url.pathname === '/x/search'
