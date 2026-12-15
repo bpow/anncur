@@ -9,7 +9,7 @@
 import type { BodyProfile, JsonSchema } from '@anncur/model';
 
 /** Recorded in each accepted body's creator (ADR 0034); change it whenever the wording changes. */
-export const PROMPT_VERSION = '5';
+export const PROMPT_VERSION = '12';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -37,6 +37,10 @@ export interface PromptInput {
 export interface Described {
   name: string;
   quote?: string | undefined;
+  /** Other names the document uses for it. */
+  aliases?: readonly string[] | undefined;
+  /** The chunk names it, by its label or an alias (ADR 0052). */
+  named?: boolean | undefined;
 }
 
 // Enough of a passage to recognize who it is about, without crowding out the chunk.
@@ -52,7 +56,10 @@ function listed(items: readonly Described[], as: 'label' | 'value'): string {
       const quote = i.quote?.replace(/\s+/g, ' ').trim();
       const short = quote && quote.length > QUOTE_CHARS ? `${quote.slice(0, QUOTE_CHARS)}…` : quote;
       const name = as === 'label' ? JSON.stringify(i.name) : i.name;
-      return `- ${as}: ${name}${short ? `\n  found at: ${JSON.stringify(short)}` : ''}`;
+      const also = i.aliases?.length
+        ? `\n  also called: ${i.aliases.map((a) => JSON.stringify(a)).join(', ')}`
+        : '';
+      return `- ${as}: ${name}${i.named ? ' (named in this part)' : ''}${also}${short ? `\n  found at: ${JSON.stringify(short)}` : ''}`;
     })
     .join('\n');
 }
@@ -76,7 +83,7 @@ export function buildMessages(input: PromptInput): ChatMessage[] {
           'Each value is about individuals from the list in the schema. If a passage says the same thing about several of them, make one suggestion that names them all.',
           ...(input.linkedTo?.some((l) => l.quote)
             ? [
-                'The list of individuals before the document gives each one\'s label with the passage where it was found. Name an individual by its label, copied exactly as the quoted text after "label:", even when this part calls it something else, such as "the proband". The passage after "found at:" is not part of the label.',
+                'The list of individuals before the document gives each one\'s label with the passage where it was found, and after "also called:" other names the document uses for it. Name an individual by its label, copied exactly as the quoted text after "label:", even when this part calls it something else, such as one of those other names or "the proband". The passage after "found at:" is not part of the label.',
               ]
             : []),
         ]

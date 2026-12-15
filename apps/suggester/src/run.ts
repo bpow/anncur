@@ -47,6 +47,8 @@ export interface RunOutcome {
   /** How many were set aside for each reason. */
   setAside: Partial<Record<RejectionReason, number>>;
   skipped: string[];
+  /** Aliases taken off individuals because they did not occur, were shared or said too little (ADR 0052). */
+  aliasesDropped: number;
   /** The posted batch, or in a dry run the batch that would have been. */
   batch?: string;
   body?: unknown;
@@ -139,6 +141,7 @@ export async function suggestFor(article: Article, config: RunConfig): Promise<R
     rejected: result.rejected,
     setAside: result.setAside,
     skipped: result.skipped,
+    aliasesDropped: result.aliasesDropped.length,
   };
   if (!result.items.length) return outcome;
   // Only the quote: offsets in PMC's text say nothing about the page a curator reads.

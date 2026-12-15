@@ -35,6 +35,14 @@ export interface LinkCandidate {
   id: string;
   label: string;
   quote: string;
+  /** Other names the document uses for it, from the field the link's `aliases` names (ADR 0052). */
+  aliases?: string[];
+}
+
+function aliasesOf(value: unknown, field: string | undefined): string[] {
+  if (!field || typeof value !== 'object' || value === null) return [];
+  const aliases = (value as Record<string, unknown>)[field];
+  return Array.isArray(aliases) ? aliases.filter((a): a is string => typeof a === 'string') : [];
 }
 
 export function linkCandidates(
@@ -44,7 +52,15 @@ export function linkCandidates(
   return annotations.flatMap((a) => {
     const body = structuredBodies(a).find((b) => b.profile === link.profile);
     if (!body) return [];
-    return [{ id: a.id, label: labelOf(body.value, link.label) ?? a.id, quote: quoteOf(a) ?? '' }];
+    const aliases = aliasesOf(body.value, link.aliases);
+    return [
+      {
+        id: a.id,
+        label: labelOf(body.value, link.label) ?? a.id,
+        quote: quoteOf(a) ?? '',
+        ...(aliases.length ? { aliases } : {}),
+      },
+    ];
   });
 }
 

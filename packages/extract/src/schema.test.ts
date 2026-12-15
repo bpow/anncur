@@ -60,6 +60,7 @@ describe('outputSchema', () => {
   it('lets the model name linked annotations by their labels', () => {
     const { valueSchema, link } = outputSchema(caseFamilyProfile, ['II-1', 'II-2', 'II-1']);
     expect(link).toEqual({
+      aliases: 'aliases',
       field: 'individuals',
       profile: 'https://anncur.example/profiles/individual/1',
       label: 'case',

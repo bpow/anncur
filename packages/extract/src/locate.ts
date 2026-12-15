@@ -101,6 +101,11 @@ function choose(
  * Where `quote` is in the scope, as UTF-16 indices into the normalized
  * (source) text, trimmed of whitespace at either end.
  */
+/** `input` with whitespace, typographic punctuation and invisible characters folded as quotes are. */
+export function foldText(input: string): string {
+  return fold(input).text;
+}
+
 export function locateQuote(
   view: ScopeView,
   quote: string,

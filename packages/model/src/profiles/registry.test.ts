@@ -219,7 +219,7 @@ describe('case fact profiles', () => {
     expect(linkFieldsOf(caseFamilyProfile.schema)).toEqual([
       {
         field: 'individuals',
-        link: { profile: individualProfile.iri, label: 'case' },
+        link: { profile: individualProfile.iri, label: 'case', aliases: 'aliases' },
         multiple: true,
       },
     ]);

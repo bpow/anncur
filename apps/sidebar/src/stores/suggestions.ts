@@ -158,7 +158,12 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
           scopes: scopes.map(toScopeText),
           profiles: request.profiles,
           ...(request.instructions?.trim() ? { instructions: request.instructions } : {}),
-          saved: (link) => linkCandidates(saved, link).map(({ id, label }) => ({ id, label })),
+          saved: (link) =>
+            linkCandidates(saved, link).map(({ id, label, aliases }) => ({
+              id,
+              label,
+              ...(aliases ? { aliases } : {}),
+            })),
         },
         { url: request.endpoint.url, model: request.model },
         {

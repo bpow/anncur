@@ -15,6 +15,7 @@ import {
   type StructuredBody,
   type TextSelectors,
 } from '@anncur/model';
+import { checkAliases, type DroppedAlias } from './aliases.js';
 import type { Endpoint } from './endpoint.js';
 import {
   extract,
@@ -59,6 +60,8 @@ export interface BatchResult {
   setAside: Partial<Record<RejectionReason, number>>;
   /** Kinds not asked about because there was nothing to link them to. */
   skipped: string[];
+  /** Aliases taken off an item because they did not occur, named someone else too, or said too little (ADR 0052). */
+  aliasesDropped: DroppedAlias[];
 }
 
 export interface BatchOptions extends Omit<ExtractOptions, 'onProgress'> {
@@ -84,10 +87,18 @@ export function withPlaceholders(body: StructuredBody, profile: BodyProfile): St
   return replaceLocalIds(body, one, (id) => `${LOCAL_PLACEHOLDER}${id.slice(2)}`);
 }
 
+function recordOf(value: JsonValue): Record<string, JsonValue> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined;
+}
+
 function labelOf(value: JsonValue, field: string | undefined): string | undefined {
-  if (!field || typeof value !== 'object' || value === null || Array.isArray(value)) return;
-  const label = value[field];
+  const label = field ? recordOf(value)?.[field] : undefined;
   return typeof label === 'string' ? label : undefined;
+}
+
+function aliasesOf(value: JsonValue, field: string | undefined): string[] {
+  const aliases = field ? recordOf(value)?.[field] : undefined;
+  return Array.isArray(aliases) ? aliases.filter((a): a is string => typeof a === 'string') : [];
 }
 
 export async function extractBatch(
@@ -97,27 +108,37 @@ export async function extractBatch(
 ): Promise<BatchResult> {
   const { onProgress, validate, ...rest } = options;
   const order = runOrder(input.profiles);
-  const linkedTo = new Set(
-    input.profiles.flatMap((p) => linkFieldsOf(p.schema).map((f) => f.link.profile)),
-  );
+  const links = input.profiles.flatMap((p) => linkFieldsOf(p.schema).map((f) => f.link));
+  const linkedTo = new Set(links.map((l) => l.profile));
+  // For each kind others link to, the fields that hold its items' label and other names.
+  const naming = new Map(links.map((l) => [l.profile, l]));
   const items: BatchItem[] = [];
+  const aliasesDropped: DroppedAlias[] = [];
   const skipped: string[] = [];
   let rejected = 0;
   const setAside: Partial<Record<RejectionReason, number>> = {};
   for (const [step, profile] of order.entries()) {
     const link = linkFieldsOf(profile.schema)[0]?.link;
-    const links: LinkTarget[] = link
+    const targets: LinkTarget[] = link
       ? [
           ...(input.saved?.(link) ?? []),
           ...items.flatMap((i) => {
             const label = labelOf(i.value, link.label);
+            const aliases = aliasesOf(i.value, link.aliases);
             return i.profile === link.profile && label
-              ? [{ id: i.id, label, quote: i.selectors.quote.exact }]
+              ? [
+                  {
+                    id: i.id,
+                    label,
+                    quote: i.selectors.quote.exact,
+                    ...(aliases.length ? { aliases } : {}),
+                  },
+                ]
               : [];
           }),
         ]
       : [];
-    if (link && !links.length) {
+    if (link && !targets.length) {
       skipped.push(profile.title);
       continue;
     }
@@ -126,7 +147,7 @@ export async function extractBatch(
         scopes: input.scopes,
         profile,
         ...(input.instructions?.trim() ? { instructions: input.instructions } : {}),
-        ...(links.length ? { links } : {}),
+        ...(targets.length ? { links: targets } : {}),
         ...(linkedTo.has(profile.iri) ? { carryForward: true } : {}),
       },
       endpoint,
@@ -149,16 +170,43 @@ export async function extractBatch(
     );
     rejected += result.rejected.length;
     for (const r of result.rejected) setAside[r.reason] = (setAside[r.reason] ?? 0) + 1;
-    for (const s of result.suggestions) {
-      items.push({
-        id: `_:s${items.length + 1}`,
-        scope: s.scope,
-        selectors: s.selectors,
-        profile: profile.iri,
-        value: s.value,
-        unresolvedTerms: s.unresolvedTerms,
-      });
+    const added = result.suggestions.map((s, n) => ({
+      id: `_:s${items.length + n + 1}`,
+      scope: s.scope,
+      selectors: s.selectors,
+      profile: profile.iri,
+      value: s.value,
+      unresolvedTerms: s.unresolvedTerms,
+    }));
+    const names = naming.get(profile.iri);
+    if (names?.aliases) {
+      aliasesDropped.push(...keepCheckedAliases(added, names.label, names.aliases, input.scopes));
     }
+    items.push(...added);
   }
-  return { items, rejected, setAside, skipped };
+  return { items, rejected, setAside, skipped, aliasesDropped };
+}
+
+/** Take off each item the aliases that do not pass `checkAliases`, and say which were taken. */
+function keepCheckedAliases(
+  added: BatchItem[],
+  labelField: string | undefined,
+  aliasField: string,
+  scopes: readonly ScopeText[],
+): DroppedAlias[] {
+  const { kept, dropped } = checkAliases(
+    added.flatMap((i) => {
+      const label = labelOf(i.value, labelField);
+      return label ? [{ id: i.id, label, aliases: aliasesOf(i.value, aliasField) }] : [];
+    }),
+    scopes.map((s) => s.text),
+  );
+  for (const item of added) {
+    const record = recordOf(item.value);
+    const keep = kept.get(item.id);
+    if (!record || !(aliasField in record)) continue;
+    if (keep?.length) record[aliasField] = keep;
+    else delete record[aliasField];
+  }
+  return dropped;
 }

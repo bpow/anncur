@@ -62,6 +62,7 @@ An architecture decision record (ADR) captures one decision that shapes the syst
 | [0049](0049-unproxied-links-and-preferred-uri.md) | A proxied page also identifies its unproxied address, and the server names each document's preferred link | Proposed |
 | [0050](0050-evaluations.md) | Readers evaluate an annotation with an agree or disagree verdict, stored outside the annotation tables | Proposed |
 | [0051](0051-suggestion-batches-to-keep.md) | A suggestion batch may name batches it must not replace | Accepted |
+| [0052](0052-individuals-carry-their-aliases.md) | Individuals carry the other names the article uses for them, and fact kinds see which ones a chunk mentions | Proposed |
 | [0053](0053-event-stream-without-gaps.md) | Event streams are read from the table, and resume from a position no later event can fall behind | Accepted |
 | [0054](0054-ask-the-model-to-repair-its-answer.md) | A malformed answer is sent back to the model to repair, instead of asking again | Proposed |
 | [0055](0055-full-text-search-of-structured-bodies.md) | Full-text search covers every string inside a structured body | Accepted |

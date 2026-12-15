@@ -108,14 +108,85 @@ describe('extractBatch', () => {
     );
     expect(second?.messages[0]?.content).toContain('do not suggest it again');
 
-    // Fact kinds, which nothing links to, see each individual with the passage it was found at.
+    // Fact kinds, which nothing links to, see every individual with the passage each was found
+    // at, those the chunk names marked.
     expect(facts.length).toBeGreaterThan(0);
     for (const request of facts) {
-      expect(request.messages[1]?.content).toContain(
-        'Individuals in this document:\n- label: "Patient 1"\n  found at: "Patient 1 is a girl of six."\n- label: "Patient 4"\n  found at: "Patient 4 is her brother."',
+      const content = request.messages[1]?.content ?? '';
+      const doc = documentOf(request);
+      const entry = (q: string) =>
+        `- label: "${q.slice(0, 9)}"${doc.includes(q.slice(0, 9)) ? ' (named in this part)' : ''}\n  found at: "${q}"`;
+      expect(content).toContain(
+        `Individuals in this document:\n${entry('Patient 1 is a girl of six.')}\n${entry('Patient 4 is her brother.')}\n\n`,
       );
-      expect(request.messages[1]?.content).not.toContain('Found in earlier parts');
+      expect(content).not.toContain('Found in earlier parts');
     }
+  });
+
+  it('keeps aliases that name one individual in the text, and lists them for facts (ADR 0052)', async () => {
+    // Separate scopes, as for the pages of a PDF, each its own chunk.
+    const texts = [
+      'Patient 1 is a girl of six, the proband. Patient 2, her cousin, was the index case too.',
+      'The proband had seizures.',
+      'The family lives abroad.',
+    ];
+    const fake = createFakeEndpoint((request) => {
+      const doc = documentOf(request);
+      if (JSON.stringify(request.response_format).includes('familyInfo')) {
+        return doc.includes('The proband had seizures')
+          ? answer([
+              {
+                quote: 'The proband had seizures.',
+                value: { individuals: ['the proband'], familyInfo: 'Seizures.' },
+              },
+            ])
+          : answer([]);
+      }
+      return doc.includes('Patient 1 is a girl')
+        ? answer([
+            {
+              quote: 'Patient 1 is a girl of six, the proband.',
+              value: { case: 'Patient 1', aliases: ['the proband', 'II-1', '3', 'the index case'] },
+            },
+            {
+              quote: 'Patient 2, her cousin, was the index case too.',
+              value: { case: 'Patient 2', aliases: ['the index case', 'patient 2'] },
+            },
+          ])
+        : answer([]);
+    });
+    const result = await extractBatch(
+      {
+        scopes: texts.map((text, i) => ({ key: `page ${i + 1}`, text })),
+        profiles: [caseFamilyProfile, individualProfile],
+      },
+      { url: 'http://localhost:1234', model: 'm' },
+      { validate, fetch: fake.fetch },
+    );
+    expect(result.items.map((i) => i.value)).toEqual([
+      { case: 'Patient 1', aliases: ['the proband'] },
+      { case: 'Patient 2' },
+      { familyInfo: 'Seizures.', individuals: ['_:s1'] },
+    ]);
+    expect(result.aliasesDropped).toEqual([
+      { id: '_:s1', alias: 'II-1', reason: 'not-found' },
+      { id: '_:s1', alias: '3', reason: 'indistinct' },
+      { id: '_:s1', alias: 'the index case', reason: 'shared' },
+      { id: '_:s2', alias: 'the index case', reason: 'shared' },
+    ]);
+
+    const facts = fake.requests.filter((r) =>
+      JSON.stringify(r.response_format).includes('familyInfo'),
+    );
+    const about = (needle: string) =>
+      facts.find((r) => documentOf(r).includes(needle))?.messages[1]?.content ?? '';
+    // A chunk that names an individual only by an alias marks it, with all its names; the
+    // others are listed too, since a table may give them only a number.
+    expect(about('The proband had')).toContain(
+      'Individuals in this document:\n- label: "Patient 1" (named in this part)\n  also called: "the proband"\n',
+    );
+    expect(about('The proband had')).toContain('- label: "Patient 2"\n');
+    expect(about('The family lives')).not.toContain('(named in this part)');
   });
 
   it('skips a kind with nothing to link to, without asking', async () => {
@@ -130,6 +201,7 @@ describe('extractBatch', () => {
       rejected: 0,
       setAside: {},
       skipped: [caseFamilyProfile.title],
+      aliasesDropped: [],
     });
     expect(fake.requests).toHaveLength(0);
   });

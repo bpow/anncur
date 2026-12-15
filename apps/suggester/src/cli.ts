@@ -502,6 +502,9 @@ const commands: Record<string, () => Promise<number>> = {
                   .join(', ')})`,
               ]
             : []),
+          ...(outcome.aliasesDropped
+            ? [`${outcome.aliasesDropped} alias${outcome.aliasesDropped === 1 ? '' : 'es'} dropped`]
+            : []),
           ...(outcome.skipped.length ? [`not asked about ${outcome.skipped.join(', ')}`] : []),
         ];
         if (values['dry-run']) print(outcome.body ?? null);

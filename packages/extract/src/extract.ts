@@ -17,6 +17,7 @@ import {
   type TextSelectors,
   type ValidationError,
 } from '@anncur/model';
+import { mentions } from './aliases.js';
 import { chunkText, type Chunk, type ChunkOptions } from './chunk.js';
 import {
   AnswerTimedOut,
@@ -73,6 +74,8 @@ export interface LinkTarget {
   label: string;
   /** The passage the target was found at, so that the model can recognize it elsewhere. */
   quote?: string;
+  /** The other names the document uses for it (ADR 0052). */
+  aliases?: readonly string[];
 }
 
 export interface Suggestion {
@@ -175,6 +178,9 @@ export async function extract(
     throw new Error(`${profile.title} links to other annotations; there are none to link to`);
   }
   const linkByLabel = new Map(links.map((l) => [l.label, l.id]));
+  // A model may name an individual by one of its other names; a label still wins over an alias.
+  for (const l of links)
+    for (const a of l.aliases ?? []) if (!linkByLabel.has(a)) linkByLabel.set(a, l.id);
   const jobs: Job[] = input.scopes.flatMap((scope) => {
     const view = buildView(scope.text, scope.blockStarts);
     const chunks = chunkText(view.text, options.chunking);
@@ -222,6 +228,8 @@ export async function extract(
 
   /** The chunk's answer; one that cannot be read is sent back once to be fixed (ADR 0054). */
   async function ask(job: Job): Promise<Answer | Failure | 'unparseable'> {
+    // Everyone, marking those this chunk names (ADR 0052): a table may give its rows only a
+    // number, so a chunk can be about individuals it never names.
     const messages = buildMessages({
       profile,
       valueSchema,
@@ -230,7 +238,14 @@ export async function extract(
       parts: job.parts,
       instructions: input.instructions,
       linked: link !== undefined,
-      linkedTo: links.map((l) => ({ name: l.label, quote: l.quote })),
+      linkedTo: links.map((l) => ({
+        name: l.label,
+        quote: l.quote,
+        ...(l.aliases?.length ? { aliases: l.aliases } : {}),
+        ...([l.label, ...(l.aliases ?? [])].some((n) => mentions(job.chunk.text, n))
+          ? { named: true }
+          : {}),
+      })),
       ...(input.carryForward ? { found: [...earlier] } : {}),
     });
     const first = await send(job, messages);

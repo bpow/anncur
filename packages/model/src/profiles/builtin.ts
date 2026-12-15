@@ -73,7 +73,7 @@ const phenotypeList = (title: string, description: string) => ({
 const fields = {
   case: text(
     'Case',
-    'How the article identifies the individual, for example "Patient 3" or "II-1".',
+    'The name the article gives the individual, for example "Patient 3" or "II-1": not where it appears, such as "Table 1", nor a description of them.',
   ),
   diseaseAssertion: text(
     'DiseaseAssertion',
@@ -107,6 +107,14 @@ const fields = {
     'Where the individual was reported before, for example PMID:12345.',
   ),
   supplementalData: text('SupplementalData', 'Where in the supplement the individual is reported.'),
+  aliases: {
+    title: 'Aliases',
+    description:
+      'Other names the article uses for the individual, each as written, such as "II-3", "the proband" or "1/M", the first cell of their row in a table of patients. Each is a name: not a variant or a description. A name that also refers to someone else is not an alias.',
+    type: 'array',
+    maxItems: 50,
+    items: { type: 'string', minLength: 1, maxLength: 100 },
+  },
 };
 
 const variantProperties = {
@@ -216,6 +224,8 @@ export const individualProfile: BodyProfile = {
       case: fields.case,
       previouslyPublished: fields.previouslyPublished,
       supplementalData: fields.supplementalData,
+      // Added to version 1 because it is optional: every stored body still validates (ADR 0052).
+      aliases: fields.aliases,
     },
   },
 };
@@ -252,7 +262,7 @@ function factProfile(
           minItems: 1,
           uniqueItems: true,
           items: { type: 'string', pattern: IRI_PATTERN, maxLength: 2000 },
-          annotation: { profile: individualProfile.iri, label: 'case' },
+          annotation: { profile: individualProfile.iri, label: 'case', aliases: 'aliases' },
         },
         ...properties,
       },

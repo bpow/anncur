@@ -17,11 +17,13 @@ export interface OntologyLookup {
  * On a string property, or an array of strings: each value is the IRI of an
  * annotation whose structured body has `profile`. `label` names the field of
  * the linked profile that holds the linked annotation's label, so readers can
- * show it without storing it (ADR 0035).
+ * show it without storing it (ADR 0035). `aliases` names the field, a list of strings, that holds
+ * the other names the document uses for it (ADR 0052).
  */
 export interface AnnotationLink {
   profile: string;
   label?: string;
+  aliases?: string;
 }
 
 /**
@@ -182,7 +184,11 @@ export function addProfileKeywords<T extends KeywordRegistry>(ajv: T): T {
       type: 'object',
       required: ['profile'],
       additionalProperties: false,
-      properties: { profile: { type: 'string' }, label: { type: 'string' } },
+      properties: {
+        profile: { type: 'string' },
+        label: { type: 'string' },
+        aliases: { type: 'string' },
+      },
     },
   });
   const names = { type: 'object', additionalProperties: { type: 'string' } };
