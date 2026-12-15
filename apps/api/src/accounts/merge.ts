@@ -31,6 +31,7 @@ export const HANDLING: Record<string, 'moved' | 'merged' | 'dropped' | 'self'> =
   'annotation_events.transferred_to': 'moved',
   'acl.principal_id': 'merged',
   'acl.granted_by': 'moved',
+  'evaluations.user_id': 'merged',
   'groups.principal_id': 'self',
   'groups.created_by': 'moved',
   'group_memberships.user_id': 'merged',
@@ -144,6 +145,47 @@ export async function mergeAccounts(
       ),
     )
     .execute();
+  // Evaluations (ADR 0050): one per annotation and user, so where both gave a verdict the
+  // survivor's stands and the loser's goes with them.
+  // Either way the annotation's counts or evaluators change, so each is reported.
+  const evaluated = await trx
+    .selectFrom('evaluations')
+    .innerJoin('annotations', 'annotations.id', 'evaluations.annotation_id')
+    .select(['annotations.id', 'annotations.document_id'])
+    .where('evaluations.user_id', '=', loser)
+    .execute();
+  await trx
+    .updateTable('evaluations')
+    .set({ user_id: survivor })
+    .where('user_id', '=', loser)
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('evaluations as mine')
+            .select('mine.user_id')
+            .whereRef('mine.annotation_id', '=', 'evaluations.annotation_id')
+            .where('mine.user_id', '=', survivor),
+        ),
+      ),
+    )
+    .execute();
+  // Those left are the clashes. They would go with the loser's row at the end; removed here,
+  // their events are recorded after the change they report.
+  await trx.deleteFrom('evaluations').where('user_id', '=', loser).execute();
+  if (evaluated.length > 0) {
+    await trx
+      .insertInto('annotation_events')
+      .values(
+        evaluated.map((a) => ({
+          annotation_id: a.id,
+          document_id: a.document_id,
+          kind: 'evaluated' as const,
+          actor_id: actorId === loser ? survivor : actorId,
+        })),
+      )
+      .execute();
+  }
   // Memberships: where both belong, the stronger role wins (suggester, member, admin).
   await trx
     .updateTable('group_memberships')

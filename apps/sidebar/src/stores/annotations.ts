@@ -6,13 +6,18 @@
  * the UI as a conflict rather than a silent overwrite. What is readable
  * depends on who is asking (ADR 0006), so a change of identity resets the
  * store, and whatever an earlier session's requests and streams bring back
- * afterwards is dropped.
+ * afterwards is dropped. The store also holds each annotation's evaluation
+ * summary (ADR 0050), which arrives beside search results and on its own
+ * event.
  */
 import {
   type AclEntry,
   type Annotation,
   type AnnotationInput,
   ApiError,
+  type Evaluation,
+  type EvaluationInput,
+  type EvaluationSummary,
   toProblem,
   unwrap,
   type Problem,
@@ -32,7 +37,10 @@ export interface Versioned {
   etag: string | undefined;
 }
 
-export type AnnotationEventKind = 'created' | 'updated' | 'deleted';
+export type AnnotationEventKind = 'created' | 'updated' | 'deleted' | 'evaluated';
+
+const counted = (s: EvaluationSummary): number =>
+  s.current.agree + s.current.disagree + s.stale.agree + s.stale.disagree;
 
 export const useAnnotationsStore = defineStore('annotations', () => {
   /** The documents loaded, in the guests' order (the page first). */
@@ -40,6 +48,22 @@ export const useAnnotationsStore = defineStore('annotations', () => {
   const items = ref(new Map<string, Annotation>());
   /** Which document each annotation was loaded or received for. */
   const documentOf = ref(new Map<string, string>());
+  /** Summaries of the evaluations of annotations that have any, by annotation IRI. */
+  const evaluations = ref(new Map<string, EvaluationSummary>());
+  /**
+   * How many events have reported each annotation's evaluations. A change the summary
+   * does not show, such as another reader's comment, still moves this on.
+   */
+  const evaluationEvents = ref(new Map<string, number>());
+  /**
+   * How many times the server has said what each annotation's evaluations are, by an event
+   * or an answered read. What is worked out here after a write gives way to anything newer.
+   */
+  const evaluationReports = new Map<string, number>();
+  const reportsOf = (iri: string): number => evaluationReports.get(iri) ?? 0;
+  /** The latest request for each annotation's evaluations. */
+  const evaluationLoads = new Map<string, number>();
+  let evaluationLoadCount = 0;
   const loading = ref(false);
   const problem = ref<Problem>();
   const registeredDocuments = new Set<string>();
@@ -91,6 +115,13 @@ export const useAnnotationsStore = defineStore('annotations', () => {
   function remove(iri: string): void {
     items.value.delete(iri);
     documentOf.value.delete(iri);
+    evaluations.value.delete(iri);
+    evaluationEvents.value.delete(iri);
+  }
+
+  function setSummary(iri: string, summary: EvaluationSummary): void {
+    if (counted(summary) > 0) evaluations.value.set(iri, summary);
+    else evaluations.value.delete(iri);
   }
 
   /** Top-level annotations of one document, newest first. */
@@ -98,8 +129,11 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     return roots.value.filter((a) => documentOf.value.get(a.id) === uri);
   }
 
-  async function search(uri: string): Promise<Annotation[]> {
+  async function search(
+    uri: string,
+  ): Promise<{ found: Annotation[]; summaries: Record<string, EvaluationSummary> }> {
     const found: Annotation[] = [];
+    const summaries: Record<string, EvaluationSummary> = {};
     for (let page = 0; page < MAX_PAGES; page++) {
       const results = unwrap(
         await useApi().GET('/x/search', {
@@ -107,9 +141,10 @@ export const useAnnotationsStore = defineStore('annotations', () => {
         }),
       );
       found.push(...results.items);
+      Object.assign(summaries, results.evaluations);
       if (results.items.length < PAGE || found.length >= results.total) break;
     }
-    return found;
+    return { found, summaries };
   }
 
   /**
@@ -123,6 +158,9 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     documentUris.value = [];
     items.value = new Map();
     documentOf.value = new Map();
+    evaluations.value = new Map();
+    evaluationEvents.value = new Map();
+    evaluationReports.clear();
     problem.value = undefined;
   }
 
@@ -165,21 +203,26 @@ export const useAnnotationsStore = defineStore('annotations', () => {
       const shown = new Set(documentUris.value);
       const next = new Map(items.value);
       const nextDocumentOf = new Map(documentOf.value);
-      for (const [uri, found] of results) {
+      const nextEvaluations = new Map(evaluations.value);
+      for (const [uri, { found, summaries }] of results) {
         if (!shown.has(uri)) continue;
         for (const [iri, known] of nextDocumentOf) {
           if (known === uri) {
             next.delete(iri);
             nextDocumentOf.delete(iri);
+            nextEvaluations.delete(iri);
           }
         }
         for (const a of found) {
           next.set(a.id, a);
           nextDocumentOf.set(a.id, uri);
+          const summary = summaries[a.id];
+          if (summary) nextEvaluations.set(a.id, summary);
         }
       }
       items.value = next;
       documentOf.value = nextDocumentOf;
+      evaluations.value = nextEvaluations;
     } catch (err) {
       if (started !== session) return false;
       problem.value = toProblem(err);
@@ -230,8 +273,98 @@ export const useAnnotationsStore = defineStore('annotations', () => {
       body: input,
     });
     const annotation = unwrap(result);
-    if (started === session) upsert(annotation);
+    if (started === session) {
+      upsert(annotation);
+      refreshStale(iri);
+    }
     return { annotation, etag: result.response.headers.get('etag') ?? undefined };
+  }
+
+  /** The summary of an annotation's evaluations, if anyone has evaluated it. */
+  function evaluationsOf(iri: string): EvaluationSummary | undefined {
+    return evaluations.value.get(iri);
+  }
+
+  /** Everyone's evaluations of an annotation; the summary held is brought up to date with them. */
+  async function loadEvaluations(iri: string): Promise<Evaluation[]> {
+    const started = session;
+    const load = ++evaluationLoadCount;
+    evaluationLoads.set(iri, load);
+    const events = evaluationEvents.value.get(iri) ?? 0;
+    const list = unwrap(
+      await useApi().GET('/x/annotations/{id}/evaluations', {
+        params: { path: { id: annotationUuid(iri) } },
+      }),
+    );
+    // A later load, or an event that arrived meanwhile, knows better than this answer.
+    const superseded =
+      evaluationLoads.get(iri) !== load || (evaluationEvents.value.get(iri) ?? 0) !== events;
+    if (started === session && items.value.has(iri) && !superseded) {
+      setSummary(iri, list.summary);
+      evaluationReports.set(iri, reportsOf(iri) + 1);
+    }
+    return list.items;
+  }
+
+  /**
+   * Makes or replaces the signed-in user's evaluation of the annotation as held. When it has
+   * changed since, the server refuses, and the card is brought up to date for the reader to review.
+   */
+  async function evaluate(iri: string, input: EvaluationInput): Promise<void> {
+    const started = session;
+    const reports = reportsOf(iri);
+    const modified = items.value.get(iri)?.modified;
+    const result = await useApi().PUT('/x/annotations/{id}/evaluations/mine', {
+      params: { path: { id: annotationUuid(iri) } },
+      body: { ...input, ...(modified ? { annotationModified: modified } : {}) },
+    });
+    if (result.response.status === 409) {
+      await Promise.all([fetch(iri), loadEvaluations(iri)]).catch(() => undefined);
+    }
+    const saved = unwrap(result);
+    await loadEvaluations(iri).catch(() => {
+      if (started === session) setMine(iri, saved, reports);
+    });
+  }
+
+  async function withdrawEvaluation(iri: string): Promise<void> {
+    const started = session;
+    const reports = reportsOf(iri);
+    unwrap(
+      await useApi().DELETE('/x/annotations/{id}/evaluations/mine', {
+        params: { path: { id: annotationUuid(iri) } },
+      }),
+    );
+    await loadEvaluations(iri).catch(() => {
+      if (started === session) setMine(iri, undefined, reports);
+    });
+  }
+
+  /**
+   * Puts the reader's saved or withdrawn verdict into the summary held, for when the reload
+   * after the write fails: the write is done, and the card should say so. `reports` is how
+   * many times the server had reported the evaluations when the write began. If it has since,
+   * by an event or another read, that is kept: it is at least as new as the write's answer,
+   * which can already be out of date, as when an edit has made the saved verdict stale.
+   */
+  function setMine(iri: string, mine: Evaluation | undefined, reports: number): void {
+    if (!items.value.has(iri) || reportsOf(iri) !== reports) return;
+    const held = evaluations.value.get(iri);
+    const current = { ...(held?.current ?? { agree: 0, disagree: 0 }) };
+    const stale = { ...(held?.stale ?? { agree: 0, disagree: 0 }) };
+    if (held?.mine) (held.mine.stale ? stale : current)[held.mine.verdict] -= 1;
+    if (mine) (mine.stale ? stale : current)[mine.verdict] += 1;
+    setSummary(iri, { current, stale, ...(mine ? { mine } : {}) });
+  }
+
+  /**
+   * After the reader's own edit, which makes evaluations stale, the counts held are asked
+   * for again, in case the event that would bring them does not arrive.
+   */
+  function refreshStale(iri: string): void {
+    const summary = evaluations.value.get(iri);
+    if (!summary || summary.current.agree + summary.current.disagree === 0) return;
+    void loadEvaluations(iri).catch(() => undefined);
   }
 
   /**
@@ -280,6 +413,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     id: string,
     annotation?: Annotation,
     uri = documentUri.value,
+    summary?: EvaluationSummary,
   ): void {
     if (kind === 'deleted') {
       for (const iri of items.value.keys()) {
@@ -287,6 +421,16 @@ export const useAnnotationsStore = defineStore('annotations', () => {
       }
     } else if (annotation) {
       upsert(annotation, documentOf.value.get(annotation.id) ?? uri);
+      // Updates carry the summary as well: an edit makes evaluations stale, and sharing,
+      // restoring or a transfer can show this reader evaluations they did not have.
+      if (summary) {
+        setSummary(annotation.id, summary);
+        evaluationReports.set(annotation.id, reportsOf(annotation.id) + 1);
+        evaluationEvents.value.set(
+          annotation.id,
+          (evaluationEvents.value.get(annotation.id) ?? 0) + 1,
+        );
+      }
     }
   }
 
@@ -312,7 +456,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
         },
         onEvent: (event) => {
           if (liveControllers.get(uri) !== controller) return;
-          applyEvent(event.kind, event.id, event.annotation, uri);
+          applyEvent(event.kind, event.id, event.annotation, uri, event.evaluations);
         },
       });
     }
@@ -346,6 +490,12 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     update,
     share,
     aclOf,
+    evaluations,
+    evaluationEvents,
+    evaluationsOf,
+    loadEvaluations,
+    evaluate,
+    withdrawEvaluation,
     destroy,
     applyEvent,
     upsert,

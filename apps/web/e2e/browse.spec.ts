@@ -194,3 +194,78 @@ test('alice sees matching annotations grouped by document and opens one', async 
   const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
   expect(cleaned.ok()).toBe(true);
 });
+
+test('alice sees how bob evaluated her annotation, and evaluates one of his', async ({
+  page,
+  request,
+}) => {
+  const headers = { authorization: `Bearer ${await accessToken('alice')}` };
+  const asBob = { authorization: `Bearer ${await accessToken('bob')}` };
+  const { uri, ids } = await annotate(request, headers);
+  const [first] = ids as [string, string];
+  const bob = (await (await request.get('/x/me', { headers: asBob })).json()) as { id: string };
+  const shared = await request.post(`/x/annotations/${first}/acl`, {
+    headers,
+    data: { principal: bob.id, permission: 'read' },
+  });
+  expect(shared.status()).toBe(201);
+  const evaluated = await request.put(`/x/annotations/${first}/evaluations/mine`, {
+    headers: asBob,
+    data: { verdict: 'disagree', comment: 'The table says otherwise.' },
+  });
+  expect(evaluated.status()).toBe(200);
+
+  await page.goto(`/browse?view=annotations&uri=${encodeURIComponent(uri)}`);
+  await signInAsAlice(page);
+  await expect(page).toHaveURL(/\/browse/);
+  // Only the evaluated annotation shows counts.
+  await expect(page.getByText('0 agree, 1 disagree', { exact: true })).toHaveCount(1);
+  await expectNoViolations(page, 'the browse page with an evaluated annotation');
+
+  await page.goto(`/browse/${first}`);
+  const who = page.getByRole('list', { name: 'Who evaluated', exact: true });
+  await expect(who).toContainText('Bob Reviewer disagrees');
+  await expect(who).toContainText('The table says otherwise.');
+  await expect(who.getByRole('link', { name: 'Bob Reviewer', exact: true })).toHaveAttribute(
+    'href',
+    `/users/${bob.id}`,
+  );
+  await expectNoViolations(page, 'an annotation page with evaluations');
+
+  // Her own annotation offers her no buttons; one of bob's, shared with her, does.
+  await expect(page.getByRole('button', { name: 'Agree', exact: true })).toHaveCount(0);
+  const theirs = await annotate(request, asBob);
+  const [bobs] = theirs.ids as [string, string];
+  const alice = (await (await request.get('/x/me', { headers })).json()) as { id: string };
+  const granted = await request.post(`/x/annotations/${bobs}/acl`, {
+    headers: asBob,
+    data: { principal: alice.id, permission: 'read' },
+  });
+  expect(granted.status()).toBe(201);
+  await page.goto(`/browse/${bobs}`);
+  await page.getByRole('button', { name: 'Disagree', exact: true }).click();
+  await page
+    .getByRole('textbox', { name: 'Why you disagree (optional)', exact: true })
+    .fill('Not what the figure shows.');
+  await page.getByRole('button', { name: 'Save comment', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Disagree', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(who).toContainText('Alice Annotator disagrees');
+  await expect(who).toContainText('Not what the figure shows.');
+  await expectNoViolations(page, 'an annotation page after evaluating');
+  // Pressing the verdict again withdraws it.
+  await page.getByRole('button', { name: 'Disagree', exact: true }).click();
+  await expect(page.getByText('Nobody has evaluated this annotation.')).toBeVisible();
+  const listed = await request.get(`/x/annotations/${bobs}/evaluations`, { headers });
+  expect(((await listed.json()) as { items: unknown[] }).items).toEqual([]);
+
+  const theirsCleaned = await request.post('/x/annotations/bulk-delete', {
+    headers: asBob,
+    data: { ids: theirs.ids },
+  });
+  expect(theirsCleaned.ok()).toBe(true);
+  const cleaned = await request.post('/x/annotations/bulk-delete', { headers, data: { ids } });
+  expect(cleaned.ok()).toBe(true);
+});

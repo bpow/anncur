@@ -27,6 +27,8 @@ tags:
     description: Search over annotations, filtered by the caller's read permission
   - name: acl
     description: Per-annotation access control (ADR 0006)
+  - name: evaluations
+    description: Readers' agree or disagree verdicts on an annotation (ADR 0050)
   - name: bulk
     description: >-
       Deleting, restoring, sharing, tagging, transferring and exporting many annotations at once
@@ -288,7 +290,8 @@ paths:
       summary: Search annotations
       description: >-
         Searches annotations by document, text, body and anchoring properties. Results contain
-        only annotations the caller may read.
+        only annotations the caller may read. `evaluations` summarizes the evaluations of those
+        that have any (ADR 0050).
       security:
         - {}
         - bearerAuth: []
@@ -482,6 +485,86 @@ paths:
       responses:
         '204':
           description: Revoked
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /x/annotations/{id}/evaluations:
+    parameters:
+      - $ref: '#/components/parameters/annotationId'
+    get:
+      operationId: listEvaluations
+      tags: [evaluations]
+      summary: List the evaluations of an annotation
+      description: >-
+        Every evaluation of the annotation, with who made it, and their counts. Whoever may read
+        the annotation may read these (ADR 0050).
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The evaluations, latest change first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /x/annotations/{id}/evaluations/mine:
+    parameters:
+      - $ref: '#/components/parameters/annotationId'
+    put:
+      operationId: putEvaluation
+      tags: [evaluations]
+      summary: Evaluate an annotation, or change your evaluation
+      description: >-
+        Makes the caller's evaluation of the annotation, or replaces it: the earlier verdict and
+        comment are not kept. It records the annotation's current version, so replacing a stale
+        evaluation renews it. With `annotationModified`, the annotation must still be as the
+        caller saw it, or the request fails with 409 and changes nothing. Requires the `read`
+        permission. The annotation's creator cannot evaluate it (403). The annotation itself,
+        its `ETag` included, does not change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationInput'
+      responses:
+        '200':
+          description: The caller's evaluation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Evaluation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteEvaluation
+      tags: [evaluations]
+      summary: Withdraw your evaluation
+      description: >-
+        Removes the caller's evaluation of the annotation. Requires the `read` permission.
+        Withdrawing when there is none is a no-op.
+      responses:
+        '204':
+          description: Withdrawn
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -1033,8 +1116,12 @@ paths:
       description: |
         A server-sent events stream of changes to annotations the subscriber may read,
         optionally limited to one document. Event names are `annotation.created`,
-        `annotation.updated` and `annotation.deleted`; the `data` field is a JSON object
-        `{ "id": "<uuid>", "annotation": <Annotation> }`, with `annotation` omitted for deletions.
+        `annotation.updated`, `annotation.deleted` and `annotation.evaluated`; the `data` field
+        is a JSON object `{ "id": "<uuid>", "annotation": <Annotation> }`, with `annotation`
+        omitted for deletions. `annotation.evaluated` reports an evaluation made, changed or
+        withdrawn (ADR 0050): the annotation is unchanged. With `annotation.evaluated` and
+        `annotation.updated`, `data` also has `evaluations`, an `EvaluationSummary` as the
+        subscriber would read it, with zero counts when nobody has evaluated the annotation.
         Each event carries an `id` field; send it back as `Last-Event-ID` to resume after a
         disconnection: every event since then that the subscriber may read is replayed, in
         order, before any new one. The server writes a `: keepalive` comment every 30 seconds.
@@ -2179,6 +2266,92 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Annotation'
+        evaluations:
+          description: >-
+            Summaries of the evaluations of the annotations in `items`, by annotation IRI. An
+            annotation nobody has evaluated has no entry.
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/EvaluationSummary'
+    Verdict:
+      type: string
+      enum: [agree, disagree]
+    EvaluationInput:
+      type: object
+      additionalProperties: false
+      required: [verdict]
+      properties:
+        verdict:
+          $ref: '#/components/schemas/Verdict'
+        comment:
+          description: Plain text. Allowed with either verdict.
+          type: string
+          minLength: 1
+          maxLength: 4000
+        annotationModified:
+          description: >-
+            The `modified` of the annotation as the caller saw it. When given, the evaluation is
+            refused with 409 if the annotation has changed since, so that a verdict is never
+            recorded against a version its evaluator did not see.
+          type: string
+          format: date-time
+    Evaluation:
+      description: One person's verdict on an annotation (ADR 0050).
+      type: object
+      required: [evaluator, verdict, annotationVersion, stale, created, modified]
+      properties:
+        evaluator:
+          $ref: '#/components/schemas/UserRef'
+        verdict:
+          $ref: '#/components/schemas/Verdict'
+        comment:
+          type: string
+        annotationVersion:
+          description: The annotation's version when the verdict was given or last changed.
+          type: integer
+          minimum: 1
+        stale:
+          description: Whether the annotation has been edited since.
+          type: boolean
+        created:
+          type: string
+          format: date-time
+        modified:
+          type: string
+          format: date-time
+    VerdictCounts:
+      type: object
+      required: [agree, disagree]
+      properties:
+        agree:
+          type: integer
+          minimum: 0
+        disagree:
+          type: integer
+          minimum: 0
+    EvaluationSummary:
+      type: object
+      required: [current, stale]
+      properties:
+        current:
+          description: Evaluations of the annotation as it is now.
+          $ref: '#/components/schemas/VerdictCounts'
+        stale:
+          description: Evaluations of an earlier version.
+          $ref: '#/components/schemas/VerdictCounts'
+        mine:
+          description: The caller's own evaluation, if they made one.
+          $ref: '#/components/schemas/Evaluation'
+    EvaluationList:
+      type: object
+      required: [summary, items]
+      properties:
+        summary:
+          $ref: '#/components/schemas/EvaluationSummary'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Evaluation'
     DocumentSearchResults:
       type: object
       required: [total, items]

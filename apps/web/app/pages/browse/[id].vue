@@ -5,9 +5,11 @@ import { bodiesOf, creatorOf, selectorsOfTarget, sourceOf, targetsOf } from '@an
 import { type BodyView, viewBody } from '../../annotations/view';
 import { useApi } from '../../api/client';
 import AnnotationSummary from '../../components/AnnotationSummary.vue';
+import EvaluationList from '../../components/EvaluationList.vue';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import SharingPanel from '../../components/SharingPanel.vue';
 import { provideLinkLabels } from '../../composables/link-labels';
+import { useAuth } from '../../composables/auth';
 import { useRequest } from '../../composables/request';
 import { formatDate } from '../../util/time';
 
@@ -24,6 +26,11 @@ const annotation = useRequest(
 );
 const creator = computed(() =>
   annotation.data.value ? creatorOf(annotation.data.value) : undefined,
+);
+const auth = useAuth();
+/** Readers evaluate; the annotation's creator does not (ADR 0050). */
+const canEvaluate = computed(
+  () => auth.me.value != null && creator.value?.userId !== auth.me.value.id,
 );
 const permissions = computed(() => annotation.data.value?.permissions ?? []);
 const bodies = computed<BodyView[]>(() =>
@@ -99,6 +106,15 @@ function describeTarget(target: ReturnType<typeof targetsOf>[number]): string {
         </template>
         <pre v-else>{{ body.json }}</pre>
       </div>
+
+      <h2>Evaluations</h2>
+      <EvaluationList
+        :annotation-id="id"
+        :can-evaluate="canEvaluate"
+        :annotation-modified="annotation.data.value.modified"
+        :annotation-pending="annotation.pending.value"
+        @changed="annotation.run()"
+      />
 
       <template v-if="permissions.includes('share')">
         <h2>Sharing</h2>

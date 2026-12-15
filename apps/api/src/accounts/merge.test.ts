@@ -113,6 +113,20 @@ describe.skipIf(!databaseUrl)('merging accounts', () => {
         (${ids['a2']}, ${loser}, 'read'), (${ids['a3']}, ${loser}, 'read'), (${ids['a3']}, ${survivor}, 'read')
         on conflict do nothing`.execute(ctx.db);
     },
+    'evaluations.user_id': async () => {
+      for (const key of ['e1', 'e2']) {
+        const row = await ctx.db
+          .insertInto('annotations')
+          .values({ created_by: third, data: '{}' })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        ids[key] = row.id;
+      }
+      await sql`insert into evaluations (annotation_id, user_id, verdict, annotation_version) values
+        (${ids['e1']}, ${loser}, 'disagree', 1), (${ids['e2']}, ${loser}, 'disagree', 1), (${ids['e2']}, ${survivor}, 'agree', 1)`.execute(
+        ctx.db,
+      );
+    },
     'acl.granted_by': async () => {
       await sql`update acl set granted_by = ${loser} where annotation_id = ${ids['a2']} and principal_id = ${loser}`.execute(
         ctx.db,
@@ -327,6 +341,32 @@ describe.skipIf(!databaseUrl)('merging accounts', () => {
       .where('permission', '=', 'read')
       .execute();
     expect(acl).toHaveLength(1);
+    const verdicts = await ctx.db
+      .selectFrom('evaluations')
+      .select(['annotation_id', 'user_id', 'verdict'])
+      .where('annotation_id', 'in', [ids['e1'] as string, ids['e2'] as string])
+      .execute();
+    expect(verdicts).toHaveLength(2);
+    expect(verdicts).toContainEqual({
+      annotation_id: ids['e1'],
+      user_id: survivor,
+      verdict: 'disagree',
+    });
+    expect(verdicts).toContainEqual({
+      annotation_id: ids['e2'],
+      user_id: survivor,
+      verdict: 'agree',
+    });
+    // Both annotations' evaluations changed, the clash included, so both are reported.
+    const reported = await ctx.db
+      .selectFrom('annotation_events')
+      .select('annotation_id')
+      .where('kind', '=', 'evaluated')
+      .where('annotation_id', 'in', [ids['e1'] as string, ids['e2'] as string])
+      .execute();
+    expect(reported.map((r) => r.annotation_id).sort()).toEqual(
+      [ids['e1'] as string, ids['e2'] as string].sort(),
+    );
     const emails = await ctx.db
       .selectFrom('user_emails')
       .select(['email', 'verified_at', 'is_primary'])

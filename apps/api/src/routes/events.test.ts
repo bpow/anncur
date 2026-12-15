@@ -26,7 +26,15 @@ const LD_JSON = { 'content-type': 'application/ld+json' };
 interface SseEvent {
   event: string;
   id: string;
-  data: { id: string; annotation?: { body?: { value: string } } };
+  data: {
+    id: string;
+    annotation?: { body?: { value: string } };
+    evaluations?: {
+      current: { agree: number; disagree: number };
+      stale: { agree: number; disagree: number };
+      mine?: { verdict: string };
+    };
+  };
 }
 
 interface Stream {
@@ -390,6 +398,141 @@ describe.skipIf(!databaseUrl)('events', () => {
     const next = await stream.next();
     expect(next.data.id).toBe(live.id);
     await stream.expectSilence(200);
+  });
+
+  it('reports an evaluation to those who may read the annotation, live and replayed', async () => {
+    const path = `/x/events?uri=${encodeURIComponent(PAGE)}`;
+    const secret = await create(alice, 'evaluated in private');
+    const shared = await create(alice, 'evaluated in public', true);
+    const asAlice = await openStream(base, path, await ctx.token(alice));
+    const asBob = await openStream(base, path, await ctx.token(bob));
+    const anonymous = await openStream(base, path, undefined);
+    streams.push(asAlice, asBob, anonymous);
+
+    const { from } = await eventsAfter(async () => {
+      const made = await ctx.as(bob, {
+        method: 'PUT',
+        url: `/x/annotations/${shared.id}/evaluations/mine`,
+        payload: { verdict: 'disagree', comment: 'Check the zygosity.' },
+      });
+      expect(made.statusCode).toBe(200);
+    });
+    for (const stream of [asAlice, asBob, anonymous]) {
+      const event = await stream.next();
+      expect(event.event).toBe('annotation.evaluated');
+      expect(event.data.id).toBe(shared.id);
+      expect(event.data.annotation?.body?.value).toBe('evaluated in public');
+      expect(event.data.evaluations).toMatchObject({
+        current: { agree: 0, disagree: 1 },
+        stale: { agree: 0, disagree: 0 },
+      });
+      // Each subscriber gets the summary as they would read it.
+      expect(event.data.evaluations?.mine?.verdict).toBe(stream === asBob ? 'disagree' : undefined);
+    }
+
+    // An evaluation of an annotation only its creator reads reaches nobody else: put it
+    // there directly, since nobody else could make one.
+    const bobId = (await ctx.as(bob, { method: 'GET', url: '/x/me' })).json<{ id: string }>().id;
+    await ctx.db.transaction().execute(async (trx) => {
+      await trx
+        .insertInto('evaluations')
+        .values({
+          annotation_id: secret.id,
+          user_id: bobId,
+          verdict: 'agree',
+          annotation_version: 1,
+        })
+        .execute();
+      const document = await trx
+        .selectFrom('annotations')
+        .select('document_id')
+        .where('id', '=', secret.id)
+        .executeTakeFirstOrThrow();
+      await trx
+        .insertInto('annotation_events')
+        .values({
+          annotation_id: secret.id,
+          document_id: document.document_id,
+          kind: 'evaluated',
+          actor_id: bobId,
+        })
+        .execute();
+    });
+    expect((await asAlice.next()).data.id).toBe(secret.id);
+    await asBob.expectSilence(200);
+    await anonymous.expectSilence(0);
+
+    // An update carries the summary too: here the edit makes bob's verdict stale.
+    const edited = await ctx.as(alice, {
+      method: 'PUT',
+      url: `/annotations/${shared.id}`,
+      headers: { ...LD_JSON, 'if-match': '*' },
+      payload: annotationOn(PAGE, 'evaluated in public, edited'),
+    });
+    expect(edited.statusCode).toBe(200);
+    for (const stream of [asAlice, asBob, anonymous]) {
+      const event = await stream.next();
+      expect(event.event).toBe('annotation.updated');
+      expect(event.data.evaluations).toMatchObject({
+        current: { agree: 0, disagree: 0 },
+        stale: { agree: 0, disagree: 1 },
+      });
+    }
+
+    // Withdrawing is reported too, with nothing left to count.
+    const withdrawn = await ctx.as(bob, {
+      method: 'DELETE',
+      url: `/x/annotations/${shared.id}/evaluations/mine`,
+    });
+    expect(withdrawn.statusCode).toBe(204);
+    const gone = await asBob.next();
+    expect(gone.event).toBe('annotation.evaluated');
+    expect(gone.data.evaluations).toEqual({
+      current: { agree: 0, disagree: 0 },
+      stale: { agree: 0, disagree: 0 },
+    });
+
+    // A subscriber who was away replays the shared annotation's three events and not the
+    // private one's. Each carries the counts as they are now: none, without a query apiece.
+    const replayed = await openStream(base, path, undefined, String(from));
+    streams.push(replayed);
+    const missed = [await replayed.next(), await replayed.next(), await replayed.next()];
+    expect(missed.map((e) => e.event)).toEqual([
+      'annotation.evaluated',
+      'annotation.updated',
+      'annotation.evaluated',
+    ]);
+    for (const event of missed) {
+      expect(event.data.id).toBe(shared.id);
+      expect(event.data.evaluations).toEqual({
+        current: { agree: 0, disagree: 0 },
+        stale: { agree: 0, disagree: 0 },
+      });
+    }
+    await replayed.expectSilence(200);
+  });
+
+  it('reports zero counts with an update to an annotation nobody evaluated', async () => {
+    const quiet = await create(alice, 'never evaluated', true);
+    const stream = await openStream(
+      base,
+      `/x/events?uri=${encodeURIComponent(PAGE)}`,
+      await ctx.token(bob),
+    );
+    streams.push(stream);
+    const edited = await ctx.as(alice, {
+      method: 'PUT',
+      url: `/annotations/${quiet.id}`,
+      headers: { ...LD_JSON, 'if-match': '*' },
+      payload: annotationOn(PAGE, 'never evaluated, edited'),
+    });
+    expect(edited.statusCode).toBe(200);
+    const event = await stream.next();
+    expect(event.event).toBe('annotation.updated');
+    expect(event.data.evaluations).toEqual({
+      current: { agree: 0, disagree: 0 },
+      stale: { agree: 0, disagree: 0 },
+    });
   });
 
   it('holds a live event that arrives during the replay until the replay is done', async () => {
