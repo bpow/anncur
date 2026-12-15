@@ -239,5 +239,23 @@ describe('guest and fake sidebar', () => {
       annotations: [...(CSS.highlights.get('anncur-annotation') ?? [])].length,
     }));
     expect(drawn).toEqual({ suggested: [exact], annotations: 0 });
+
+    // A mention is drawn apart again, and the pointer over it reports no annotation.
+    await sidebar.evaluate(
+      ([exact, source]) =>
+        window.__fakeSidebar.anchor([
+          {
+            id: 'mention:1',
+            style: 'mention',
+            target: { source, selector: [{ type: 'TextQuoteSelector', exact }] },
+          },
+        ]),
+      [exact, PAGE_URL()] as const,
+    );
+    await sidebar.waitForFunction(() => window.__fakeSidebar.anchoring.has('mention:1'));
+    const mentioned = await page.evaluate(() =>
+      [...(CSS.highlights.get('anncur-mention') ?? [])].map((r) => (r as Range).toString()),
+    );
+    expect(mentioned).toEqual([exact]);
   });
 });

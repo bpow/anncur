@@ -106,6 +106,11 @@ export function foldText(input: string): string {
   return fold(input).text;
 }
 
+/** The folded text, and for each of its characters where in `input` it came from. */
+export function foldMapped(input: string): { text: string; from: number[]; to: number[] } {
+  return fold(input);
+}
+
 export function locateQuote(
   view: ScopeView,
   quote: string,

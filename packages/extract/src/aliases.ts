@@ -2,7 +2,7 @@
  * The other names an individual goes by (ADR 0052): which of those a model gave may be kept,
  * and whether a chunk mentions an individual by any of its names.
  */
-import { foldText } from './locate.js';
+import { foldMapped, foldText } from './locate.js';
 
 export type AliasProblem = 'not-found' | 'shared' | 'indistinct' | 'not-a-name';
 
@@ -27,15 +27,30 @@ function escape(text: string): string {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Whether `text` names `name` as a whole word, ignoring case and the differences quotes may have. */
-export function mentions(text: string, name: string): boolean {
+function pattern(name: string): RegExp | undefined {
   const wanted = key(name);
-  if (!wanted) return false;
+  if (!wanted) return undefined;
   // "#1" is not mentioned in "#1.1", nor "II-1" in "II-12".
   return new RegExp(
     `(?<![\\p{L}\\p{N}]|\\p{N}[.-])${escape(wanted)}(?![\\p{L}\\p{N}]|[.-]\\p{N})`,
-    'iu',
-  ).test(foldText(text));
+    'giu',
+  );
+}
+
+/** Whether `text` names `name` as a whole word, ignoring case and the differences quotes may have. */
+export function mentions(text: string, name: string): boolean {
+  return pattern(name)?.test(foldText(text)) ?? false;
+}
+
+/** Where `text` names `name`, as UTF-16 offsets into `text`, matched as `mentions` matches. */
+export function findMentions(text: string, name: string): { start: number; end: number }[] {
+  const re = pattern(name);
+  if (!re) return [];
+  const folded = foldMapped(text);
+  return [...folded.text.matchAll(re)].map((m) => ({
+    start: folded.from[m.index] as number,
+    end: folded.to[m.index + m[0].length - 1] as number,
+  }));
 }
 
 /** A name that would match far more than one individual: no letter, or a single character. */

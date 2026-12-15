@@ -45,7 +45,13 @@ export function parseWindowMessage(data: unknown): WindowMessage | undefined {
 
 function isAnchorRequest(value: unknown): value is AnchorRequest {
   if (!isDict(value) || typeof value['id'] !== 'string') return false;
-  if (value['style'] !== undefined && value['style'] !== 'suggested') return false;
+  if (
+    value['style'] !== undefined &&
+    value['style'] !== 'suggested' &&
+    value['style'] !== 'mention'
+  ) {
+    return false;
+  }
   const target = value['target'];
   const one = (t: unknown): boolean => typeof t === 'string' || isDict(t);
   return Array.isArray(target) ? target.every(one) : one(target);

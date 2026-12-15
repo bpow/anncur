@@ -111,8 +111,12 @@ export interface AnchorRequest {
    * (ADR 0010); the guest does not know the difference.
    */
   target: OneOrMany<Target>;
-  /** `suggested`: a suggestion not saved yet, drawn apart from annotations (ADR 0033). */
-  style?: 'suggested';
+  /**
+   * `suggested`: a suggestion not saved yet, drawn apart from annotations (ADR 0033).
+   * `mention`: a place the document names an individual (ADR 0052), drawn apart from both and
+   * not reported as hovered or clicked.
+   */
+  style?: 'suggested' | 'mention';
 }
 
 /** The states a guest reports; `repaired` is the sidebar's to apply. */

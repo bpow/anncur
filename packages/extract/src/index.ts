@@ -74,3 +74,4 @@ export {
   type TermMatch,
 } from './terms.js';
 export { BLOCK_SEPARATOR, buildView, toSource, type ScopeView } from './view.js';
+export { checkAliases, findMentions, mentions, type DroppedAlias } from './aliases.js';

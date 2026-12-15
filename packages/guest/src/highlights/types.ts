@@ -6,6 +6,8 @@ export interface HighlightEntry {
   ranges: Range[];
   /** A suggestion not saved yet (ADR 0033), drawn with a dashed outline instead of a fill. */
   suggested?: boolean;
+  /** A place the document names an individual (ADR 0052), drawn with a dotted underline. */
+  mention?: boolean;
 }
 
 export interface HighlightRenderer {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkAliases, mentions } from './aliases.js';
+import { checkAliases, findMentions, mentions } from './aliases.js';
 
 describe('mentions', () => {
   it('finds a name as a whole word, ignoring case and typographic differences', () => {
@@ -8,6 +8,21 @@ describe('mentions', () => {
     expect(mentions('Patient 10 was older', 'Patient 1')).toBe(false);
     expect(mentions('#1.1 and #1.2', '#1')).toBe(false);
     expect(mentions('anything', '  ')).toBe(false);
+  });
+});
+
+describe('findMentions', () => {
+  it('gives each mention as offsets into the text as written', () => {
+    const text = 'II‐3 met the\u00a0Proband; the proband and ii-3 again.';
+    expect(findMentions(text, 'the proband').map((m) => text.slice(m.start, m.end))).toEqual([
+      'the\u00a0Proband',
+      'the proband',
+    ]);
+    expect(findMentions(text, 'II-3').map((m) => text.slice(m.start, m.end))).toEqual([
+      'II‐3',
+      'ii-3',
+    ]);
+    expect(findMentions(text, '')).toEqual([]);
   });
 });
 

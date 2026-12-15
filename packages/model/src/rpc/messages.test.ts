@@ -125,6 +125,11 @@ describe('guards', () => {
     ).toBeDefined();
     expect(
       parseSidebarMessage(
+        envelope({ type: 'annotations.anchor', requests: [{ ...suggested, style: 'mention' }] }),
+      ),
+    ).toBeDefined();
+    expect(
+      parseSidebarMessage(
         envelope({ type: 'annotations.anchor', requests: [{ ...suggested, style: 'loud' }] }),
       ),
     ).toBeUndefined();

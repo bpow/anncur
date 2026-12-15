@@ -265,7 +265,7 @@ export class Guest {
     switch (message.type) {
       case 'annotations.anchor':
         for (const request of message.requests) this.requests.set(request.id, request);
-        this.options.onAnchorCount?.(this.requests.size);
+        this.reportAnchorCount();
         this.enqueue(async () => {
           const results = await this.anchorAll(message.requests.map((r) => r.id));
           this.send({ type: 'anchoring.results', results });
@@ -276,7 +276,7 @@ export class Guest {
           this.requests.delete(id);
           this.anchored.delete(id);
         }
-        this.options.onAnchorCount?.(this.requests.size);
+        this.reportAnchorCount();
         this.draw();
         break;
       case 'highlights.focus':
@@ -349,16 +349,29 @@ export class Guest {
     return results;
   }
 
+  /** Mentions are not annotations: the count the extension shows leaves them out. */
+  private reportAnchorCount(): void {
+    const count = [...this.requests.values()].filter((r) => r.style !== 'mention').length;
+    this.options.onAnchorCount?.(count);
+  }
+
   private draw(): void {
     const entries: HighlightEntry[] = [];
     for (const [id, { ranges }] of this.anchored) {
       if (ranges.length === 0) continue;
-      const suggested = this.requests.get(id)?.style === 'suggested';
-      entries.push(suggested ? { id, ranges, suggested } : { id, ranges });
+      const style = this.requests.get(id)?.style;
+      entries.push(
+        style === 'suggested'
+          ? { id, ranges, suggested: true }
+          : style === 'mention'
+            ? { id, ranges, mention: true }
+            : { id, ranges },
+      );
     }
     this.renderer?.set(entries);
     this.renderer?.focus(this.focused);
-    this.index.set(entries);
+    // A mention is not hovered or clicked: the pointer finds the annotations under it.
+    this.index.set(entries.filter((e) => !e.mention));
   }
 
   /** After the document changed: re-anchor everything and report what changed. */

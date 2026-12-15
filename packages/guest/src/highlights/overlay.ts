@@ -17,9 +17,11 @@ const STYLE = `
 .hl.focus { background: rgba(255, 170, 0, 0.75); border-bottom-color: rgb(160, 90, 0); }
 .hl.suggested { background: rgba(80, 140, 255, 0.12); border-bottom: 2px dashed rgb(40, 90, 200); }
 .hl.suggested.focus { background: rgba(80, 140, 255, 0.35); }
+.hl.mention { background: rgba(150, 80, 220, 0.14); border-bottom: 2px dotted rgb(120, 50, 190); }
 @media (forced-colors: active) {
   .hl { forced-color-adjust: none; background: transparent; border-bottom: 2px double CanvasText; }
   .hl.suggested { border-bottom: 2px dashed CanvasText; }
+  .hl.mention { border-bottom: 2px dotted CanvasText; }
 }
 `;
 
@@ -50,7 +52,12 @@ export function createOverlayRenderer(doc: Document, root: Element): HighlightRe
         for (const rect of Array.from(range.getClientRects())) {
           if (rect.width === 0 || rect.height === 0) continue;
           const box = doc.createElement('div');
-          box.className = ['hl', isFocused && 'focus', entry.suggested && 'suggested']
+          box.className = [
+            'hl',
+            isFocused && 'focus',
+            entry.suggested && 'suggested',
+            entry.mention && 'mention',
+          ]
             .filter(Boolean)
             .join(' ');
           box.style.left = `${rect.left}px`;
