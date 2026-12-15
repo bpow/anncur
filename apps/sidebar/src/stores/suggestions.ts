@@ -45,7 +45,7 @@ export interface RunRequest {
   instructions?: string;
 }
 
-function scopeKey(scope: GuestScopeText): string {
+export function scopeKey(scope: GuestScopeText): string {
   return scope.page === undefined ? 'body' : `page=${scope.page}`;
 }
 

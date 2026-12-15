@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { toProblem, type AclEntry, type Problem } from '@anncur/api-client';
-import { quoteOf, type JsonValue, type StructuredBody } from '@anncur/model';
+import { individualProfile, quoteOf, type JsonValue, type StructuredBody } from '@anncur/model';
 import { computed, ref } from 'vue';
 import type { AnnotationDraft } from '../api/annotations';
 import { useGuest } from '../guest';
 import { draftOf, useBatchesStore, type ReviewItem } from '../stores/batches';
+import { namesOf } from '../stores/mentions';
+import MentionsToggle from './MentionsToggle.vue';
 import { AnnotationEditor } from './lazy';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import StructuredBodyView from './StructuredBodyView.vue';
@@ -36,6 +38,10 @@ const body = computed<StructuredBody>(() => ({
 }));
 const draft = computed<AnnotationDraft>(() => ({ ...draftOf(props.review), acl: props.acl }));
 const state = computed(() => guest.anchoring.value.get(props.review.key));
+// A suggested individual's label and aliases, to check in the page before accepting it (ADR 0052).
+const names = computed(() =>
+  body.value.profile === individualProfile.iri ? namesOf(body.value.value) : [],
+);
 
 async function run(work: () => Promise<unknown>): Promise<void> {
   busy.value = true;
@@ -96,6 +102,12 @@ const reject = () => run(() => batches.reject(guest, props.review));
           Accept as-is
         </button>
         <button class="btn btn-sm" type="button" :disabled="busy" @click="reject">Reject</button>
+        <MentionsToggle
+          :owner="review.key"
+          :names="names"
+          :document-uri="guest.document.value?.uri"
+          :label="names[0] ?? 'this individual'"
+        />
       </div>
       <p v-if="needs.length" class="my-1 text-[0.85em] text-muted">
         Saving it also saves the suggestion{{ needs.length > 1 ? 's' : '' }} it links to.

@@ -1,10 +1,17 @@
 <script setup lang="ts">
-import { caseIndividualProfile, individualProfile, summarizeIndividuals } from '@anncur/model';
+import {
+  caseIndividualProfile,
+  individualProfile,
+  structuredBodies,
+  summarizeIndividuals,
+} from '@anncur/model';
 import { computed, watch } from 'vue';
 import { useGuest } from '../guest';
 import { entriesOf } from '@anncur/ui/entries';
 import { fieldsOf } from '@anncur/ui/fields';
 import { useAnnotationsStore } from '../stores/annotations';
+import { namesOf, useMentionsStore } from '../stores/mentions';
+import MentionsToggle from './MentionsToggle.vue';
 import { useCurrentLinksStore } from '../stores/current-links';
 import { useProfilesStore } from '../stores/profiles';
 
@@ -13,11 +20,25 @@ const profiles = useProfilesStore();
 const guest = useGuest();
 const current = useCurrentLinksStore();
 
-// Which individuals are current only makes sense on the page they were chosen on.
+const mentions = useMentionsStore();
+// Which individuals are current, and whose mentions are drawn, only makes sense on the page
+// they were chosen on.
 watch(
   () => guest.document.value?.uri,
-  () => current.clear(),
+  () => {
+    current.clear();
+    mentions.hide(guest);
+  },
 );
+
+/** The individual's label and aliases, from its own annotation (ADR 0052). */
+function namesOfIndividual(iri: string): string[] {
+  const annotation = store.all.find((a) => a.id === iri);
+  const body = annotation
+    ? structuredBodies(annotation).find((b) => b.profile === individualProfile.iri)
+    : undefined;
+  return namesOf(body?.value);
+}
 const isCurrent = (iri: string) => current.of(individualProfile.iri).includes(iri);
 
 const fields = fieldsOf(caseIndividualProfile.schema);
@@ -71,6 +92,13 @@ const shown = computed(() => individuals.value.length > 0 || summaries.value.unl
         <span class="text-muted">
           {{ individual.facts.length }} fact{{ individual.facts.length === 1 ? '' : 's' }}
         </span>
+        <MentionsToggle
+          :owner="individual.individual"
+          :names="namesOfIndividual(individual.individual)"
+          :document-uri="guest.document.value?.uri"
+          :label="individual.label"
+          class="font-normal"
+        />
         <label
           class="ml-auto flex items-center gap-1 text-[0.85em] font-normal"
           title="New facts link to the current individuals"

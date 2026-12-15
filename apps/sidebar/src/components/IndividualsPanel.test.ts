@@ -6,7 +6,7 @@ import {
   individualProfile,
   type JsonValue,
 } from '@anncur/model';
-import { mount } from '@vue/test-utils';
+import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GUEST_KEY } from '../guest';
@@ -140,5 +140,32 @@ describe('IndividualsPanel', () => {
     await store.allLoaded(PAGE);
     await wrapper.vm.$nextTick();
     expect(wrapper.text()).not.toContain('still loading');
+  });
+
+  it('marks where the page names an individual by its label or an alias, and clears them', async () => {
+    const text = 'Patient 1 (II-1) was seen. Patient 10 was not. Later, II-1 and patient 1 again.';
+    guest.setText([{ text }]);
+    const store = useAnnotationsStore();
+    store.upsert(annotation(1, individualProfile.iri, { case: 'Patient 1', aliases: ['II-1'] }));
+    store.upsert(
+      annotation(2, caseFamilyProfile.iri, { individuals: [iri(1)], familyInfo: 'Cousins.' }),
+    );
+    const wrapper = mountPanel();
+    const toggle = wrapper.find('button[aria-label="Show where the page names Patient 1"]');
+    expect(toggle.attributes('aria-pressed')).toBe('false');
+
+    await toggle.trigger('click');
+    await flushPromises();
+    expect(guest.log.value.slice(-2)).toEqual(['text request', 'anchor 4']);
+    // "Patient 10" is not "Patient 1".
+    expect(
+      [...guest.anchoring.value.keys()].filter((id) => id.startsWith('mention:')),
+    ).toHaveLength(4);
+    expect(toggle.attributes('aria-pressed')).toBe('true');
+    expect(wrapper.find('[role="status"]').text()).toBe('4 places');
+
+    await toggle.trigger('click');
+    expect(guest.log.value.at(-1)).toBe('unanchor 4');
+    expect(toggle.attributes('aria-pressed')).toBe('false');
   });
 });
