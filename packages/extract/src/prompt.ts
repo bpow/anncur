@@ -9,7 +9,7 @@
 import type { BodyProfile, JsonSchema } from '@anncur/model';
 
 /** Recorded in each accepted body's creator (ADR 0034); change it whenever the wording changes. */
-export const PROMPT_VERSION = '12';
+export const PROMPT_VERSION = '15';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -72,11 +72,12 @@ export function buildMessages(input: PromptInput): ChatMessage[] {
     `Kind of annotation: ${profile.title}.${profile.description ? ` ${profile.description}` : ''}`,
     '',
     'Each suggestion has:',
-    '- "quote": one passage of the document, copied exactly, character for character. Use one or two sentences that state what the value records. Never paraphrase, shorten with an ellipsis, or join separate passages.',
+    '- "quote": one passage of the document, copied exactly, character for character. Use one or two sentences that state what the value records. Never paraphrase, shorten with an ellipsis, or join separate passages. A row of a table is a passage too, and its cells may be copied with spaces between them.',
     '- "value": what the passage says, following this JSON Schema:',
     JSON.stringify(input.valueSchema, null, 2),
     '',
     'Only record what the document states. Leave out fields it does not mention rather than guessing.',
+    'Read the tables as closely as the prose: a table of patients usually gives one individual per row, identified in its first cells, and the rest of the row states facts about that individual, such as their variants and findings. Each such row can be a suggestion of its own, quoting the row. The first cell often gives only a number ("1", "1/M", "P1"): that row is the individual the text calls "Patient 1". A table of families gives one row per family instead, and the row is about the family\'s proband.',
     'Make one suggestion per distinct thing (for example, per individual). If nothing in this part applies, return an empty list.',
     ...(input.linked
       ? [

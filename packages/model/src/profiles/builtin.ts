@@ -73,7 +73,7 @@ const phenotypeList = (title: string, description: string) => ({
 const fields = {
   case: text(
     'Case',
-    'The name the article gives the individual, for example "Patient 3" or "II-1": not where it appears, such as "Table 1", nor a description of them.',
+    'The name the article gives the individual, for example "Patient 3" or "Family 2, II-1": not where it appears, such as "Table 1", nor a description of them. A pedigree position such as "II-1" names someone only within a family, so give the family too. Someone the article names only by their place in a family is called that, for example "Family 5 proband".',
   ),
   diseaseAssertion: text(
     'DiseaseAssertion',
@@ -122,7 +122,7 @@ const variantProperties = {
   variant: {
     ...text(
       'Variant',
-      'The variant as reported, preferably HGVS, for example NM_000257.4:c.1208G>A.',
+      'One variant as reported, preferably HGVS, for example NM_000257.4:c.1208G>A. An individual with two different variants, as a table row may give, has a suggestion for each.',
     ),
     // A gnomAD ID alone does not satisfy the ClinGen template, so it is not one of the IDs.
     lookup: {
