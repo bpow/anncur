@@ -22,6 +22,9 @@ export {
   type ChunkOptions,
 } from './chunk.js';
 export {
+  AnswerTimedOut,
+  AnswerTooLong,
+  answerCap,
   EndpointError,
   complete,
   completionRequest,

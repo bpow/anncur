@@ -90,7 +90,7 @@ describe('extract', () => {
     const [request] = fake.requests;
     expect(request?.model).toBe('test-model');
     expect(request?.temperature).toBe(0);
-    expect(request?.response_format.type).toBe('json_schema');
+    expect(request?.response_format?.type).toBe('json_schema');
     expect(request?.messages[0]?.content).toContain('Evidence excerpt');
     expect(request?.messages[1]?.content).toContain('Only functional evidence.');
     expect(documentOf(request!)).toBe(TEXT);
@@ -145,6 +145,56 @@ describe('extract', () => {
     );
     expect(failed.rejected).toEqual([{ scope: 'body', reason: 'unparseable' }]);
     expect(never.requests).toHaveLength(2);
+  });
+
+  it('sets aside a chunk whose answer took too long, without asking again', async () => {
+    let calls = 0;
+    const fake = createFakeEndpoint(() => {
+      calls++;
+      if (calls === 1) {
+        throw new TypeError('fetch failed', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } });
+      }
+      return answer([
+        { quote: 'The variant was absent from gnomAD.', value: { kind: 'population' } },
+      ]);
+    });
+    const result = await extract(
+      {
+        scopes: [
+          { key: 'a', text: TEXT },
+          { key: 'b', text: TEXT },
+        ],
+        profile: evidenceExcerptProfile,
+      },
+      endpoint,
+      options(fake, { concurrency: 1 }),
+    );
+    expect(result.rejected).toEqual([{ scope: 'a', reason: 'timed-out' }]);
+    expect(result.suggestions.map((s) => s.scope)).toEqual(['b']);
+  });
+
+  it('sets aside a chunk whose answer ran to the cap, without asking again', async () => {
+    const fake = createFakeEndpoint((request, call) =>
+      call === 0
+        ? Response.json({
+            choices: [{ message: { content: '{"sugg' }, finish_reason: 'length' }],
+          })
+        : answer([{ quote: 'The variant was absent from gnomAD.', value: { kind: 'population' } }]),
+    );
+    const result = await extract(
+      {
+        scopes: [
+          { key: 'a', text: TEXT },
+          { key: 'b', text: TEXT },
+        ],
+        profile: evidenceExcerptProfile,
+      },
+      endpoint,
+      options(fake, { concurrency: 1 }),
+    );
+    expect(result.rejected).toEqual([{ scope: 'a', reason: 'too-long' }]);
+    expect(result.suggestions.map((s) => s.scope)).toEqual(['b']);
+    expect(fake.requests).toHaveLength(2);
   });
 
   it('chunks long scopes, reports progress and drops what the overlap found twice', async () => {

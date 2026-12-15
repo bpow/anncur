@@ -4,7 +4,7 @@
  * review in AnnCur (ADR 0037, 0038). Commands:
  *
  *   run    --pmcid … | --bioc FILE | --html FILE [--url URL] | --pdf FILE [--url URL]
- *          --profile … --endpoint URL --model NAME --group ID
+ *          --profile … --endpoint URL --model NAME --group ID [--max-tokens N] [--timeout MINUTES] [--no-schema] [--chunk-chars N] [--temperature T] [--top-p P] [--no-thinking]
  *          a model behind an OpenAI-compatible endpoint suggests, and the batch is posted
  *   text   --pmcid … | --bioc FILE | --html FILE [--url URL] | --pdf FILE [--url URL] [--save FILE] [--out FILE]
  *          the article as numbered passages (JSON), for an assistant to read
@@ -34,6 +34,7 @@
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import { Agent, setGlobalDispatcher } from 'undici';
 import { ApiError, createApiClient, unwrap, type ApiClient } from '@anncur/api-client';
 import { outputSchema } from '@anncur/extract';
 import {
@@ -70,6 +71,13 @@ const { values, positionals } = parseArgs({
     endpoint: { type: 'string' },
     model: { type: 'string' },
     'api-key-env': { type: 'string' },
+    'max-tokens': { type: 'string' },
+    timeout: { type: 'string', default: '30' },
+    'no-schema': { type: 'boolean', default: false },
+    'chunk-chars': { type: 'string' },
+    temperature: { type: 'string' },
+    'top-p': { type: 'string' },
+    'no-thinking': { type: 'boolean', default: false },
     profile: { type: 'string', multiple: true, default: [] },
     pmcid: { type: 'string', multiple: true, default: [] },
     annotations: { type: 'string' },
@@ -90,6 +98,21 @@ const { values, positionals } = parseArgs({
 });
 
 const print = (value: unknown) => console.log(JSON.stringify(value, null, 2));
+
+function positiveNumber(name: 'max-tokens' | 'timeout' | 'chunk-chars'): number {
+  const n = Number(values[name]);
+  if (!Number.isFinite(n) || n <= 0) throw new Error(`--${name} must be a positive number`);
+  return n;
+}
+
+function between(name: 'temperature' | 'top-p', low: number, high: number): number | undefined {
+  if (values[name] === undefined) return undefined;
+  const n = Number(values[name]);
+  if (!Number.isFinite(n) || n < low || n > high) {
+    throw new Error(`--${name} must be a number from ${low} to ${high}`);
+  }
+  return n;
+}
 
 function required(name: keyof typeof values): string {
   const value = values[name];
@@ -356,10 +379,23 @@ const commands: Record<string, () => Promise<number>> = {
     const apiKeyEnv = values['api-key-env'];
     const apiKey = apiKeyEnv ? process.env[apiKeyEnv] : undefined;
     if (apiKeyEnv && !apiKey) throw new Error(`${apiKeyEnv} is not set`);
+    const maxTokens = values['max-tokens'] ? positiveNumber('max-tokens') : undefined;
+    const chunkChars = values['chunk-chars'] ? positiveNumber('chunk-chars') : undefined;
+    const temperature = between('temperature', 0, 2);
+    const topP = between('top-p', 0, 1);
+    // fetch gives up on a response whose headers take five minutes; a local model answers a long
+    // chunk only when it has finished it, which can take longer.
+    const timeout = positiveNumber('timeout') * 60_000;
+    setGlobalDispatcher(new Agent({ headersTimeout: timeout, bodyTimeout: timeout }));
     const endpoint = {
       url: required('endpoint'),
       model: required('model'),
       ...(apiKey ? { apiKey } : {}),
+      ...(maxTokens ? { maxTokens } : {}),
+      ...(values['no-schema'] ? { structuredOutput: false } : {}),
+      ...(temperature === undefined ? {} : { temperature }),
+      ...(topP === undefined ? {} : { topP }),
+      ...(values['no-thinking'] ? { thinking: false } : {}),
     };
     const group = values['dry-run'] ? (values.group ?? '') : required('group');
     if (!values.profile.length) throw new Error('name at least one --profile, such as individual');
@@ -409,6 +445,7 @@ const commands: Record<string, () => Promise<number>> = {
         endpoint,
         kinds,
         instructions,
+        ...(chunkChars ? { chunkChars } : {}),
         ...(content ? { content } : {}),
       });
       if (!values.force && state.isDone(key, run)) {
@@ -447,6 +484,7 @@ const commands: Record<string, () => Promise<number>> = {
           kinds,
           validate,
           ...(instructions ? { instructions } : {}),
+          ...(chunkChars ? { chunkChars } : {}),
           keep,
           dryRun: values['dry-run'],
           onProgress: (p) => {

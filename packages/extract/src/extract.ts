@@ -19,6 +19,8 @@ import {
 } from '@anncur/model';
 import { chunkText, type Chunk, type ChunkOptions } from './chunk.js';
 import {
+  AnswerTimedOut,
+  AnswerTooLong,
   EndpointError,
   complete,
   completionRequest,
@@ -80,7 +82,8 @@ export interface Suggestion {
   created: string;
 }
 
-export type RejectionReason = 'unparseable' | 'too-short' | 'not-found' | 'ambiguous' | 'invalid';
+export type RejectionReason =
+  'unparseable' | 'too-long' | 'timed-out' | 'too-short' | 'not-found' | 'ambiguous' | 'invalid';
 
 export interface Rejection {
   scope: string;
@@ -184,7 +187,9 @@ export async function extract(
   const rejected: Rejection[] = [];
   let done = 0;
 
-  async function ask(job: Job): Promise<RawSuggestion[] | undefined> {
+  async function ask(
+    job: Job,
+  ): Promise<RawSuggestion[] | 'unparseable' | 'too-long' | 'timed-out'> {
     const messages = buildMessages({
       profile,
       valueSchema,
@@ -196,26 +201,34 @@ export async function extract(
       linkedTo: links.map((l) => ({ name: l.label, quote: l.quote })),
       ...(input.carryForward ? { found: [...earlier] } : {}),
     });
-    const request = completionRequest(endpoint, messages, schema);
+    const request = completionRequest(endpoint, messages, schema, job.chunk.text.length);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const content = await complete(endpoint, request, {
-        ...(options.fetch ? { fetch: options.fetch } : {}),
-        signal: controller.signal,
-      });
+      let content: string;
+      try {
+        content = await complete(endpoint, request, {
+          ...(options.fetch ? { fetch: options.fetch } : {}),
+          signal: controller.signal,
+        });
+      } catch (err) {
+        // At temperature 0 asking again would run on the same way; the other chunks still count.
+        if (err instanceof AnswerTooLong) return 'too-long';
+        if (err instanceof AnswerTimedOut) return 'timed-out';
+        throw err;
+      }
       // An endpoint may answer after the caller gave up; its answer no longer counts.
       controller.signal.throwIfAborted();
       const answer = parseAnswer(content);
       if (answer) return answer;
     }
-    return undefined;
+    return 'unparseable';
   }
 
   async function run(index: number): Promise<void> {
     const job = jobs[index] as Job;
     const key = job.scope.key;
     const answer = await ask(job);
-    if (!answer) {
-      rejected.push({ scope: key, reason: 'unparseable' });
+    if (typeof answer === 'string') {
+      rejected.push({ scope: key, reason: answer });
       return;
     }
     for (const raw of answer) {

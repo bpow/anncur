@@ -143,6 +143,12 @@ describe('State', () => {
     { ...identity, group: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb' },
     { ...identity, endpoint: { ...identity.endpoint, url: 'http://localhost:4321' } },
     { ...identity, endpoint: { ...identity.endpoint, model: 'another-model' } },
+    { ...identity, endpoint: { ...identity.endpoint, maxTokens: 4000 } },
+    { ...identity, endpoint: { ...identity.endpoint, structuredOutput: false } },
+    { ...identity, endpoint: { ...identity.endpoint, temperature: 1 } },
+    { ...identity, endpoint: { ...identity.endpoint, topP: 0.95 } },
+    { ...identity, endpoint: { ...identity.endpoint, thinking: false } },
+    { ...identity, chunkChars: 24_000 },
     { ...identity, instructions: 'Only cases in MYBPC3' },
     {
       ...identity,

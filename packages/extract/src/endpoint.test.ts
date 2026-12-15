@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AnswerTimedOut,
+  AnswerTooLong,
+  answerCap,
   EndpointError,
   complete,
   completionRequest,
@@ -36,6 +39,71 @@ describe('parseAnswer', () => {
 describe('complete', () => {
   const endpoint = { url: 'http://localhost:1', model: 'm' };
   const request = completionRequest(endpoint, [], {});
+
+  it("caps the answer by the chunk's length, or at the endpoint's own limit", () => {
+    expect(request.max_tokens).toBe(answerCap(6000));
+    expect(completionRequest(endpoint, [], {}, 24_000).max_tokens).toBe(answerCap(24_000));
+    expect(answerCap(24_000)).toBeGreaterThan(answerCap(6000));
+    expect(completionRequest({ ...endpoint, maxTokens: 4000 }, [], {}, 24_000).max_tokens).toBe(
+      4000,
+    );
+  });
+
+  it('samples at 0 unless the endpoint sets a temperature, and sends top_p only when it is set', () => {
+    expect(request.temperature).toBe(0);
+    expect(request).not.toHaveProperty('top_p');
+    const sampled = completionRequest({ ...endpoint, temperature: 1, topP: 0.95 }, [], {});
+    expect(sampled.temperature).toBe(1);
+    expect(sampled.top_p).toBe(0.95);
+  });
+
+  it('asks for no reasoning only when the endpoint turns thinking off', () => {
+    expect(request).not.toHaveProperty('reasoning_effort');
+    expect(completionRequest({ ...endpoint, thinking: false }, [], {}).reasoning_effort).toBe(
+      'none',
+    );
+  });
+
+  it('leaves the schema to the prompt when the endpoint turns structured output off', () => {
+    expect(request.response_format?.json_schema.name).toBe('suggestions');
+    expect(completionRequest({ ...endpoint, structuredOutput: false }, [], {})).not.toHaveProperty(
+      'response_format',
+    );
+  });
+
+  it('says why fetch failed when Node gives a cause', async () => {
+    const refused = (() =>
+      Promise.reject(
+        new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }),
+      )) as typeof fetch;
+    await expect(complete(endpoint, request, { fetch: refused })).rejects.toThrow(
+      'could not reach http://localhost:1: fetch failed (ECONNREFUSED)',
+    );
+  });
+
+  it('tells a request that timed out from one that could not be sent', async () => {
+    const timedOut = (() =>
+      Promise.reject(
+        new TypeError('fetch failed', { cause: { code: 'UND_ERR_HEADERS_TIMEOUT' } }),
+      )) as typeof fetch;
+    const error = await complete(endpoint, request, { fetch: timedOut }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AnswerTimedOut);
+    expect((error as Error).message).toContain('UND_ERR_HEADERS_TIMEOUT');
+  });
+
+  it('refuses an answer the endpoint stopped at the cap', async () => {
+    const cut = (() =>
+      Promise.resolve(
+        Response.json({
+          choices: [{ message: { content: '{"suggestions": [{"quo' }, finish_reason: 'length' }],
+        }),
+      )) as typeof fetch;
+    const error = await complete(endpoint, request, { fetch: cut }).catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(AnswerTooLong);
+    expect((error as Error).message).toBe(
+      `http://localhost:1 stopped the answer at ${answerCap(6000)} tokens`,
+    );
+  });
 
   it('reports an unreachable endpoint', async () => {
     const failing = (() => Promise.reject(new TypeError('fetch failed'))) as typeof fetch;

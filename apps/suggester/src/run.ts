@@ -8,6 +8,7 @@ import { stableStringify } from '@anncur/model';
 import { createHash } from 'node:crypto';
 import { unwrap, type ApiClient, type SuggestionItemInput } from '@anncur/api-client';
 import {
+  DEFAULT_MAX_CHARS,
   PROMPT_VERSION,
   completionsUrl,
   extractBatch,
@@ -31,6 +32,8 @@ export interface RunConfig {
   instructions?: string;
   /** Batches that this one must not replace; the server answers 409 if it would (ADR 0051). */
   keep?: readonly string[];
+  /** The longest chunk of text one request carries, in characters; the pipeline's default when unset. */
+  chunkChars?: number;
   /** Print the batch instead of posting it. */
   dryRun?: boolean;
   fetch?: typeof fetch;
@@ -48,7 +51,7 @@ export interface RunOutcome {
 
 /** Resume only when both the destination and the inputs that affect a run still match. */
 export function runKey(
-  config: Pick<RunConfig, 'group' | 'endpoint' | 'kinds' | 'instructions'> & {
+  config: Pick<RunConfig, 'group' | 'endpoint' | 'kinds' | 'instructions' | 'chunkChars'> & {
     apiUrl: string;
     content?: string;
   },
@@ -58,6 +61,13 @@ export function runKey(
     group: config.group.toLowerCase(),
     endpoint: new URL(completionsUrl(config.endpoint)).href,
     model: config.endpoint.model,
+    // Unset, the cap follows each chunk's length, which chunkChars already identifies.
+    maxTokens: config.endpoint.maxTokens ?? null,
+    structuredOutput: config.endpoint.structuredOutput !== false,
+    // Only when set, so that runs from before these options keep their checkpoints.
+    ...(config.endpoint.temperature ? { temperature: config.endpoint.temperature } : {}),
+    ...(config.endpoint.topP === undefined ? {} : { topP: config.endpoint.topP }),
+    ...(config.endpoint.thinking === false ? { thinking: false } : {}),
     profiles: [...config.kinds]
       .sort((a, b) => (a.iri < b.iri ? -1 : a.iri > b.iri ? 1 : 0))
       .map((p) => ({
@@ -67,6 +77,7 @@ export function runKey(
         schema: p.schema,
       })),
     instructions: config.instructions?.trim() ?? '',
+    chunkChars: config.chunkChars ?? DEFAULT_MAX_CHARS,
     prompt: PROMPT_VERSION,
     engine: ENGINE_VERSION,
     ...(config.content ? { content: config.content } : {}),
@@ -115,6 +126,7 @@ export async function suggestFor(article: Article, config: RunConfig): Promise<R
     {
       validate: config.validate,
       resolveTerms: termResolver(config.api),
+      ...(config.chunkChars ? { chunking: { maxChars: config.chunkChars } } : {}),
       ...(config.fetch ? { fetch: config.fetch } : {}),
       ...(config.onProgress ? { onProgress: config.onProgress } : {}),
     },

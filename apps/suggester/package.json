@@ -20,6 +20,7 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "happy-dom": "^21.0.4",
-    "pdfjs-dist": "6.4.299"
+    "pdfjs-dist": "6.4.299",
+    "undici": "^8.12.3"
   }
 }

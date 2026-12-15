@@ -5,6 +5,7 @@
  * browser, such as the bulk suggester, may send an API key.
  */
 import type { JsonSchema } from '@anncur/model';
+import { DEFAULT_MAX_CHARS } from './chunk.js';
 import type { ChatMessage } from './prompt.js';
 
 export interface Endpoint {
@@ -13,14 +14,47 @@ export interface Endpoint {
   model: string;
   /** Sent as a bearer token, for a hosted endpoint; never set in a browser. */
   apiKey?: string;
+  /** The most tokens one answer may take, reasoning included; `answerCap` of the chunk's length when unset. */
+  maxTokens?: number;
+  /**
+   * False leaves the schema out of the request, so the server does not enforce it; the prompt
+   * still describes it. Some servers enforce a schema from the first token, which leaves a
+   * reasoning model no room to think, and it answers that it found nothing.
+   */
+  structuredOutput?: boolean;
+  /**
+   * 0 when unset, so that the same chunk gets the same answer. Some reasoning models loop at 0,
+   * repeating a line of their thinking until the cap; their makers recommend sampling instead.
+   */
+  temperature?: number;
+  /** Nucleus sampling, sent only when set. */
+  topP?: number;
+  /** False asks a reasoning model to answer without thinking first, as `reasoning_effort: "none"`. */
+  thinking?: boolean;
+}
+
+const REASONING_TOKENS = 8192;
+const TOKENS_PER_CHAR = 1.5;
+
+/**
+ * The most tokens an answer about a chunk of `chars` characters may take, when the endpoint sets
+ * no cap: room for a reasoning model's thinking, and more for a longer chunk, whose answer
+ * reasons about and records more of it. Without a cap, a model that starts repeating itself at
+ * temperature 0 writes until its context is full, which on a local model can take most of an hour.
+ */
+export function answerCap(chars: number): number {
+  return REASONING_TOKENS + Math.ceil(chars * TOKENS_PER_CHAR);
 }
 
 export interface CompletionRequest {
   model: string;
   messages: ChatMessage[];
   temperature: number;
+  top_p?: number;
+  reasoning_effort?: 'none';
+  max_tokens: number;
   stream: false;
-  response_format: {
+  response_format?: {
     type: 'json_schema';
     json_schema: { name: string; strict: boolean; schema: JsonSchema };
   };
@@ -35,6 +69,31 @@ export class EndpointError extends Error {
   }
 }
 
+/** The endpoint stopped the answer at the request's `max_tokens`, so what it sent is incomplete. */
+export class AnswerTooLong extends EndpointError {}
+
+/** The answer took longer than the caller's fetch would wait: the model is still on it, or looping. */
+export class AnswerTimedOut extends EndpointError {}
+
+// Node's fetch gives up on a response whose headers or body take too long, with these codes.
+const TIMEOUTS = new Set(['UND_ERR_HEADERS_TIMEOUT', 'UND_ERR_BODY_TIMEOUT']);
+
+function causeOf(err: unknown): { code?: unknown; message?: unknown } | undefined {
+  return (err as { cause?: { code?: unknown; message?: unknown } } | undefined)?.cause;
+}
+
+const timedOut = (err: unknown) => TIMEOUTS.has(String(causeOf(err)?.code));
+
+/** Why a request failed, as `fetch` reports it: Node puts the reason, such as a timeout, in `cause`. */
+function failure(err: unknown): string {
+  const message = (err as Error).message;
+  const cause = causeOf(err);
+  const reason = cause?.code ?? cause?.message;
+  return typeof reason === 'string' && !message.includes(reason)
+    ? `${message} (${reason})`
+    : message;
+}
+
 export function completionsUrl(endpoint: Endpoint): string {
   return `${endpoint.url.replace(/\/+$/, '').replace(/\/v1$/, '')}/v1/chat/completions`;
 }
@@ -43,17 +102,26 @@ export function completionRequest(
   endpoint: Endpoint,
   messages: ChatMessage[],
   schema: JsonSchema,
+  /** The length of the chunk the messages carry, which sets the answer cap when the endpoint has none. */
+  chunkChars: number = DEFAULT_MAX_CHARS,
 ): CompletionRequest {
   return {
     model: endpoint.model,
     messages,
-    temperature: 0,
+    temperature: endpoint.temperature ?? 0,
+    ...(endpoint.topP === undefined ? {} : { top_p: endpoint.topP }),
+    ...(endpoint.thinking === false ? { reasoning_effort: 'none' as const } : {}),
+    max_tokens: endpoint.maxTokens ?? answerCap(chunkChars),
     stream: false,
-    // Not strict: strict mode demands every property be required, which profiles' optional fields are not.
-    response_format: {
-      type: 'json_schema',
-      json_schema: { name: 'suggestions', strict: false, schema },
-    },
+    ...(endpoint.structuredOutput === false
+      ? {}
+      : {
+          // Not strict: strict mode demands every property be required, which profiles' optional fields are not.
+          response_format: {
+            type: 'json_schema' as const,
+            json_schema: { name: 'suggestions', strict: false, schema },
+          },
+        }),
   };
 }
 
@@ -77,7 +145,9 @@ export async function complete(
     });
   } catch (err) {
     if (options.signal?.aborted) throw err;
-    throw new EndpointError(`could not reach ${endpoint.url}: ${(err as Error).message}`);
+    if (timedOut(err))
+      throw new AnswerTimedOut(`${endpoint.url} did not answer in time: ${failure(err)}`);
+    throw new EndpointError(`could not reach ${endpoint.url}: ${failure(err)}`);
   }
   if (!response.ok) {
     const detail = (await response.text().catch(() => '')).slice(0, 300);
@@ -86,8 +156,17 @@ export async function complete(
       response.status,
     );
   }
-  const body = (await response.json().catch(() => undefined)) as
-    { choices?: { message?: Record<string, unknown> }[] } | undefined;
+  const body = (await response.json().catch((err: unknown) => {
+    if (timedOut(err)) {
+      throw new AnswerTimedOut(
+        `${endpoint.url} did not finish its answer in time: ${failure(err)}`,
+      );
+    }
+    return undefined;
+  })) as { choices?: { message?: Record<string, unknown>; finish_reason?: unknown }[] } | undefined;
+  if (body?.choices?.[0]?.finish_reason === 'length') {
+    throw new AnswerTooLong(`${endpoint.url} stopped the answer at ${request.max_tokens} tokens`);
+  }
   const message = body?.choices?.[0]?.message ?? {};
   const content = message['content'];
   if (typeof content === 'string' && content.trim()) return content;
