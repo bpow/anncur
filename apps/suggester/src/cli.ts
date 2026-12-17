@@ -21,6 +21,10 @@
  *          writing the draft back (or to FILE) and listing what is left for a curator under notInBatch
  *   post   DRAFT --group ID [same article options as check]
  *          check, then post the batch
+ *   score  DRAFT|BATCH [--notes FILE | --annotations FILE] [same article options as check]
+ *          a draft's, or a `run --dry-run` batch's, whole-individual records scored against
+ *          curators' notes on its article
+ *          (JSON): individuals found and missed, and agreement on variants, phenotypes and text
  *   notes  --pmcid … | --annotations FILE
  *          curators' Markdown notes on an article (ClinGen's Hypothes.is templates) read as the
  *          whole-individual records `summarize` gives, to compare a draft with (JSON)
@@ -32,7 +36,12 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { ApiError, createApiClient, unwrap, type ApiClient } from '@anncur/api-client';
 import { outputSchema } from '@anncur/extract';
-import { linkFieldsOf, summarizeIndividuals, type BodyProfile } from '@anncur/model';
+import {
+  linkFieldsOf,
+  summarizeIndividuals,
+  type BodyProfile,
+  type JsonValue,
+} from '@anncur/model';
 import { articleFromBioc, fetchBioc, type Article } from './bioc.ts';
 import { checkDraft, type Draft } from './draft.ts';
 import {
@@ -42,7 +51,8 @@ import {
   termResolver,
   type Profiles,
 } from './profiles.ts';
-import { labelTerms, readNotes } from './notes.ts';
+import { labelTerms, readNotes, type CaseValue, type ReadNotes } from './notes.ts';
+import { relateTerms, scoreDraft, type IsA } from './score.ts';
 import { batchesInPlace, runKey, suggestFor } from './run.ts';
 import { documentKeys, savedSource, type Source } from './sources.ts';
 import { State } from './state.ts';
@@ -63,6 +73,7 @@ const { values, positionals } = parseArgs({
     profile: { type: 'string', multiple: true, default: [] },
     pmcid: { type: 'string', multiple: true, default: [] },
     annotations: { type: 'string' },
+    notes: { type: 'string' },
     list: { type: 'string' },
     bioc: { type: 'string', multiple: true, default: [] },
     html: { type: 'string', multiple: true, default: [] },
@@ -200,20 +211,12 @@ const commands: Record<string, () => Promise<number>> = {
   /** The whole-individual records the draft's facts add up to, as if every item were accepted. */
   async summarize() {
     const api = client(false);
-    const { result } = await checked(api);
-    if (!result.batch) {
+    const { result, summaries } = await summarized(api);
+    if (!summaries) {
       print(result);
       return 1;
     }
-    const { registry } = await profiles(api);
-    const annotations = result.batch.items.map((i) => ({ id: i.id, body: i.body }));
-    const { individuals, unlinked } = summarizeIndividuals(
-      annotations as Parameters<typeof summarizeIndividuals>[0],
-      (body) => {
-        const r = registry.validate(body);
-        return r && !r.ok ? r.errors : [];
-      },
-    );
+    const { individuals, unlinked } = summaries;
     print({
       individuals: individuals.map((i) => ({
         individual: i.individual,
@@ -223,6 +226,56 @@ const commands: Record<string, () => Promise<number>> = {
       })),
       unlinked,
     });
+    return 0;
+  },
+
+  /** The draft's whole-individual records against the curators' notes on its article. */
+  async score() {
+    const api = client(false);
+    const file = positionals[1];
+    if (!file) throw new Error('usage: score DRAFT|BATCH');
+    const given = JSON.parse(await readFile(file, 'utf8')) as Draft | RunBatch | null;
+    let draft: Pick<Draft, 'article' | 'gene'>;
+    let summaries: { individuals: { individual: string; value: JsonValue }[] };
+    if (given && 'document' in given) {
+      // A batch from `run --dry-run`: its items were checked when the run made them.
+      const article = /PMC\d+/i.exec(given.document.uri)?.[0] ?? given.document.uri;
+      draft = { article };
+      summaries = await summariesOf(api, given.items);
+    } else if (!given || !given.items.length) {
+      // Nothing found has nothing to check, and misses everyone the curators recorded.
+      draft = { article: given?.article ?? '' };
+      summaries = { individuals: [] };
+    } else {
+      const done = await summarized(api);
+      if (!done.summaries) {
+        print(done.result);
+        return 1;
+      }
+      draft = done.draft;
+      summaries = done.summaries;
+    }
+    let notes: ReadNotes;
+    if (values.notes) {
+      notes = JSON.parse(await readFile(values.notes, 'utf8')) as ReadNotes;
+    } else {
+      const annotations = values.annotations
+        ? annotationsIn(await readFile(values.annotations, 'utf8'))
+        : await annotationsOn(api, draft.article.toUpperCase());
+      notes = readNotes(annotations);
+      await labelTerms(notes, (ids) => hpoLabels(api, ids));
+    }
+    if (!notes.individuals.length) {
+      throw new Error(
+        `${draft.article}: there are no curators' notes on individuals to score against`,
+      );
+    }
+    const score = scoreDraft(
+      summaries.individuals.map((i) => ({ individual: i.individual, value: i.value as CaseValue })),
+      notes,
+    );
+    await relateTerms(score, hpoIsA(api));
+    print({ article: draft.article, ...(draft.gene ? { gene: draft.gene } : {}), ...score });
     return 0;
   },
 
@@ -471,6 +524,24 @@ async function annotationsOn(api: ApiClient, pmcid: string): Promise<AnnotationL
   }
 }
 
+/** HPO ancestry, by searching for the term among the ancestor's descendants; each question asked once. */
+function hpoIsA(api: ApiClient): IsA {
+  const known = new Map<string, Promise<boolean>>();
+  return (term, ancestor) => {
+    const key = `${term} ${ancestor}`;
+    let answer = known.get(key);
+    if (!answer) {
+      answer = api
+        .GET('/x/ontologies/{name}/terms', {
+          params: { path: { name: 'hp' }, query: { q: term, root: ancestor, limit: 1 } },
+        })
+        .then(({ data }) => data?.[0]?.id === term);
+      known.set(key, answer);
+    }
+    return answer;
+  };
+}
+
 /** HPO labels for terms the notes give only by ID. */
 async function hpoLabels(api: ApiClient, ids: string[]): Promise<Map<string, string>> {
   const labels = new Map<string, string>();
@@ -482,6 +553,31 @@ async function hpoLabels(api: ApiClient, ids: string[]): Promise<Map<string, str
     if (term?.id === id) labels.set(id, term.label);
   }
   return labels;
+}
+
+/** A batch as `run --dry-run` prints it. */
+interface RunBatch {
+  document: { uri: string };
+  items: { id: string; body: unknown }[];
+}
+
+/** The whole-individual records batch items add up to, as if every item were accepted. */
+async function summariesOf(api: ApiClient, items: readonly { id: string; body: unknown }[]) {
+  const { registry } = await profiles(api);
+  return summarizeIndividuals(
+    items.map((i) => ({ id: i.id, body: i.body })) as Parameters<typeof summarizeIndividuals>[0],
+    (body) => {
+      const r = registry.validate(body);
+      return r && !r.ok ? r.errors : [];
+    },
+  );
+}
+
+/** The whole-individual records a draft's facts add up to, as if every item were accepted; none if it has problems. */
+async function summarized(api: ApiClient) {
+  const { draft, result } = await checked(api);
+  if (!result.batch) return { draft, result };
+  return { draft, result, summaries: await summariesOf(api, result.batch.items) };
 }
 
 async function checked(api: ApiClient) {
