@@ -42,6 +42,7 @@ export interface BatchInput {
   document: DocumentMetadata;
   engine: { name: string; version: string; nickname?: string };
   key?: string;
+  keep?: string[];
   items: ItemInput[];
 }
 export interface AcceptInput {
@@ -218,6 +219,16 @@ export class SuggestionStore {
       .where('document_id', '=', documentId)
       .where('engine_name', '=', input.engine.name)
       .where('rerun_key', '=', input.key ?? null);
+    if (input.keep?.length) {
+      const kept = await trx
+        .selectFrom('suggestion_items')
+        .select('batch_id')
+        .where('batch_id', 'in', earlier)
+        .where('batch_id', 'in', input.keep)
+        .where('status', '=', 'pending')
+        .executeTakeFirst();
+      if (kept) throw conflict(`the batch would replace ${kept.batch_id}, which it is to keep`);
+    }
     await trx
       .deleteFrom('suggestion_items')
       .where('batch_id', 'in', earlier)
