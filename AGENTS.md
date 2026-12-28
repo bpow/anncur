@@ -16,7 +16,7 @@ pnpm --filter @anncur/api migrate
 just dev                             # API, sidebar, PDF viewer and site on one origin (:3001)
 ```
 
-- `pnpm check` — everything CI's main job runs: typecheck, lint, prettier, tests, license check, OpenAPI lint, generated-client drift check. Run it before pushing, not after every edit.
+- `pnpm check` — everything CI's `check` and `test` jobs run: typecheck, lint, prettier, tests, license check, OpenAPI lint, generated-client drift check. Run it before pushing, not after every edit.
 - While iterating, run only the tests in reach: a single file, `pnpm vitest` to watch, or `pnpm vitest run --changed` for uncommitted changes.
 - `pnpm check:fast` — the static checks in parallel, then all tests; a good check before a commit. It omits the client drift check, and its lint is cached: linting is type-aware, so the cache can miss an error that a type change causes in an unedited file. `pnpm lint` and `pnpm check` are uncached.
 - Don't run the tests alongside other checks: under that load the database suites time out.

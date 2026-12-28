@@ -5,8 +5,33 @@ on:
     branches: [main]
   pull_request:
 
+# A newer push to a pull request cancels the run it replaces. Runs on main are
+# grouped by commit, so none of them is cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
 jobs:
+  # The static checks and the tests are the two halves of `pnpm check`, apart
+  # so that neither waits for the other.
   check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - run: pnpm format
+      - run: pnpm licenses:check
+      - run: pnpm openapi:lint
+      - run: pnpm api-client:check
+
+  test:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -32,9 +57,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm lint
-      - run: pnpm format
+      - run: pnpm build
       # The backup and restore test runs pg_dump and pg_restore from the
       # Postgres container, whose major version matches the server's. These
       # are step-level because job-level env cannot read the `job` context.
@@ -42,9 +65,6 @@ jobs:
         env:
           PG_DUMP: docker exec -i ${{ job.services.postgres.id }} pg_dump
           PG_RESTORE: docker exec -i ${{ job.services.postgres.id }} pg_restore
-      - run: pnpm licenses:check
-      - run: pnpm openapi:lint
-      - run: pnpm api-client:check
 
   # The anchoring trial and the guest's browser tests need a browser; they run
   # apart from `pnpm check` so a Chromium download never blocks the fast
