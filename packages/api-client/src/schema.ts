@@ -870,7 +870,8 @@ export interface paths {
          * @description Members of the group only. The document is found or created from `document` as by
          *     `POST /x/documents`, without merging documents. Items may link to each other by local
          *     id in their link fields (ADR 0035, 0037). With a `key`, the pending items of earlier
-         *     batches with the same group, document, engine name and key are removed.
+         *     batches with the same group, document, engine name and key are removed, unless that would
+         *     take one named in `keep`: then nothing is stored and the answer is 409.
          */
         post: operations["createSuggestionBatch"];
         delete?: never;
@@ -1403,6 +1404,8 @@ export interface components {
             document: components["schemas"]["DocumentMetadata"];
             engine: components["schemas"]["SuggestionEngine"];
             key?: string;
+            /** @description Batches whose pending items this one must not replace, such as those made from another copy of the article (ADR 0051). */
+            keep?: string[];
             items: components["schemas"]["SuggestionItemInput"][];
         } & {
             [key: string]: unknown;
@@ -3862,6 +3865,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableContent"];
         };
     };
