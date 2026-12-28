@@ -23,6 +23,8 @@ let server: Server;
 let base: string;
 let dir: string;
 let prompts: string[];
+/** The endpoint fails on requests whose text contains this. */
+let failOn: string | undefined;
 let batches: Batch[];
 /** The document each URI belongs to, as the server keeps them. */
 let owners: Map<string, string>;
@@ -74,6 +76,10 @@ beforeAll(async () => {
         send({ total: items.length, items });
       } else if (request.url?.endsWith('/chat/completions')) {
         prompts.push(body);
+        if (failOn && body.includes(failOn)) {
+          response.statusCode = 500;
+          return send({ error: { message: 'out of memory' } });
+        }
         const suggestions = body.includes(QUOTE)
           ? [{ quote: QUOTE, value: { case: 'Patient 1' } }]
           : [];
@@ -91,6 +97,7 @@ beforeAll(async () => {
 afterAll(() => new Promise((resolve) => server.close(resolve)));
 beforeEach(async () => {
   prompts = [];
+  failOn = undefined;
   batches = [];
   owners = new Map();
   dir = await mkdtemp(path.join(tmpdir(), 'suggester-'));
@@ -193,6 +200,29 @@ describe('run', { timeout: 30_000 }, () => {
     await save(`<p>${QUOTE} More.</p>`);
     expect((await run(...page, ...state)).stderr).toMatch(/batch b2 from PMC0000001/);
     expect(batches).toHaveLength(2);
+  });
+
+  it('keeps the batch of a copy read in part, and reads that copy again', async () => {
+    const state = ['--state', path.join(dir, 'state.json')];
+    const url = 'https://pmc.ncbi.nlm.nih.gov/articles/PMC0000001/';
+    const html = await save(
+      `<p>${QUOTE}</p><p>${'Methods were as before. '.repeat(20)}Closing remarks.</p>`,
+    );
+    const page = ['--html', html, '--url', url, '--chunk-chars', '300', ...state];
+    failOn = 'Closing remarks';
+    const partial = await run(...page);
+    expect(partial).toMatchObject({ code: 1, stderr: expect.stringMatching(/failed/) as string });
+    expect(batches).toHaveLength(1);
+
+    failOn = undefined;
+    expect((await run('--bioc', BIOC, ...state)).stderr).toMatch(
+      /batch b1 from https:.*--force replaces them/,
+    );
+    expect(batches).toHaveLength(1);
+
+    expect((await run(...page)).code).toBe(0);
+    expect(batches.map((b) => b.pending)).toEqual([false, true]);
+    expect((await run(...page)).stderr).toMatch(/done already/);
   });
 
   it('runs an earlier version of a saved page again after a later one', async () => {

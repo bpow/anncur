@@ -189,6 +189,33 @@ describe('extractBatch', () => {
     expect(about('The family lives')).not.toContain('(named in this part)');
   });
 
+  it('keeps the other kinds when every request for one fails', async () => {
+    const fake = createFakeEndpoint((request) =>
+      JSON.stringify(request.response_format).includes('familyInfo')
+        ? new Response('out of memory', { status: 500 })
+        : answer([{ quote: 'Patient 2 was unaffected.', value: { case: 'Patient 2' } }]),
+    );
+    const result = await extractBatch(
+      { scopes, profiles: [caseFamilyProfile, individualProfile] },
+      { url: 'http://localhost:1234', model: 'm' },
+      { validate, fetch: fake.fetch },
+    );
+    expect(result.items.map((i) => i.value)).toEqual([{ case: 'Patient 2' }]);
+    expect(result).toMatchObject({ rejected: 0, setAside: {} });
+    expect(result.failures).toEqual([expect.stringContaining('out of memory')]);
+  });
+
+  it('fails when no request for any kind was answered', async () => {
+    const fake = createFakeEndpoint(() => new Response('no such model', { status: 404 }));
+    await expect(
+      extractBatch(
+        { scopes, profiles: [caseFamilyProfile, evidenceExcerptProfile, individualProfile] },
+        { url: 'http://localhost:1234', model: 'm' },
+        { validate, fetch: fake.fetch },
+      ),
+    ).rejects.toThrow('no such model');
+  });
+
   it('skips a kind with nothing to link to, without asking', async () => {
     const fake = createFakeEndpoint(() => answer([]));
     const result = await extractBatch(
@@ -200,6 +227,7 @@ describe('extractBatch', () => {
       items: [],
       rejected: 0,
       setAside: {},
+      failures: [],
       skipped: [caseFamilyProfile.title],
       aliasesDropped: [],
     });

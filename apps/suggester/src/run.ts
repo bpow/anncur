@@ -46,6 +46,8 @@ export interface RunOutcome {
   rejected: number;
   /** How many were set aside for each reason. */
   setAside: Partial<Record<RejectionReason, number>>;
+  /** What the endpoint said for each request that failed; the article was not read in full. */
+  failures: string[];
   skipped: string[];
   /** Aliases taken off individuals because they did not occur, were shared or said too little (ADR 0052). */
   aliasesDropped: number;
@@ -140,6 +142,7 @@ export async function suggestFor(article: Article, config: RunConfig): Promise<R
     items: result.items.length,
     rejected: result.rejected,
     setAside: result.setAside,
+    failures: result.failures,
     skipped: result.skipped,
     aliasesDropped: result.aliasesDropped.length,
   };

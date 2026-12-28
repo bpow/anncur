@@ -92,7 +92,14 @@ export interface Suggestion {
 }
 
 export type RejectionReason =
-  'unparseable' | 'too-long' | 'timed-out' | 'too-short' | 'not-found' | 'ambiguous' | 'invalid';
+  | 'failed'
+  | 'unparseable'
+  | 'too-long'
+  | 'timed-out'
+  | 'too-short'
+  | 'not-found'
+  | 'ambiguous'
+  | 'invalid';
 
 export interface Rejection {
   scope: string;
@@ -100,11 +107,23 @@ export interface Rejection {
   quote?: string;
   value?: unknown;
   errors?: readonly ValidationError[];
+  /** What the endpoint said, for a chunk that `failed`. */
+  message?: string;
 }
 
 export interface ExtractionResult {
   suggestions: Suggestion[];
   rejected: Rejection[];
+}
+
+/** Every chunk's request failed, so the endpoint is the problem; carries the first failure's message. */
+export class AllChunksFailed extends EndpointError {
+  constructor(
+    first: EndpointError,
+    readonly rejected: readonly Rejection[],
+  ) {
+    super(first.message, first.status);
+  }
 }
 
 export interface ExtractOptions {
@@ -197,9 +216,13 @@ export async function extract(
   // What earlier chunks found, in the order they found it, for a kind read with carryForward.
   const earlier: { name: string; quote: string }[] = [];
   const rejected: Rejection[] = [];
+  let failed = 0;
+  let firstFailure: EndpointError | undefined;
   let done = 0;
 
-  type Failure = 'too-long' | 'timed-out';
+  type Failure = 'too-long' | 'timed-out' | EndpointError;
+  const isFailure = (sent: { content: string } | Failure): sent is Failure =>
+    typeof sent === 'string' || sent instanceof EndpointError;
 
   async function send(job: Job, messages: ChatMessage[]): Promise<{ content: string } | Failure> {
     const request = completionRequest(endpoint, messages, schema, job.chunk.text.length);
@@ -210,9 +233,11 @@ export async function extract(
         signal: controller.signal,
       });
     } catch (err) {
+      controller.signal.throwIfAborted();
       // At temperature 0 asking again would run on the same way; the other chunks still count.
       if (err instanceof AnswerTooLong) return 'too-long';
       if (err instanceof AnswerTimedOut) return 'timed-out';
+      if (err instanceof EndpointError) return err;
       throw err;
     }
     // An endpoint may answer after the caller gave up; its answer no longer counts.
@@ -249,11 +274,11 @@ export async function extract(
       ...(input.carryForward ? { found: [...earlier] } : {}),
     });
     const first = await send(job, messages);
-    if (typeof first === 'string') return first;
+    if (isFailure(first)) return first;
     const answer = readAnswer(first.content);
     if ('suggestions' in answer) return { messages, ...first, ...answer };
     const second = await send(job, repairMessages(messages, first.content, answer));
-    if (typeof second === 'string') return second;
+    if (isFailure(second)) return second;
     const repaired = readAnswer(second.content);
     // A later repair of values goes on as though the fixed answer had been the first.
     return 'suggestions' in repaired ? { messages, ...second, ...repaired } : 'unparseable';
@@ -263,6 +288,12 @@ export async function extract(
     const job = jobs[index] as Job;
     const key = job.scope.key;
     const answer = await ask(job);
+    if (answer instanceof EndpointError) {
+      failed++;
+      firstFailure ??= answer;
+      rejected.push({ scope: key, reason: 'failed', message: answer.message });
+      return;
+    }
     if (typeof answer === 'string') {
       rejected.push({ scope: key, reason: answer });
       return;
@@ -273,7 +304,7 @@ export async function extract(
       job,
       repairMessages(answer.messages, answer.content, { invalid: invalid.map((i) => i.item) }),
     );
-    const repaired = typeof fixed === 'string' ? undefined : readAnswer(fixed.content);
+    const repaired = isFailure(fixed) ? undefined : readAnswer(fixed.content);
     // Only corrections count: the repair turn is not a second reading of the chunk.
     const asked = new Set(invalid.map((i) => i.item.quote));
     const suggestions =
@@ -376,6 +407,7 @@ export async function extract(
       controller.abort(err);
       throw err;
     });
+    if (firstFailure && failed === jobs.length) throw new AllChunksFailed(firstFailure, rejected);
   } finally {
     options.signal?.removeEventListener('abort', abort);
   }

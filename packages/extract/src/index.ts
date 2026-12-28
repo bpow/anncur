@@ -37,6 +37,7 @@ export {
   type RawSuggestion,
 } from './endpoint.js';
 export {
+  AllChunksFailed,
   GENERATOR_NAME,
   extract,
   softwareAgent,

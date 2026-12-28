@@ -321,7 +321,49 @@ describe('extract', () => {
     expect(result.suggestions.map((s) => s.scope)).toEqual(['page=1', 'page=2']);
   });
 
-  it('fails the run on an endpoint error', async () => {
+  it('keeps what other chunks found when a request fails', async () => {
+    const fake = createFakeEndpoint((_request, call) =>
+      call === 1
+        ? new Response('out of memory', { status: 500 })
+        : answer([{ quote: 'The variant was absent from gnomAD.', value: { kind: 'population' } }]),
+    );
+    const result = await extract(
+      {
+        scopes: ['a', 'b', 'c'].map((key) => ({ key, text: TEXT })),
+        profile: evidenceExcerptProfile,
+      },
+      endpoint,
+      options(fake, { concurrency: 1 }),
+    );
+    expect(result.suggestions.map((s) => s.scope)).toEqual(['a', 'c']);
+    expect(result.rejected).toEqual([
+      { scope: 'b', reason: 'failed', message: expect.stringContaining('out of memory') as string },
+    ]);
+  });
+
+  it('keeps the valid suggestions of a chunk whose repair request fails', async () => {
+    const fake = createFakeEndpoint((_request, call) =>
+      call === 0
+        ? answer([
+            { quote: 'The variant was absent from gnomAD.', value: { kind: 'population' } },
+            {
+              quote: 'Functional studies showed reduced activity.',
+              value: { kind: 'functional', identifiers: ['not a curie'] },
+            },
+          ])
+        : new Response('out of memory', { status: 500 }),
+    );
+    const result = await extract(
+      { scopes: [{ key: 'body', text: TEXT }], profile: evidenceExcerptProfile },
+      endpoint,
+      options(fake),
+    );
+    expect(fake.requests).toHaveLength(2);
+    expect(result.suggestions.map((s) => s.value)).toEqual([{ kind: 'population' }]);
+    expect(result.rejected.map((r) => r.reason)).toEqual(['invalid']);
+  });
+
+  it('fails the run when every request fails', async () => {
     const fake = createFakeEndpoint(() => new Response('model not found', { status: 404 }));
     await expect(
       extract(

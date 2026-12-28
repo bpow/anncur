@@ -244,6 +244,22 @@ describe('suggestions store', () => {
     expect(posted()).toEqual([]);
   });
 
+  it('posts what was found when some requests fail, and counts those', async () => {
+    const guest = createFakeGuest({ document, text: [{ text: TEXT }] });
+    const fake = createFakeEndpoint((request) =>
+      JSON.stringify(request.response_format).includes('familyInfo')
+        ? new Response('out of memory', { status: 500 })
+        : answer([{ quote: 'Patient 2 was unaffected.', value: { case: 'Patient 2' } }]),
+    );
+    vi.stubGlobal('fetch', fake.fetch);
+    const store = useSuggestionsStore();
+    await store.run(guest, run(individualProfile, caseFamilyProfile));
+    expect(store.status).toBe('done');
+    expect(store.posted).toBe(1);
+    expect(store.failures).toBe(1);
+    expect(posted()).toHaveLength(1);
+  });
+
   it('says what went wrong', async () => {
     const store = useSuggestionsStore();
     const silent = createFakeGuest({ document });

@@ -18,8 +18,10 @@ import {
 import { checkAliases, type DroppedAlias } from './aliases.js';
 import type { Endpoint } from './endpoint.js';
 import {
+  AllChunksFailed,
   extract,
   type ExtractOptions,
+  type ExtractionResult,
   type LinkTarget,
   type RejectionReason,
   type ScopeText,
@@ -58,6 +60,8 @@ export interface BatchResult {
   rejected: number;
   /** How many were set aside for each reason. */
   setAside: Partial<Record<RejectionReason, number>>;
+  /** What the endpoint said for each request that failed: that chunk was not read for that kind. */
+  failures: string[];
   /** Kinds not asked about because there was nothing to link them to. */
   skipped: string[];
   /** Aliases taken off an item because they did not occur, named someone else too, or said too little (ADR 0052). */
@@ -117,6 +121,9 @@ export async function extractBatch(
   const skipped: string[] = [];
   let rejected = 0;
   const setAside: Partial<Record<RejectionReason, number>> = {};
+  const failures: string[] = [];
+  let answered = false;
+  let allFailed: AllChunksFailed | undefined;
   for (const [step, profile] of order.entries()) {
     const link = linkFieldsOf(profile.schema)[0]?.link;
     const targets: LinkTarget[] = link
@@ -142,34 +149,49 @@ export async function extractBatch(
       skipped.push(profile.title);
       continue;
     }
-    const result = await extract(
-      {
-        scopes: input.scopes,
-        profile,
-        ...(input.instructions?.trim() ? { instructions: input.instructions } : {}),
-        ...(targets.length ? { links: targets } : {}),
-        ...(linkedTo.has(profile.iri) ? { carryForward: true } : {}),
-      },
-      endpoint,
-      {
-        ...rest,
-        validate: (body) => validate(withPlaceholders(body, profile)),
-        ...(onProgress
-          ? {
-              onProgress: (done: number, total: number) =>
-                onProgress({
-                  kind: profile.title,
-                  step: step + 1,
-                  steps: order.length,
-                  done,
-                  total,
-                }),
-            }
-          : {}),
-      },
-    );
-    rejected += result.rejected.length;
-    for (const r of result.rejected) setAside[r.reason] = (setAside[r.reason] ?? 0) + 1;
+    let result: ExtractionResult;
+    try {
+      result = await extract(
+        {
+          scopes: input.scopes,
+          profile,
+          ...(input.instructions?.trim() ? { instructions: input.instructions } : {}),
+          ...(targets.length ? { links: targets } : {}),
+          ...(linkedTo.has(profile.iri) ? { carryForward: true } : {}),
+        },
+        endpoint,
+        {
+          ...rest,
+          validate: (body) => validate(withPlaceholders(body, profile)),
+          ...(onProgress
+            ? {
+                onProgress: (done: number, total: number) =>
+                  onProgress({
+                    kind: profile.title,
+                    step: step + 1,
+                    steps: order.length,
+                    done,
+                    total,
+                  }),
+              }
+            : {}),
+        },
+      );
+      answered = true;
+    } catch (err) {
+      // The other kinds' suggestions still count.
+      if (!(err instanceof AllChunksFailed)) throw err;
+      allFailed ??= err;
+      result = { suggestions: [], rejected: [...err.rejected] };
+    }
+    for (const r of result.rejected) {
+      if (r.reason === 'failed') {
+        failures.push(r.message ?? '');
+        continue;
+      }
+      rejected++;
+      setAside[r.reason] = (setAside[r.reason] ?? 0) + 1;
+    }
     const added = result.suggestions.map((s, n) => ({
       id: `_:s${items.length + n + 1}`,
       scope: s.scope,
@@ -184,7 +206,8 @@ export async function extractBatch(
     }
     items.push(...added);
   }
-  return { items, rejected, setAside, skipped, aliasesDropped };
+  if (allFailed && !answered) throw allFailed;
+  return { items, rejected, setAside, failures, skipped, aliasesDropped };
 }
 
 /** Take off each item the aliases that do not pass `checkAliases`, and say which were taken. */

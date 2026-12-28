@@ -286,6 +286,13 @@ async function start(): Promise<void> {
       ><template v-if="suggestions.rejected">
         ; {{ suggestions.rejected }} set aside because their quote was not in the page or their
         value did not fit the profile</template
+      ><template v-if="suggestions.failures">
+        ;
+        {{
+          suggestions.failures === 1
+            ? '1 request to the model failed'
+            : `${suggestions.failures} requests to the model failed`
+        }}, so some of the page was not read</template
       ><template v-if="suggestions.skipped.length">
         ; not asked about {{ suggestions.skipped.join(', ') }}, which had nothing to link
         to</template

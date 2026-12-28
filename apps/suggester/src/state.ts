@@ -11,6 +11,8 @@ interface Entry {
   batch?: string;
   /** The batches of another copy for whose sake the server refused this run's. */
   refused?: string[];
+  /** Some requests failed, so the article is still to be read in full. */
+  incomplete?: true;
   at: string;
 }
 
@@ -35,7 +37,8 @@ export class State {
   }
 
   isDone(id: string, run: string): boolean {
-    return this.done[id]?.run === run && !this.done[id].refused;
+    const entry = this.done[id];
+    return entry?.run === run && !entry.refused && !entry.incomplete;
   }
 
   /** What a batch was posted for, if a run recorded here posted it. */
@@ -53,7 +56,7 @@ export class State {
     id: string,
     run: string,
     posted: string | undefined,
-    refused?: string[],
+    { refused, incomplete }: { refused?: string[]; incomplete?: boolean } = {},
   ): Promise<void> {
     // A run with nothing to post leaves the earlier batch in place on the server.
     const batch = posted ?? this.done[id]?.batch;
@@ -61,6 +64,7 @@ export class State {
       run,
       ...(batch ? { batch } : {}),
       ...(refused ? { refused } : {}),
+      ...(incomplete ? { incomplete } : {}),
       at: new Date().toISOString(),
     };
     if (!this.path) return;

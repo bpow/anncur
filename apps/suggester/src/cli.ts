@@ -502,20 +502,27 @@ const commands: Record<string, () => Promise<number>> = {
                   .join(', ')})`,
               ]
             : []),
+          ...(outcome.failures.length
+            ? [
+                `${outcome.failures.length} request${outcome.failures.length === 1 ? '' : 's'} failed (${[...new Set(outcome.failures)].join('; ')})`,
+              ]
+            : []),
           ...(outcome.aliasesDropped
             ? [`${outcome.aliasesDropped} alias${outcome.aliasesDropped === 1 ? '' : 'es'} dropped`]
             : []),
           ...(outcome.skipped.length ? [`not asked about ${outcome.skipped.join(', ')}`] : []),
         ];
         if (values['dry-run']) print(outcome.body ?? null);
-        else await state.record(key, run, outcome.batch);
+        // Recorded even when incomplete, so that another copy of the article does not replace the batch.
+        else await state.record(key, run, outcome.batch, { incomplete: !!outcome.failures.length });
+        if (outcome.failures.length) failures++;
         if (outcome.batch) posted.add(outcome.batch);
         console.error(
           `${article.id}: ${notes.join('; ')}${outcome.batch ? `, posted as batch ${outcome.batch}` : ''}`,
         );
       } catch (err) {
         if (keep.length && err instanceof ApiError && err.problem.status === 409) {
-          await state.record(key, run, undefined, keep);
+          await state.record(key, run, undefined, { refused: keep });
           skip();
           continue;
         }

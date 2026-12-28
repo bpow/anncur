@@ -114,6 +114,8 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
   const error = ref<string>();
   const posted = ref(0);
   const rejected = ref(0);
+  /** Requests the endpoint failed on: those parts of the page were not read for that kind. */
+  const failures = ref(0);
   /** Kinds left out because there was nothing on the page, or in the run, to link them to. */
   const skipped = ref<string[]>([]);
   /** The document of the current or last run. */
@@ -128,6 +130,7 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     error.value = undefined;
     posted.value = 0;
     rejected.value = 0;
+    failures.value = 0;
     skipped.value = [];
     documentUri.value = undefined;
   }
@@ -184,6 +187,7 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
       const set = result.rejected;
       if (controller !== own) return;
       rejected.value = set;
+      failures.value = result.failures.length;
       if (items.length) {
         unwrap(
           await useApi().POST('/x/suggestion-batches', {
@@ -219,5 +223,17 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
     }
   }
 
-  return { status, progress, error, posted, rejected, skipped, documentUri, run, cancel, clear };
+  return {
+    status,
+    progress,
+    error,
+    posted,
+    rejected,
+    failures,
+    skipped,
+    documentUri,
+    run,
+    cancel,
+    clear,
+  };
 });
