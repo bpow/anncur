@@ -232,6 +232,21 @@ describe.skipIf(!databaseUrl)('suggestion batches', () => {
     expect(body.value.individuals).toEqual([iri]);
   });
 
+  it('accepts more batches at once than the pool has connections', async () => {
+    const i1 = individual('_:i1', 'II-1');
+    const saved = await ctx.as(carol, {
+      method: 'POST',
+      url: '/annotations/',
+      payload: annotationOf(i1),
+    });
+    const existing = saved.json<{ id: string }>().id;
+    const batches = await Promise.all(Array.from({ length: 25 }, () => batchOf(alice, [i1])));
+    const answers = await Promise.all(
+      batches.map((b) => decide(carol, b.id, 'accept', [{ id: '_:i1', existing }])),
+    );
+    expect(answers.map((a) => a.statusCode)).toEqual(batches.map(() => 200));
+  }, 20_000);
+
   it('takes a rejected individual out of the facts that name it', async () => {
     const batch = await batchOf(alice, [
       individual('_:i1', 'II-1'),

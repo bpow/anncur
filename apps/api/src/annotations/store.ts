@@ -434,9 +434,9 @@ export class AnnotationStore {
     });
   }
 
-  /** Whether the caller may currently read the annotation (deleted or not). */
-  async canRead(id: string, caller: Caller): Promise<boolean> {
-    const row = await this.visible(this.db, caller)
+  /** Whether the caller may currently read the annotation (deleted or not); `db` is the transaction to ask in. */
+  async canRead(db: Kysely<Database>, id: string, caller: Caller): Promise<boolean> {
+    const row = await this.visible(db, caller)
       .select('annotations.id')
       .where('annotations.id', '=', id)
       .executeTakeFirst();
