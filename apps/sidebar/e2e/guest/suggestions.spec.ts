@@ -190,6 +190,15 @@ test('suggestions from the model are posted for the group, highlighted, reviewed
       .filter({ hasText: SUMMARY }),
   ).toHaveCount(1);
 
+  // Discarding the rest asks first, and can be called off.
+  await sidebar.getByRole('button', { name: 'Discard all' }).click();
+  const dialog = sidebar.getByRole('alertdialog', { name: 'Discard these suggestions?' });
+  await expect(dialog).toContainText('1 suggestion still to review will be deleted');
+  expect(await axeViolations(sidebar), 'axe violations asking to discard').toEqual([]);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(cards).toHaveCount(1);
+
   await cards.first().getByRole('button', { name: 'Reject' }).click();
   await expect(cards).toHaveCount(0);
   await expect.poll(suggestedTexts).toEqual([]);
