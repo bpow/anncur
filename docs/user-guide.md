@@ -19,13 +19,17 @@ In Chrome and other Chromium browsers, the AnnCur extension does the same job wi
 ## 2. Annotate a web page
 
 1. Click the bookmark. The sidebar shows the annotations on this page that you may read, newest first, and highlights their text in the page.
-2. **Sign in** from the sidebar's button if you are not already. Sign-in opens a small window from your organisation's login; close it when it has finished. Public annotations are visible without signing in.
+2. Press **Log in** in the sidebar if you are not signed in already. Sign-in opens a small window from your organisation's login, which closes by itself when it has finished. Public annotations are visible without signing in.
 3. **Select text** in the page. The sidebar shows the selected text and an **Annotate selection** button. Press it, write your comment (Markdown, as on GitHub: `**bold**`, `_italic_`, `` `code` ``, lists, `- [ ]` task lists, tables, `~~strikethrough~~` and links; web addresses become links by themselves, and HTML and images show as text), add tags (type one and press Enter), optionally pick a **Structured data** form and fill it in, and **Post**.
 4. **New page note** writes an annotation about the page as a whole, without a selection.
 5. **Find an annotation in the page**: click its quoted text in the sidebar and the page scrolls to the highlight. Hover a card and its highlight is emphasised; click a highlight in the page and the sidebar scrolls to its card.
 6. **Reply**, **Edit**, **Share** and **Delete** are the icon buttons under each card you have the right to (hover one for its name). Edits keep the original selection; if someone changed the annotation since you opened it, the sidebar tells you and offers to load the latest version first.
 
-7. **Arrange the sidebar**: the tab on its edge hides and shows it, and stays on the page while it is hidden; drag the sidebar's edge (or focus it and use the arrow keys) to make it wider or narrower. The buttons next to the AnnCur title hide or show the highlights in the page and make the annotations' text smaller or larger; the text size is remembered.
+7. **Arrange the sidebar**: the tab on its edge hides and shows it, and stays on the page while it is hidden; drag the sidebar's edge (or focus it and use the arrow keys) to make it wider or narrower. The buttons next to the AnnCur title hide or show the highlights in the page, make the annotations' text smaller or larger, and choose light or dark colours; the text size and colours are remembered.
+
+### Agree or disagree
+
+When you are signed in, other people's annotations have a thumbs-up and a thumbs-down button. Press one to say that you agree or disagree, and add a comment if you like. Press it again to withdraw your verdict. Everyone who can read the annotation sees the counts, and who said what. When an annotation is edited, verdicts on the earlier version are counted separately, and you can give yours again.
 
 ### When the page has changed
 
@@ -59,6 +63,8 @@ In the viewer, select text and annotate as on a web page. Each annotation rememb
 
 ## 3a. Suggested annotations
 
+This section is about suggestions made in the sidebar. [Suggested annotations](suggested-annotations.md) compares it with the other two ways, a Claude Code skill and a command for many articles.
+
 Where the administrator has set up a language model, the sidebar can read the page or PDF for you and suggest annotations, such as case individuals and their facts. The model only suggests. What it suggests is saved for one of your groups to review, and nothing becomes an annotation until someone in the group saves it.
 
 1. Press **Suggest annotations…**, tick the kinds of annotation you want, choose the group to review them and the model, and add guidance if it helps (for example, "only individuals with a variant in MYH7").
@@ -86,7 +92,7 @@ Suggestions work the same way, in one run: tick **Individual** with the fact kin
 
 When you review, each suggested individual heads its facts:
 
-- **Save with its suggestions** saves the individual and the facts under it in one go.
+- **Save with its … suggestions** saves the individual and the facts under it in one go.
 - **Same as** says that the individual is one already saved on the page, such as II-1 from an earlier run. The facts then link to that annotation.
 - **Reject** on an individual also rejects the facts that were only about them.
 
@@ -145,6 +151,8 @@ Every annotation starts private to you. Sharing is per annotation:
 2. Type a person's or group's name in **Share with** and pick a match. **Everyone (public)** lets anyone, signed in or not, read the annotation; **Any logged-in user** limits that to signed-in users. Those two can only be given *read*.
 3. Tick the rights you want to grant and untick to revoke. Changes apply at once, and people who gain access see the annotation appear in their open sidebars.
 
+The site's **Annotations** page can also share many annotations with a group at once (section 6).
+
 Replies are annotations of their own: your reply to someone's annotation is visible only to you until you share it (the easiest way is to share it with the same people).
 
 A person must have signed in once before they can be found in the sharing search.
@@ -161,23 +169,21 @@ If your administrator runs the platform's own sign-in rather than your organisat
 
 ## 5. Groups
 
-Groups let you share with a team in one step. Two kinds exist:
-
-- **Groups from your organisation's directory** (for instance `curators`) are maintained by the identity provider: your membership follows the directory and cannot be edited here.
-- **Groups made on the platform**: anyone signed in can create one on the management site (**Groups**, then **New group**), add members and make some of them group administrators. Group administrators manage the membership.
+Groups let you share with a team in one step. Anyone signed in can create one on the management site (**Groups**, then **New group**), add members and make some of them group administrators, who manage the membership. Groups exist only on the platform: they are not taken from your organisation's directory, and leaving a directory group does not remove you from a group here.
 
 Sharing an annotation with a group grants the chosen rights to its members for as long as they are members.
 
 ## 6. The management site
 
-The platform address is also the management site (`/me`, `/groups`, `/browse`, `/suggestions`, `/variants`):
+The platform address is also the management site:
 
-- **Me** shows your account and groups.
+- **Your account** (your name at the top) shows your account and groups, and makes access tokens for programs that act as you, such as the [`anncur-suggest` skill](suggested-annotations.md#the-claude-code-skill).
 - **Groups** lists your groups, lets you create one and manage those you administer.
-- **Annotations** browses and searches the annotations you may read, across every document, and shows each annotation's sharing.
+- **Annotations** browses and searches the annotations you may read, across every document, and shows each annotation's sharing and evaluations. Select several to act on them together: delete them (with **Undo**), export them as JSON-LD or TSV, share them with a group or move them from one group to another, add or remove tags, or replace one ontology term with another. Administrators can also transfer them to another person. Each change applies only to the annotations you have the right to change.
 - **Suggestions** lists, for each of your groups, the documents with suggestions still to review.
 - **Variants** lists the case variants still without a CAID or ClinVar ID, and fills them in for every article at once (see [Variant IDs](#variant-ids)).
-- **Users** (administrators) lists every user and lets administrators rename them.
+- **Users** (administrators) lists every user. Administrators can rename people, make them administrators, and create service accounts for programs that post suggestions.
+- **Applications** (administrators) lists people waiting for an account to be approved, when the platform has its own sign-in.
 
 ## 7. Accessibility
 
