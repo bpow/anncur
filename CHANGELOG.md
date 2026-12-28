@@ -24,3 +24,6 @@ Changes that matter to clients of the two versioned contracts, the API
   to read them: unlike with `offset`, nothing is passed over or repeated when
   annotations are added or deleted meanwhile
   ([ADR 0057](docs/adr/0057-search-cursor-and-background-loading.md)).
+- The `text` filter of `GET /x/search` also finds the words inside structured
+  bodies, so the same query can return more annotations
+  ([ADR 0055](docs/adr/0055-full-text-search-of-structured-bodies.md)).

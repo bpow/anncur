@@ -58,6 +58,8 @@ The sidebar runs the same registry client-side, with the schemas it fetched from
 
 `bodies.profile` is a generated column from `body->>'profile'`, indexed, so `GET /x/search?profile=` is an index lookup. Fields inside `value` can be queried through the GIN index on `bodies.body` with containment (`body @> '{"value": {"kind": "case"}}'`); exposing field queries through the API is deferred until a profile needs it.
 
+The `text` filter of `GET /x/search` finds the words of every string inside `value`, whatever the profile: labels, free text and identifiers such as `HP:0001250` alike. Strings that are only an `http(s)` IRI, such as a fact's `individuals`, are left out, and so are numbers and property names ([ADR 0055](adr/0055-full-text-search-of-structured-bodies.md)).
+
 ## 5. The proof-of-concept profile
 
 `evidence-excerpt/1` classifies an excerpt as evidence of a kind, given as free text (for example `functional` or `segregation`), with CURIEs for the entities it concerns, an optional confidence and summary. It demonstrates the registry end to end and is expected to be replaced or extended by the curation team's own profiles; its schema is in `builtin.ts` and its tests in `registry.test.ts`.
