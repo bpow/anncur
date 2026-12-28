@@ -67,12 +67,10 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountRout
     token: string,
   ) {
     const key = address(request);
-    await throttle.check([LIMITS.tokenPerAddress, key]);
-    const used = await consumeToken(db, purpose, token);
-    if (!used) {
-      await throttle.record('token-failed', [key]);
-      throw badRequest('This link has expired or was already used.');
-    }
+    const used = await throttle.guess([[LIMITS.tokenPerAddress, key]], () =>
+      consumeToken(db, purpose, token),
+    );
+    if (!used) throw badRequest('This link has expired or was already used.');
     return used;
   }
 
@@ -104,16 +102,14 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountRout
     const note = typeof rawNote === 'string' ? rawNote.slice(0, 1000) : undefined;
     const byAddress = address(request);
     const byEmail = throttle.key('email', email);
-    await throttle.check([LIMITS.signupPerAddress, byAddress]);
-    await throttle.record('signup', [byAddress]);
+    await throttle.take([[LIMITS.signupPerAddress, byAddress]]);
     const status = signup === 'approval' ? 'pending' : 'active';
     if (await addressInUse(db, email)) {
       // Whether an address has an account is not for a stranger to learn. With mail, the answer is
       // the same and the owner is told; without it, there is no way to hide that the login is taken.
       if (!mailer) throw conflict('That address already has an account.');
       try {
-        await throttle.check([LIMITS.signupPerEmail, byEmail]);
-        await throttle.record('signup-email', [byEmail]);
+        await throttle.take([[LIMITS.signupPerEmail, byEmail]]);
         await mailer.send({
           to: email,
           subject: 'Someone used your address to sign up for anncur',
@@ -164,12 +160,11 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountRout
   app.post('/idp/invite/peek', withToken, async (request, reply) => {
     guard(request, reply);
     const key = address(request);
-    await throttle.check([LIMITS.tokenPerAddress, key]);
-    const found = await peekToken(db, 'invite', body<{ token: string }>(request).token);
-    if (!found) {
-      await throttle.record('token-failed', [key]);
-      throw badRequest('This link has expired or was already used.');
-    }
+    const { token } = body<{ token: string }>(request);
+    const found = await throttle.guess([[LIMITS.tokenPerAddress, key]], () =>
+      peekToken(db, 'invite', token),
+    );
+    if (!found) throw badRequest('This link has expired or was already used.');
     return { email: found.email };
   });
 
@@ -182,18 +177,16 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountRout
       displayName: string;
     }>(request);
     const key = address(request);
-    await throttle.check([LIMITS.tokenPerAddress, key]);
     let principalId: string | undefined;
     try {
-      principalId = await acceptInvite(db, origin, token, { password, displayName });
+      principalId = await throttle.guess([[LIMITS.tokenPerAddress, key]], () =>
+        acceptInvite(db, origin, token, { password, displayName }),
+      );
     } catch (err) {
       if (err instanceof AccountError) throw badRequest(err.message);
       throw err;
     }
-    if (!principalId) {
-      await throttle.record('token-failed', [key]);
-      throw badRequest('This link has expired or was already used.');
-    }
+    if (!principalId) throw badRequest('This link has expired or was already used.');
     await throttle.note('account-created', principalId, 'invitation');
     return reply.code(201).send({});
   });
@@ -206,11 +199,13 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountRout
     // The same answer whatever happens, including being over the limit: nothing to learn here.
     const accepted = (): unknown => reply.code(202).send({});
     try {
-      await throttle.check([LIMITS.resetPerAddress, byAddress], [LIMITS.resetPerEmail, byEmail]);
+      await throttle.take([
+        [LIMITS.resetPerAddress, byAddress],
+        [LIMITS.resetPerEmail, byEmail],
+      ]);
     } catch {
       return accepted();
     }
-    await throttle.record('reset-requested', [byAddress, byEmail]);
     if (!mailer) return accepted();
     const found = await findByEmail(db, email);
     if (found) {
@@ -301,11 +296,12 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountRout
     const { userId } = requireUser(request);
     const { current, next } = body<{ current: string; next: string }>(request);
     const key = throttle.key('user', userId);
-    await throttle.check([LIMITS.passwordPerUser, key]);
-    if (!(await checkCurrentPassword(db, userId, current))) {
-      await throttle.record('password-failed', [key], { principalId: userId });
-      throw badRequest('The current password is not right.');
-    }
+    const right = await throttle.guess(
+      [[LIMITS.passwordPerUser, key]],
+      () => checkCurrentPassword(db, userId, current),
+      { principalId: userId },
+    );
+    if (!right) throw badRequest('The current password is not right.');
     try {
       await setPasswordFor(db, userId, next);
     } catch (err) {
@@ -323,8 +319,7 @@ export function registerAccountRoutes(app: FastifyInstance, options: AccountRout
       throw serviceUnavailable('This server cannot send mail, so it cannot verify addresses.');
     const email = body<{ email: string }>(request).email.trim();
     const key = throttle.key('user', userId);
-    await throttle.check([LIMITS.verifyPerUser, key]);
-    await throttle.record('verify-requested', [key], { principalId: userId });
+    await throttle.take([[LIMITS.verifyPerUser, key]], { principalId: userId });
     // An address verified by someone else is not disclosed: the mail simply is not sent.
     if (!(await addressInUse(db, email))) {
       await addEmail(db, userId, email);

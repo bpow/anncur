@@ -121,7 +121,6 @@ export function registerUpstreamRoutes(app: FastifyInstance, options: UpstreamRo
     issuedAt: number | undefined,
   ): Promise<void> {
     const key = throttle.key('user', userId);
-    await throttle.check([LIMITS.passwordPerUser, key]);
     const hasPassword = await db
       .selectFrom('credentials')
       .select('principal_id')
@@ -130,10 +129,12 @@ export function registerUpstreamRoutes(app: FastifyInstance, options: UpstreamRo
     if (hasPassword) {
       const { password } = body<{ password?: string }>(request);
       if (password === undefined) throw badRequest('password is required');
-      if (!(await checkCurrentPassword(db, userId, password))) {
-        await throttle.record('password-failed', [key], { principalId: userId });
-        throw badRequest('The password is not right.');
-      }
+      const right = await throttle.guess(
+        [[LIMITS.passwordPerUser, key]],
+        () => checkCurrentPassword(db, userId, password),
+        { principalId: userId },
+      );
+      if (!right) throw badRequest('The password is not right.');
       return;
     }
     if (issuedAt === undefined || Date.now() - issuedAt > FRESH_MS) {

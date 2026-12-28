@@ -299,6 +299,19 @@ describe.skipIf(!databaseUrl)('embedded issuer', () => {
     expect(JSON.stringify(events)).not.toContain('target-of-guessing');
   });
 
+  it('checks no more guesses than the limit when they arrive at once', async () => {
+    await createPasswordUser(ctx.db, base, { login: 'guessed-at-once', password: PASSWORD });
+    const guesses = LIMITS.loginPerLogin.max + 5;
+    const answers = await Promise.all(
+      Array.from({ length: guesses }, (_, i) =>
+        authorize(new Browser(base), 'guessed-at-once', `wrong ${i}`),
+      ),
+    );
+    const statuses = answers.map((a) => a.login.status);
+    expect(statuses.filter((s) => s === 401)).toHaveLength(LIMITS.loginPerLogin.max);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(5);
+  });
+
   it('is discoverable at the origin, with its endpoints under /oidc and no private key published', async () => {
     const res = await fetch(`${base}/.well-known/openid-configuration`);
     expect(res.headers.get('x-content-type-options')).toBe('nosniff');
