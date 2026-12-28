@@ -1,0 +1,56 @@
+# 0053. Event streams are read from the table, and resume from a position no later event can fall behind
+
+**Status:** Proposed
+
+**Date:** 2026-12-28
+
+## Context
+
+The sidebar loads a page's annotations with a search, then follows `/x/events`. When an event is lost, the list stays out of date with the live dot still green, and nothing corrects it until the page is reloaded.
+
+Today `NOTIFY` carries each event to the server's streams. A stream drops an event whose id is not above the last one it sent, and a client resumes after the last id it received. Tests against a running server lost events in each of these cases:
+
+| Case | What happens |
+| --- | --- |
+| Transactions commit out of id order | An id is assigned at the insert, not the commit, so the event that commits later can have the lower id. The stream drops it, and a client that resumes has already passed it. With bulk tag edits running beside single writes on one page, 100 to 199 of 900 events were lost. Creates on one document queue behind its row lock and were not affected. |
+| The server's listening connection drops | Events are lost until it reconnects, at least a second. The streams stay open, and the next event moves clients past the gap. |
+| Something changes between the search and the stream opening | The stream starts at "now", so the change is in neither. The same goes for a connection that drops before its first event. |
+| Delivering an event fails, as on a database error | The error is logged and the stream goes on past the event. |
+| The database is restored from a backup | Ids start again from a lower number, and a client that resumes gets nothing until they pass its old one. |
+
+From reading the code, a sixth: the client has no timeout, so a connection that dies silently looks open.
+
+The options considered:
+
+- **Reload the list whenever the stream reconnects.** The smallest change, but the first two cases happen while the stream is connected. A deployment would also make every sidebar search at once.
+- **Make ids follow commit order**, with a lock from the insert to the commit. Every write would wait for every other, bulk ones included, and the lock can deadlock with the row locks they already take.
+- **Store each event's transaction id and resume from a Postgres snapshot.** Exact, but transaction ids mean nothing in another cluster, and our restore procedure loads the dump into a new database.
+- **Hold events back until nothing older can commit.** Exact, but one long transaction, even in another database of the cluster, would stop live updates for everyone.
+- **Deliver at once, and hold back only the position clients resume from.** Chosen. A long transaction then costs repeated events, not late or lost ones.
+
+## Decision
+
+- **The `annotation_events` table is the source, and `NOTIFY` only says that there is something to read.** Each replica has one reader. It reads the events after its position and hands streams the ones it has not handed them before, whatever their ids. It reads when notified, every second while events are unsettled or the listening connection is down, and otherwise every 30 seconds.
+- **The position is an event id at or below which no event can still appear.** When a read finds new events, it notes the highest id and its own transaction id (`pg_current_xact_id()`). Once a later read's snapshot has an `xmin` at or above that transaction id, every transaction that could hold a lower event id has ended, that read has seen its events, and the position moves to the noted id. The snapshot's `xmax` cannot be used instead: a transaction still running can have that very id. The rule relies on a transaction writing something before it records an event, as all of ours do.
+- **The stream's `id` field is the position**, not the id of the event it comes with. It is sent when the stream opens, with every event and with every keepalive.
+- **Delivery is at least once.** A client that resumes gets everything after its position, which can include events it has had. Events of one annotation stay in order, and each carries the annotation as it is now, so applying one again does no harm.
+- **`GET /x/search` returns `position`,** taken before the search runs. The sidebar opens its first stream with it as `Last-Event-ID`, so nothing falls between the two.
+- **A stream that cannot resume says so** with an event named `reset`, when the position asked for is above every id in the table. The client then loads its list again. It does the same when it has no position, which a server that has just started leaves out until it has settled one.
+- **A stream ends when a delivery or a replay fails**, and the client resumes from its position. Its retry delay goes back to the shortest only once a connection has lasted to a keepalive, so an event that always fails is not retried every second.
+- **The client treats 75 seconds of silence as a lost connection.** The server writes a keepalive every 30.
+
+## Consequences
+
+- One rule covers live delivery, reconnection, a lost listening connection and the first load, in place of a separate path for each.
+- There is no migration and nothing to add to a restore. Positions are still event ids, so old and new servers and clients can work together during an upgrade. The gaps close for a client once both sides are new.
+- Each replica makes a short query for each burst of events, where it made none. In a prototype with 20 concurrent writers it took about 1 ms, and no resume missed an event across 18 667 committed events, 7 517 of which arrived after a higher id.
+- An outside client that used `id` to recognise an event must stop doing so. The contract only ever described it as the value to send back, so this is a minor version with a changelog note, which must also say that events can repeat.
+- After a restore, a client that stays away until new ids pass its old position is not told to reset, and can miss events.
+- A reader who loses access to an annotation still sees it until they reload, because the stream skips the event instead of reporting it. The same goes for a sidebar open on a document that is merged away (`docs/document-identity.md`). Neither is a lost event, and this decision does not change them.
+- Pending suggestions are still not on the stream (ADR 0037).
+
+## References
+
+- ADR 0004, ADR 0006, ADR 0037, ADR 0050
+- `apps/api/src/events/bridge.ts`, `apps/api/src/routes/events.ts`, `apps/sidebar/src/events/subscribe.ts`, `apps/api/openapi.yaml` (`streamEvents`, `searchAnnotations`)
+- [PostgreSQL: transaction ID and snapshot functions](https://www.postgresql.org/docs/17/functions-info.html#FUNCTIONS-PG-SNAPSHOT)
