@@ -21,6 +21,7 @@ import {
 } from '../test/harness.js';
 
 const PAGE = 'https://example.org/live';
+const path = `/x/events?uri=${encodeURIComponent(PAGE)}`;
 const LD_JSON = { 'content-type': 'application/ld+json' };
 
 interface SseEvent {
@@ -40,8 +41,8 @@ interface SseEvent {
 interface Stream {
   next(timeoutMs?: number): Promise<SseEvent>;
   expectSilence(ms: number): Promise<void>;
-  /** Ids of id-only blocks: events the server skipped for this subscriber. */
-  skipped: string[];
+  /** The last id the server sent, with an event or without. */
+  position(): number;
   /** Resolves when the server ends the response. */
   ended: Promise<void>;
   close(): void;
@@ -64,7 +65,7 @@ async function openStream(
   const decoder = new TextDecoder();
   const queue: SseEvent[] = [];
   const waiters: ((e: SseEvent) => void)[] = [];
-  const skipped: string[] = [];
+  let position = -1;
   let buffer = '';
   let onEnd: () => void = () => undefined;
   const ended = new Promise<void>((resolve) => {
@@ -80,16 +81,14 @@ async function openStream(
         while ((end = buffer.indexOf('\n\n')) !== -1) {
           const block = buffer.slice(0, end);
           buffer = buffer.slice(end + 2);
-          if (block.startsWith(':')) continue;
           const fields: Record<string, string> = {};
           for (const line of block.split('\n')) {
+            if (line.startsWith(':')) continue;
             const colon = line.indexOf(':');
             fields[line.slice(0, colon)] = line.slice(colon + 1).trimStart();
           }
-          if (fields['data'] === undefined) {
-            if (fields['id'] !== undefined) skipped.push(fields['id']);
-            continue;
-          }
+          if (fields['id'] !== undefined) position = Number(fields['id']);
+          if (fields['data'] === undefined) continue;
           const event: SseEvent = {
             event: fields['event'] ?? 'message',
             id: fields['id'] ?? '',
@@ -107,7 +106,7 @@ async function openStream(
     }
   })();
   return {
-    skipped,
+    position: () => position,
     ended,
     next(timeoutMs = 5000) {
       const queued = queue.shift();
@@ -158,7 +157,7 @@ describe.skipIf(!databaseUrl)('events', () => {
 
   beforeAll(async () => {
     // Small replay pages, so a replay of a few events takes several.
-    ctx = await createTestContext({ keepaliveMs: 200, replayPageSize: 2 });
+    ctx = await createTestContext({ keepaliveMs: 200, replayPageSize: 2, eventRetryMs: 20 });
     await ctx.app.listen({ port: 0, host: '127.0.0.1' });
     const address = ctx.app.server.address();
     if (!address || typeof address === 'string') throw new Error('no address');
@@ -174,7 +173,6 @@ describe.skipIf(!databaseUrl)('events', () => {
   });
 
   it('delivers only the events each subscriber may read', async () => {
-    const path = `/x/events?uri=${encodeURIComponent(PAGE)}`;
     const asAlice = await openStream(base, path, await ctx.token(alice));
     const asBob = await openStream(base, path, await ctx.token(bob));
     const anonymous = await openStream(base, path, undefined);
@@ -210,14 +208,16 @@ describe.skipIf(!databaseUrl)('events', () => {
 
     await asBob.expectSilence(300);
     await anonymous.expectSilence(100);
-    // The private creation was skipped for bob and the public: their ids moved on regardless.
-    expect(asBob.skipped.length).toBeGreaterThan(0);
-    expect(anonymous.skipped.length).toBeGreaterThan(0);
-    expect(asAlice.skipped).toEqual([]);
+    // A private creation is not sent to bob and the public; their position moves on regardless.
+    await create(alice, 'alice only, too');
+    const newest = await settled();
+    for (const stream of [asBob, anonymous]) {
+      await expect.poll(() => stream.position()).toBeGreaterThanOrEqual(newest);
+      await stream.expectSilence(0);
+    }
   });
 
   it('stops delivering to a subscriber whose membership is withdrawn, and ends at token expiry', async () => {
-    const path = `/x/events?uri=${encodeURIComponent(PAGE)}`;
     const asBob = await openStream(base, path, await ctx.token(bob));
     streams.push(asBob);
     const reviewers = await ctx.db
@@ -241,7 +241,6 @@ describe.skipIf(!databaseUrl)('events', () => {
       .where('group_id', '=', reviewers.principal_id)
       .execute();
     await new Promise((r) => setTimeout(r, 500));
-    const before = asBob.skipped.length;
     const edited = await ctx.as(alice, {
       method: 'PUT',
       url: `/annotations/${shared.id}`,
@@ -250,7 +249,6 @@ describe.skipIf(!databaseUrl)('events', () => {
     });
     expect(edited.statusCode).toBe(200);
     await asBob.expectSilence(400);
-    expect(asBob.skipped.length).toBeGreaterThan(before);
 
     // A stream outlives its token by one keepalive at most.
     const shortLived = await openStream(base, path, await ctx.token(alice, { expiresIn: '1s' }));
@@ -316,7 +314,6 @@ describe.skipIf(!databaseUrl)('events', () => {
     const replayed = await late.next();
     expect(replayed.event).toBe('annotation.updated');
     expect(replayed.data.id).toBe(first.id);
-    expect(Number(replayed.id)).toBeGreaterThan(Number(createdEvent.id));
     const replayedToo = await late.next();
     expect(replayedToo.data.annotation?.body?.value).toBe('second');
   });
@@ -357,7 +354,25 @@ describe.skipIf(!databaseUrl)('events', () => {
     expect(event.data.annotation?.body?.value).toBe('moves over');
   });
 
-  /** The newest event id so far, and the events after it once `make` has run. */
+  /** Waits until the server's position is the newest event's id, and returns it. */
+  async function settled(): Promise<number> {
+    const { id } = await ctx.db
+      .selectFrom('annotation_events')
+      .select((eb) => eb.fn.max('id').as('id'))
+      .executeTakeFirstOrThrow();
+    await expect.poll(searchPosition, { timeout: 5000 }).toBeGreaterThanOrEqual(Number(id));
+    return Number(id);
+  }
+
+  async function searchPosition(): Promise<number> {
+    const res = await ctx.as(alice, {
+      method: 'GET',
+      url: `/x/search?uri=${encodeURIComponent(PAGE)}&limit=1`,
+    });
+    return Number(res.json<{ position?: string }>().position ?? -1);
+  }
+
+  /** The newest event id so far, and the events after it once `make` has run and they are settled. */
   async function eventsAfter(make: () => Promise<unknown>) {
     const before = await ctx.db
       .selectFrom('annotation_events')
@@ -365,6 +380,7 @@ describe.skipIf(!databaseUrl)('events', () => {
       .executeTakeFirstOrThrow();
     const from = Number(before.id ?? 0);
     await make();
+    await settled();
     const rows = await ctx.db
       .selectFrom('annotation_events')
       .selectAll()
@@ -374,9 +390,9 @@ describe.skipIf(!databaseUrl)('events', () => {
     return { from, events: rows.map((r) => ({ ...r, id: Number(r.id) })) };
   }
 
-  async function collect(stream: Stream, n: number): Promise<number[]> {
-    const ids: number[] = [];
-    for (let i = 0; i < n; i++) ids.push(Number((await stream.next()).id));
+  async function collect(stream: Stream, n: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) ids.push((await stream.next()).data.id);
     return ids;
   }
 
@@ -392,7 +408,7 @@ describe.skipIf(!databaseUrl)('events', () => {
       String(from),
     );
     streams.push(stream);
-    expect(await collect(stream, 5)).toEqual(events.map((e) => e.id));
+    expect(await collect(stream, 5)).toEqual(events.map((e) => e.annotation_id));
     // The replay ends with its window's newest id, and live events follow it.
     const live = await create(alice, 'r6');
     const next = await stream.next();
@@ -401,7 +417,6 @@ describe.skipIf(!databaseUrl)('events', () => {
   });
 
   it('reports an evaluation to those who may read the annotation, live and replayed', async () => {
-    const path = `/x/events?uri=${encodeURIComponent(PAGE)}`;
     const secret = await create(alice, 'evaluated in private');
     const shared = await create(alice, 'evaluated in public', true);
     const asAlice = await openStream(base, path, await ctx.token(alice));
@@ -535,43 +550,290 @@ describe.skipIf(!databaseUrl)('events', () => {
     });
   });
 
-  it('holds a live event that arrives during the replay until the replay is done', async () => {
+  it('delivers what is committed while a replay waits, after the replay', async () => {
     const { from, events } = await eventsAfter(async () => {
       for (const text of ['h1', 'h2', 'h3', 'h4']) await create(alice, text);
     });
-    const latest = events.at(-1) as (typeof events)[number];
-    let stream: Stream | undefined;
-    // The replay waits on this lock; meanwhile the newest event's notification
-    // arrives, as it would for an event created during the catch-up.
+    let held: Stream | undefined;
+    // The replay waits on this lock, and so does the creation made meanwhile.
+    let made: Promise<{ id: string }> | undefined;
     await ctx.db.transaction().execute(async (trx) => {
       await sql`lock table annotation_events in access exclusive mode`.execute(trx);
-      stream = await openStream(
-        base,
-        `/x/events?uri=${encodeURIComponent(PAGE)}`,
-        await ctx.token(alice),
-        String(from),
-      );
-      const deadline = Date.now() + 5000;
-      for (;;) {
-        const { rows } = await sql<{ n: number }>`
-          select count(*)::int as n from pg_stat_activity
-          where datname = current_database() and wait_event_type = 'Lock'`.execute(ctx.db);
-        if ((rows[0]?.n ?? 0) >= 1) break;
-        if (Date.now() > deadline) throw new Error('the replay never waited for the lock');
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-      const payload = JSON.stringify({
-        id: latest.id,
-        annotation_id: latest.annotation_id,
-        document_id: latest.document_id,
-        kind: latest.kind,
-      });
-      await sql`select pg_notify('annotation_events', ${payload})`.execute(ctx.db);
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      held = await openStream(base, path, await ctx.token(alice), String(from));
+      made = create(alice, 'h5');
+      await expect.poll(waitingForLocks, { timeout: 5000 }).toBeGreaterThanOrEqual(2);
     });
-    const held = stream as Stream;
-    streams.push(held);
-    expect(await collect(held, 4)).toEqual(events.map((e) => e.id));
-    await held.expectSilence(200);
+    streams.push(held as unknown as Stream);
+    const { id } = await (made as unknown as Promise<{ id: string }>);
+    const ids = await collect(held as unknown as Stream, 5);
+    expect(ids).toEqual([...events.map((e) => e.annotation_id), id]);
+  });
+
+  async function waitingForLocks(): Promise<number> {
+    const { rows } = await sql<{ n: number }>`
+      select count(*)::int as n from pg_stat_activity
+      where datname = current_database() and wait_event_type = 'Lock'`.execute(ctx.db);
+    return rows[0]?.n ?? 0;
+  }
+
+  /** Records an update of the annotation as a write does: something first, then the event. */
+  async function recordUpdate(db: TestContext['db'], id: string): Promise<void> {
+    await db
+      .updateTable('annotations')
+      .set({ updated_at: new Date() })
+      .where('id', '=', id)
+      .execute();
+    const row = await db
+      .selectFrom('annotations')
+      .select('document_id')
+      .where('id', '=', id)
+      .executeTakeFirstOrThrow();
+    await db
+      .insertInto('annotation_events')
+      .values({ annotation_id: id, document_id: row.document_id, kind: 'updated' })
+      .execute();
+  }
+
+  describe('without gaps (ADR 0053)', () => {
+    it('delivers an event committed after one with a higher id, live and on resuming', async () => {
+      const late = await create(alice, 'commits late');
+      const start = await settled();
+      const stream = await openStream(base, path, await ctx.token(alice), String(start));
+      streams.push(stream);
+      let resumeFrom = -1;
+      await ctx.db.transaction().execute(async (trx) => {
+        await recordUpdate(trx, late.id);
+        const early = await create(alice, 'commits first');
+        expect((await stream.next()).data.id).toBe(early.id);
+        // The position stays below the event still to come, however long that takes.
+        await stream.expectSilence(300);
+        resumeFrom = stream.position();
+        expect(resumeFrom).toBe(start);
+      });
+      expect((await stream.next()).data.id).toBe(late.id);
+      const newest = await settled();
+      await expect.poll(() => stream.position()).toBe(newest);
+
+      const resumed = await openStream(base, path, await ctx.token(alice), String(resumeFrom));
+      streams.push(resumed);
+      expect(await collect(resumed, 2)).toContain(late.id);
+    });
+
+    it('does not take a transaction that began last for one that has ended', async () => {
+      const [first, last] = [
+        await create(alice, 'begins first'),
+        await create(alice, 'begins last'),
+      ];
+      const start = await settled();
+      let began: () => void = () => undefined;
+      const firstBegan = new Promise<void>((resolve) => (began = resolve));
+      let go: () => void = () => undefined;
+      const lastRecorded = new Promise<void>((resolve) => (go = resolve));
+      const firstDone = ctx.db.transaction().execute(async (trx) => {
+        await trx
+          .updateTable('annotations')
+          .set({ updated_at: new Date() })
+          .where('id', '=', first.id)
+          .execute();
+        began();
+        await lastRecorded;
+        await recordUpdate(trx, first.id);
+      });
+      await firstBegan;
+      await ctx.db.transaction().execute(async (trx) => {
+        // The highest transaction id there is, on the lowest event id.
+        await recordUpdate(trx, last.id);
+        go();
+        await firstDone;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(await searchPosition()).toBe(start);
+      });
+      await settled();
+    });
+
+    it('moves on past an id that was rolled back', async () => {
+      const note = await create(alice, 'kept');
+      await ctx.db
+        .transaction()
+        .execute(async (trx) => {
+          await recordUpdate(trx, note.id);
+          throw new Error('changed my mind');
+        })
+        .catch(() => undefined);
+      await create(alice, 'after the gap');
+      await settled();
+    });
+
+    it('misses nothing when many writers commit in any order', async () => {
+      const notes = await Promise.all(Array.from({ length: 6 }, (_, i) => create(alice, `w${i}`)));
+      const { from, events } = await eventsAfter(async () => {
+        const stream = await openStream(base, path, await ctx.token(alice));
+        streams.push(stream);
+        await Promise.all(
+          notes.map(async ({ id }, i) => {
+            for (let n = 0; n < 15; n++) {
+              await ctx.db.transaction().execute(async (trx) => {
+                await recordUpdate(trx, id);
+                await new Promise((r) => setTimeout(r, ((i * 7 + n * 5) % 6) * 4));
+              });
+            }
+          }),
+        );
+        const seen = await collect(stream, 90);
+        for (const { id } of notes) expect(seen.filter((s) => s === id)).toHaveLength(15);
+      });
+      const replayed = await openStream(base, path, await ctx.token(alice), String(from));
+      streams.push(replayed);
+      expect(await collect(replayed, 90)).toEqual(events.map((e) => e.annotation_id));
+    });
+
+    it('goes on while the listening connection is down', async () => {
+      const stream = await openStream(base, path, await ctx.token(alice));
+      streams.push(stream);
+      await sql`
+        select pg_terminate_backend(pid) from pg_stat_activity
+        where datname = current_database() and application_name = 'anncur-events'`.execute(ctx.db);
+      const during = await create(alice, 'nobody listens');
+      expect((await stream.next()).data.id).toBe(during.id);
+    });
+
+    it('returns with a search the position to follow it from', async () => {
+      await settled();
+      const position = await searchPosition();
+      const between = await create(alice, 'between the search and the stream');
+      const stream = await openStream(base, path, await ctx.token(alice), String(position));
+      streams.push(stream);
+      expect((await stream.next()).data.id).toBe(between.id);
+      const unknown = await ctx.as(alice, {
+        method: 'GET',
+        url: `/x/search?uri=${encodeURIComponent('https://example.org/never-seen')}`,
+      });
+      expect(unknown.json<{ position?: string }>().position).toMatch(/^\d+$/);
+    });
+
+    it('says where it is as soon as it opens', async () => {
+      const newest = await settled();
+      const stream = await openStream(base, path, await ctx.token(alice));
+      streams.push(stream);
+      await expect.poll(() => stream.position(), { timeout: 150 }).toBe(newest);
+    });
+
+    it('ends the stream when an event cannot be delivered, so that the client gets it again', async () => {
+      const note = await create(alice, 'hard to read');
+      const start = await settled();
+      const stream = await openStream(base, path, await ctx.token(alice), String(start));
+      streams.push(stream);
+      await sql`alter table acl rename to acl_away`.execute(ctx.db);
+      try {
+        await recordUpdate(ctx.db, note.id);
+        await stream.ended;
+      } finally {
+        await sql`alter table acl_away rename to acl`.execute(ctx.db);
+      }
+      const resumed = await openStream(
+        base,
+        path,
+        await ctx.token(alice),
+        String(stream.position()),
+      );
+      streams.push(resumed);
+      expect((await resumed.next()).data.id).toBe(note.id);
+    });
+
+    it('tells a client from before a restore to start again, and goes on from there', async () => {
+      const newest = await settled();
+      const stream = await openStream(base, path, await ctx.token(alice), String(newest + 1000));
+      streams.push(stream);
+      const reset = await stream.next();
+      expect(reset.event).toBe('reset');
+      expect(Number(reset.id)).toBe(newest);
+      const note = await create(alice, 'after the restore');
+      expect((await stream.next()).data.id).toBe(note.id);
+    });
+
+    it('does not replay a deletion undone since', async () => {
+      const note = await create(alice, 'deleted and restored');
+      const start = await settled();
+      const gone = await ctx.as(alice, {
+        method: 'DELETE',
+        url: `/annotations/${note.id}`,
+        headers: { 'if-match': note.etag },
+      });
+      expect(gone.statusCode).toBe(204);
+      const restored = await ctx.as(alice, {
+        method: 'POST',
+        url: '/x/annotations/bulk-restore',
+        payload: { ids: [note.id] },
+      });
+      expect(restored.statusCode).toBe(200);
+      const stream = await openStream(base, path, await ctx.token(alice), String(start));
+      streams.push(stream);
+      expect(await stream.next()).toMatchObject({
+        event: 'annotation.updated',
+        data: { id: note.id },
+      });
+    });
+
+    it('does not deliver a deletion that comes late, after the restoring', async () => {
+      const note = await create(alice, 'still there');
+      const { document_id } = await ctx.db
+        .selectFrom('annotations')
+        .select('document_id')
+        .where('id', '=', note.id)
+        .executeTakeFirstOrThrow();
+      const start = await settled();
+      const stream = await openStream(base, path, await ctx.token(alice), String(start));
+      streams.push(stream);
+      await expect.poll(() => stream.position()).toBe(start);
+      await ctx.db
+        .insertInto('annotation_events')
+        .values({ annotation_id: note.id, document_id, kind: 'deleted' })
+        .execute();
+      const next = await create(alice, 'comes after it');
+      expect(await stream.next()).toMatchObject({
+        event: 'annotation.created',
+        data: { id: next.id },
+      });
+    });
+
+    // The last two take the events of the tests before them away.
+    it('tells open streams to load again when only the last events are lost', async () => {
+      const start = await settled();
+      const lost: { id: string }[] = [];
+      for (const text of ['kept', 'lost']) lost.push(await create(alice, text));
+      const newest = await settled();
+      const stream = await openStream(base, path, await ctx.token(alice), String(start));
+      streams.push(stream);
+      expect(await collect(stream, 2)).toEqual(lost.map((a) => a.id));
+      // As after a failover to a server that lacked the last event. Nothing is notified.
+      await ctx.db
+        .deleteFrom('annotation_events')
+        .where('id', '=', String(newest) as never)
+        .execute();
+      await sql`notify annotation_events`.execute(ctx.db);
+      expect((await stream.next()).event).toBe('reset');
+      await stream.ended;
+      // An empty id, which reads as 0 here: the client is to forget the one it had.
+      expect(stream.position()).toBe(0);
+    });
+
+    it('starts over when the database goes back to an earlier state while it runs', async () => {
+      await create(alice, 'lost with the last events');
+      const before = await settled();
+      const stream = await openStream(base, path, await ctx.token(alice), String(before));
+      streams.push(stream);
+      await sql`truncate annotation_events restart identity`.execute(ctx.db);
+      await create(alice, 'has an id used before');
+      await stream.ended;
+      const newest = await settled();
+      expect(newest).toBeLessThan(before);
+      expect(await searchPosition()).toBe(newest);
+
+      const resumed = await openStream(base, path, await ctx.token(alice), String(before));
+      streams.push(resumed);
+      expect((await resumed.next()).event).toBe('reset');
+      const note = await create(alice, 'live again');
+      expect((await resumed.next()).data.id).toBe(note.id);
+    });
   });
 });

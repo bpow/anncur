@@ -60,7 +60,7 @@ interface Scenario {
   principal: Principal;
   /** Path and query, or an SSE replay description. */
   path: string;
-  sse?: { lastEventId: number; expectedIds: number };
+  sse?: { lastEventId: number; expectedEvents: number };
 }
 
 interface Measurement {
@@ -329,13 +329,13 @@ function scenarios(f: Fixtures): Scenario[] {
       name: 'SSE replay from the start',
       principal: heavy,
       path: '/x/events',
-      sse: { lastEventId: f.firstEventId, expectedIds: REPLAY_LIMIT },
+      sse: { lastEventId: f.firstEventId, expectedEvents: REPLAY_LIMIT },
     },
     {
       name: 'SSE replay from the start',
       principal: anonymous,
       path: '/x/events',
-      sse: { lastEventId: f.firstEventId, expectedIds: REPLAY_LIMIT },
+      sse: { lastEventId: f.firstEventId, expectedEvents: REPLAY_LIMIT },
     },
     {
       name: 'SSE replay from the start, hot document',
@@ -343,7 +343,7 @@ function scenarios(f: Fixtures): Scenario[] {
       path: `/x/events?document=${f.hotDocument.id}`,
       sse: {
         lastEventId: f.firstEventId,
-        expectedIds: Math.min(REPLAY_LIMIT, f.hotDocumentEvents),
+        expectedEvents: Math.min(REPLAY_LIMIT, f.hotDocumentEvents),
       },
     },
   ];
@@ -447,7 +447,7 @@ async function runSse(base: string, scenario: Scenario): Promise<Measurement> {
   const sse = scenario.sse as NonNullable<Scenario['sse']>;
   const url = base + scenario.path;
   const headers = { ...headersFor(scenario.principal), 'last-event-id': String(sse.lastEventId) };
-  await replayOnce(url, headers, sse.expectedIds);
+  await replayOnce(url, headers, sse.expectedEvents);
   const totals: number[] = [];
   const firsts: number[] = [];
   let errors = 0;
@@ -455,7 +455,7 @@ async function runSse(base: string, scenario: Scenario): Promise<Measurement> {
   const worker = async (): Promise<void> => {
     while (Date.now() < deadline) {
       try {
-        const timing = await replayOnce(url, headers, sse.expectedIds);
+        const timing = await replayOnce(url, headers, sse.expectedEvents);
         totals.push(timing.total);
         firsts.push(timing.first);
       } catch (err) {
@@ -472,7 +472,7 @@ async function runSse(base: string, scenario: Scenario): Promise<Measurement> {
   return {
     scenario: scenario.name,
     principal: scenario.principal.name,
-    path: `${scenario.path} (Last-Event-ID: ${sse.lastEventId}, ${sse.expectedIds} ids)`,
+    path: `${scenario.path} (Last-Event-ID: ${sse.lastEventId}, ${sse.expectedEvents} events)`,
     requests: totals.length,
     perSecond: totals.length / elapsed,
     ...p,
@@ -481,11 +481,11 @@ async function runSse(base: string, scenario: Scenario): Promise<Measurement> {
   };
 }
 
-/** Opens a stream and reads until `expectedIds` id lines arrived; ms to the first and to the last. */
+/** Opens a stream and reads until `expectedEvents` events arrived; ms to the first and to the last. */
 async function replayOnce(
   url: string,
   headers: Record<string, string>,
-  expectedIds: number,
+  expectedEvents: number,
 ): Promise<{ first: number; total: number }> {
   const controller = new AbortController();
   const started = performance.now();
@@ -494,20 +494,20 @@ async function replayOnce(
   const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   const decoder = new TextDecoder();
   let buffer = '';
-  let ids = 0;
+  let events = 0;
   let first = 0;
   try {
-    while (ids < expectedIds) {
+    while (events < expectedEvents) {
       const { value, done } = await reader.read();
-      if (done) throw new Error(`stream ended after ${ids} of ${expectedIds} ids`);
+      if (done) throw new Error(`stream ended after ${events} of ${expectedEvents} events`);
       buffer += decoder.decode(value, { stream: true });
       let newline;
       while ((newline = buffer.indexOf('\n')) !== -1) {
         const line = buffer.slice(0, newline);
         buffer = buffer.slice(newline + 1);
-        if (line.startsWith('id: ')) {
-          ids++;
-          if (ids === 1) first = performance.now() - started;
+        if (line.startsWith('event: ')) {
+          events++;
+          if (events === 1) first = performance.now() - started;
         }
       }
     }

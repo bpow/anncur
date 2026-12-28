@@ -71,6 +71,7 @@ export async function dropDatabase(admin: pg.Client, name: string): Promise<void
 export interface TestContextOptions {
   keepaliveMs?: number;
   replayPageSize?: number;
+  eventRetryMs?: number;
   /** Serving the clients, the viewer origin, metrics: overrides of the test configuration. */
   config?: Partial<
     Pick<
@@ -148,6 +149,7 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     verifyToken: createTokenVerifier({ ...config.oidc, jwks: createLocalJWKSet({ keys: [jwk] }) }),
     keepaliveMs: options.keepaliveMs ?? 30_000,
     ...(options.replayPageSize !== undefined ? { replayPageSize: options.replayPageSize } : {}),
+    ...(options.eventRetryMs !== undefined ? { eventRetryMs: options.eventRetryMs } : {}),
     authCacheMs: 0,
     // Variant lookup answers from recordings, never from the real services.
     variantFetch: fixtureFetch(),
