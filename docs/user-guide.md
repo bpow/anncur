@@ -193,6 +193,6 @@ Everything in the sidebar works from the keyboard and with a screen reader: the 
 
 The page you annotate never sees your login, your annotations' text, tags or authors: the sidebar runs on the platform's own origin and the page gets only the location of each highlight. The page does see the text you select, which it could see anyway. Nothing in the bookmarklet or the page can sign you in or act as you.
 
-When you ask for suggestions, the page's text goes from the sidebar to the model server named in the form, and to no other: the sidebar's security policy allows only the servers the administrator listed. The model's answers stay in the sidebar; the page gets only where to draw each suggested highlight.
+When you ask for suggestions, the page's text goes from the sidebar to the model server named in the form, and to no other: the sidebar's security policy allows only the servers the administrator listed. The model's answers that pass the checks are then saved on the platform for the group you chose: its members can read them, quotes and values included, before anyone accepts them. The page gets only where to draw each suggested highlight.
 
 When you look up variant IDs, the platform sends the variant as written and its gene symbol to the ClinGen Allele Registry, and for older transcript versions to VariantValidator. Nothing else about the article or your annotations is sent.
