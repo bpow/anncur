@@ -58,7 +58,7 @@ The identity provider must list `<base>`, `<base>popup-callback.html` and `<base
 | `src/auth/`                      | User manager, Pinia auth store, popup and silent-renew entry points                           |
 | `src/api/`                       | The one API client, problem-details handling, annotation reading and building helpers        |
 | `src/stores/`                    | `annotations` (search, protocol writes with `If-Match`, event stream) and `profiles` (registry) |
-| `src/events/`                    | `text/event-stream` parser and the reconnecting subscription with `Last-Event-ID`            |
+| `src/events/`                    | `text/event-stream` parser and the subscription that resumes without gaps (ADR 0053)         |
 | `src/profiles/`                  | Ajv-backed `ProfileRegistry` and the field list an editor is built from                      |
 | `src/guest/`                     | The `Guest` interface, the RPC guest (`rpc.ts`) and the development guest (`fake.ts`)         |
 | `src/components/`                | Cards, threads, editors, sharing panel, composer, development guest panel                    |

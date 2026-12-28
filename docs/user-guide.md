@@ -49,7 +49,7 @@ The same article is often published on several sites, and the sidebar finds anno
 
 ### Live updates
 
-Annotations other people create, change or delete on the page appear, change or disappear in your sidebar as they happen, with their highlights. The dot next to the page title shows whether the live connection is up.
+Annotations other people create, change or delete on the page appear, change or disappear in your sidebar as they happen, with their highlights. The dot next to the page title is green while the live connection is up. When the connection is lost, the sidebar connects again by itself and catches up on what changed meanwhile.
 
 ## 3. Annotate a PDF
 

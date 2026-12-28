@@ -1,7 +1,7 @@
 import type { Annotation } from '@anncur/api-client';
 import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { installFakeApi, json, problem, type Call } from '../test/fake-api';
 import { useAnnotationsStore } from './annotations';
 
@@ -27,11 +27,17 @@ function openEventStream() {
       start(controller) {
         push = (text) => controller.enqueue(encoder.encode(text));
       },
+      // What the server still sends to a connection given up goes nowhere.
+      cancel() {
+        push = () => undefined;
+      },
     }),
     { status: 200, headers: { 'content-type': 'text/event-stream' } },
   );
   return {
     response,
+    at: (id: number) => push(`id: ${id}\n\n`),
+    reset: () => push('event: reset\ndata: {}\n\n'),
     created(a: Annotation, id: number) {
       push(
         `event: annotation.created\nid: ${id}\ndata: ${JSON.stringify({ id: a.id.split('/').pop(), annotation: a })}\n\n`,
@@ -83,7 +89,7 @@ describe('annotations store across sessions', () => {
   it("drops what an earlier session's stream delivers and subscribes again", async () => {
     const streams: ReturnType<typeof openEventStream>[] = [];
     const api = installFakeApi(({ url }) => {
-      if (url.pathname === '/x/search') return json({ total: 0, items: [] });
+      if (url.pathname === '/x/search') return json({ total: 0, items: [], position: '0' });
       if (url.pathname === '/x/events') {
         const stream = openEventStream();
         streams.push(stream);
@@ -116,6 +122,255 @@ describe('annotations store across sessions', () => {
     await flushPromises();
     expect(events()).toHaveLength(2);
     expect(events()[1]?.signal.aborted).toBe(false);
+  });
+
+  it('follows a document from where its search says, and loads it again when it cannot', async () => {
+    const streams: ReturnType<typeof openEventStream>[] = [];
+    let found = [annotation(1), annotation(2)];
+    let position = 5;
+    const api = installFakeApi(({ url }) => {
+      if (url.pathname === '/x/search') {
+        return json({ total: found.length, items: found, position: String(position) });
+      }
+      if (url.pathname !== '/x/events') return undefined;
+      const stream = openEventStream();
+      streams.push(stream);
+      return stream.response;
+    });
+    const events = (): Call[] => api.calls.filter((c) => c.url.pathname === '/x/events');
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    store.startLive([PAGE]);
+    await flushPromises();
+    expect(events()[0]?.headers.get('last-event-id')).toBe('5');
+
+    // The database was restored: one annotation is gone, another changed, without an event.
+    found = [annotation(2, 'As in the backup')];
+    position = 3;
+    streams[0]?.reset();
+    await vi.waitFor(() => expect(events()).toHaveLength(2), { timeout: 3000 });
+    expect(events()[1]?.headers.get('last-event-id')).toBe('3');
+    expect(store.all).toEqual(found);
+    store.stopLive();
+  });
+
+  it('makes up for a first load that failed once the stream is up', async () => {
+    let up = false;
+    installFakeApi(({ url }) => {
+      if (url.pathname === '/x/search') {
+        return up
+          ? json({ total: 1, items: [annotation(1)], position: '5' })
+          : problem(503, 'Service Unavailable');
+      }
+      if (url.pathname !== '/x/events') return undefined;
+      const stream = openEventStream();
+      if (!up) stream.at(5);
+      up = true;
+      return stream.response;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    expect(store.problem?.status).toBe(503);
+    store.startLive([PAGE]);
+    await vi.waitFor(() => expect(store.all).toHaveLength(1), { timeout: 3000 });
+    expect(store.problem).toBeUndefined();
+    store.stopLive();
+  });
+
+  it('keeps the error of one document when another is loaded again', async () => {
+    const FRAME = 'https://example.org/frame';
+    let frameFails = true;
+    const streams = new Map<string | null, ReturnType<typeof openEventStream>>();
+    const api = installFakeApi(({ url }) => {
+      const uri = url.searchParams.get('uri');
+      if (url.pathname === '/x/search') {
+        if (uri === FRAME && frameFails) return problem(503, 'Service Unavailable');
+        const found = [annotation(uri === FRAME ? 2 : 1)];
+        return json({ total: 1, items: found, position: '5' });
+      }
+      if (url.pathname !== '/x/events') return undefined;
+      const stream = openEventStream();
+      streams.set(uri, stream);
+      return stream.response;
+    });
+    const searches = (uri: string): number =>
+      api.calls.filter(
+        (c) => c.url.pathname === '/x/search' && c.url.searchParams.get('uri') === uri,
+      ).length;
+    const store = useAnnotationsStore();
+    await store.load([PAGE, FRAME]);
+    expect(store.all.map((a) => a.id)).toEqual([annotation(1).id]);
+    expect(store.problem?.status).toBe(503);
+    store.startLive([PAGE, FRAME]);
+    await flushPromises();
+
+    streams.get(PAGE)?.reset();
+    await vi.waitFor(() => expect(searches(PAGE)).toBe(2), { timeout: 3000 });
+    await flushPromises();
+    expect(store.problem?.status).toBe(503);
+
+    frameFails = false;
+    streams.get(FRAME)?.at(5);
+    await vi.waitFor(() => expect(store.all).toHaveLength(2), { timeout: 3000 });
+    expect(store.problem).toBeUndefined();
+    store.stopLive();
+  });
+
+  describe('when a document has several pages', () => {
+    /** Serves pages of `rows`, which are oldest first, calling `afterPage` when one has been read. */
+    function servePages(rows: Annotation[], afterPage: (offset: number) => void) {
+      return installFakeApi(({ url }) => {
+        if (url.pathname !== '/x/search') return undefined;
+        const offset = Number(url.searchParams.get('offset'));
+        const limit = Number(url.searchParams.get('limit'));
+        const sorted = url.searchParams.get('order') === 'asc' ? rows : [...rows].reverse();
+        const response = json({
+          total: rows.length,
+          items: sorted.slice(offset, offset + limit),
+          position: '1',
+        });
+        afterPage(offset);
+        return response;
+      });
+    }
+    const many = () => Array.from({ length: 450 }, (_, i) => annotation(i));
+
+    it('reads each annotation once', async () => {
+      const rows = many();
+      const api = servePages(rows, () => undefined);
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      expect(store.all).toEqual([...rows].reverse());
+      expect(api.calls).toHaveLength(3);
+    });
+
+    it('starts again when a deletion moves the pages, so that none is passed over', async () => {
+      const rows = many();
+      let deleted = false;
+      servePages(rows, () => {
+        if (!deleted) rows.splice(-5, 1);
+        deleted = true;
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      expect(store.all).toEqual([...rows].reverse());
+    });
+
+    it('leaves out the oldest when there are more than it reads', async () => {
+      const rows = Array.from({ length: 10_001 }, (_, i) => annotation(i));
+      servePages(rows, () => undefined);
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      expect(store.all).toEqual(rows.slice(-9_951).reverse());
+    });
+
+    it('is not held up by annotations added meanwhile', async () => {
+      const rows = many();
+      const before = [...rows];
+      const api = servePages(rows, () => {
+        for (let i = 0; i < 20; i++) rows.push(annotation(rows.length));
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      expect(store.problem).toBeUndefined();
+      // The added ones come from the event stream.
+      expect(store.all).toEqual(before.reverse());
+      expect(api.calls).toHaveLength(3);
+    });
+
+    it.each([
+      ['one', 5, 1],
+      ['all', 0, 200],
+    ])('goes on after a page that lacks %s deleted while it was read', async (_, at, count) => {
+      const rows = many();
+      let first = true;
+      installFakeApi(({ url }) => {
+        if (url.pathname !== '/x/search') return undefined;
+        const offset = Number(url.searchParams.get('offset'));
+        const total = rows.length;
+        const items = rows.slice(offset, offset + 200);
+        if (first) {
+          items.splice(at, count);
+          rows.splice(at, count);
+        }
+        first = false;
+        return json({ total, items, position: '1' });
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      expect(store.all).toEqual(rows);
+    });
+
+    it('gives up when they never stop moving', async () => {
+      const rows = many();
+      servePages(rows, (offset) => {
+        if (offset === 0) rows.pop();
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      expect(store.problem?.detail ?? store.problem?.title).toMatch(/kept changing/);
+      expect(store.all).toEqual([]);
+    });
+  });
+
+  it('says so when a document cannot be loaded again', async () => {
+    const stream = openEventStream();
+    let searches = 0;
+    installFakeApi(({ url }) => {
+      if (url.pathname === '/x/events') return stream.response;
+      if (url.pathname !== '/x/search') return undefined;
+      return searches++ === 0
+        ? json({ total: 1, items: [annotation(1)], position: '5' })
+        : problem(500, 'Internal Server Error');
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    store.startLive([PAGE]);
+    await flushPromises();
+    stream.reset();
+    await vi.waitFor(() => expect(store.problem?.status).toBe(500), { timeout: 3000 });
+    expect(store.all).toHaveLength(1);
+    store.stopLive();
+  });
+
+  it('does not follow or load again a document that has gone from the page', async () => {
+    const FRAME = 'https://example.org/frame';
+    const frameSearch = delayed({ total: 1, items: [annotation(2)], position: '5' });
+    const pageReload = delayed({ total: 1, items: [annotation(1)], position: '6' });
+    const stream = openEventStream();
+    let pageSearches = 0;
+    const api = installFakeApi(({ url }) => {
+      const uri = url.searchParams.get('uri');
+      if (url.pathname === '/x/events') return uri === PAGE ? stream.response : undefined;
+      if (url.pathname !== '/x/search') return undefined;
+      if (uri === FRAME) return frameSearch.response;
+      if (uri !== PAGE) return json({ total: 0, items: [], position: '5' });
+      return pageSearches++ === 0
+        ? json({ total: 1, items: [annotation(1)], position: '5' })
+        : pageReload.response;
+    });
+    const events = (): Call[] => api.calls.filter((c) => c.url.pathname === '/x/events');
+    const store = useAnnotationsStore();
+    // The frame goes away while its first search is under way.
+    const both = store.load([PAGE, FRAME]);
+    await flushPromises();
+    await store.load([PAGE]);
+    store.startLive([PAGE]);
+    frameSearch.send();
+    await both;
+    store.startLive([PAGE, FRAME]);
+    await flushPromises();
+    expect(events().map((c) => c.url.searchParams.get('uri'))).toEqual([PAGE]);
+    expect(events()[0]?.signal.aborted).toBe(false);
+
+    // The page is left while it is loaded again.
+    stream.reset();
+    await vi.waitFor(() => expect(pageSearches).toBe(2), { timeout: 3000 });
+    await store.load(['https://example.org/next']);
+    pageReload.send();
+    await flushPromises();
+    expect(store.all).toEqual([]);
+    store.stopLive();
   });
 
   it("drops an earlier session's search and write that return after the reset", async () => {
@@ -274,6 +529,7 @@ describe('evaluations in the annotations store', () => {
           total: 2,
           items: [annotation(1), annotation(2)],
           evaluations: { [annotation(1).id]: summary(2, 1) },
+          position: '0',
         });
       }
       if (url.pathname === '/x/events') {
