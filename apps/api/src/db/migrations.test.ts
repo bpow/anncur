@@ -45,6 +45,20 @@ describe.skipIf(!adminUrl)('migrations', () => {
     expect(second.skipped).toEqual(first.applied);
   });
 
+  it('apply once when several servers start together on an empty database', async () => {
+    const name = `${dbName}_race`;
+    await admin.query(`create database ${name}`);
+    try {
+      const runs = await Promise.all(
+        Array.from({ length: 8 }, () => migrate(withDatabase(url, name))),
+      );
+      const applied = runs.flatMap((r) => r.applied);
+      expect(applied).toEqual(listMigrations().map((m) => m.name));
+    } finally {
+      await dropDatabase(admin, name);
+    }
+  });
+
   it('store an annotation with generated search columns and ACL rows', async () => {
     const db = createDb(testUrl);
     try {
