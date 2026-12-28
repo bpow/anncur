@@ -98,7 +98,7 @@ export interface paths {
         };
         /**
          * Search annotations
-         * @description Searches annotations by document, text, body and anchoring properties. Results contain only annotations the caller may read. `evaluations` summarizes the evaluations of those that have any (ADR 0050).
+         * @description Searches annotations by document, text, body and anchoring properties. Results contain only annotations the caller may read. `evaluations` summarizes the evaluations of those that have any (ADR 0050), and `position` is where to open the event stream to follow changes to them (ADR 0053).
          */
         get: operations["searchAnnotations"];
         put?: never;
@@ -565,9 +565,21 @@ export interface paths {
          *     withdrawn (ADR 0050): the annotation is unchanged. With `annotation.evaluated` and
          *     `annotation.updated`, `data` also has `evaluations`, an `EvaluationSummary` as the
          *     subscriber would read it, with zero counts when nobody has evaluated the annotation.
-         *     Each event carries an `id` field; send it back as `Last-Event-ID` to resume after a
-         *     disconnection: every event since then that the subscriber may read is replayed, in
-         *     order, before any new one. The server writes a `: keepalive` comment every 30 seconds.
+         *     The stream's `id` field is the position to resume from (ADR 0053), sent when the stream
+         *     opens, with every event and every 30 seconds with a `: keepalive` comment. It does not
+         *     identify the event it comes with. Send the last one back as `Last-Event-ID` after a
+         *     disconnection: every event after it that the subscriber may read is replayed before any
+         *     new one. Events can be repeated and none is left out; those of one annotation come in
+         *     order, and each carries the annotation as it is when it is sent, so applying one again
+         *     does no harm. To miss nothing between loading a list and following it, open the stream
+         *     with the `position` that `GET /x/search` returned. An event named `reset` says that the
+         *     server cannot resume from the position given, as after its database was restored from a
+         *     backup, or that the database went back to an earlier state while the stream was open:
+         *     load the list again, and forget the position from before. The `id` of `reset` is the
+         *     position to go on from, or empty when the server has none. A server that has just started can leave the `id` out for a
+         *     moment; a client that began without a position loads its list again once it has one.
+         *     The server ends the stream when it fails to deliver an event. When streams from one
+         *     position keep ending at once, load the list again and go on from its `position`.
          */
         get: operations["streamEvents"];
         put?: never;
@@ -1028,6 +1040,8 @@ export interface components {
             evaluations?: {
                 [key: string]: components["schemas"]["EvaluationSummary"];
             };
+            /** @description Send it as `Last-Event-ID` to `GET /x/events` to receive every change these results may not include. With several pages, use the first page's, and overlap the pages by an item: when it is not the one it was, something was deleted or added before it, and an item may have been passed over, so read them all again. Left out by a server that has only just started. */
+            position?: string;
         } & {
             [key: string]: unknown;
         };
@@ -3253,7 +3267,7 @@ export interface operations {
                 document?: string;
             };
             header?: {
-                /** @description Resume after this event identifier. */
+                /** @description Resume from this position: the last `id` of an earlier stream, or the `position` of a search. */
                 "Last-Event-ID"?: string;
             };
             path?: never;
