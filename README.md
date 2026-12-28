@@ -21,8 +21,29 @@ An annotation system built on the [W3C Web Annotation Data Model](https://www.w3
 | `apps/pdf-viewer`     | `@anncur/pdf-viewer` | PDF.js viewer page with the guest built in ([README](apps/pdf-viewer/README.md)) |
 | `apps/extension`      | `@anncur/extension`  | Chromium extension running the guest in every frame ([README](apps/extension/README.md)) |
 | `apps/web`            | `@anncur/web`        | Nuxt management site ([README](apps/web/README.md))        |
+| `apps/suggester`      | `@anncur/suggester`  | Command-line suggester that posts batches for a group to review ([README](apps/suggester/README.md)) |
 | `deploy/`             |                     | Helm chart, and Zitadel's compose setup, provisioning and chart values |
 | `docs/`               |                     | Analysis, plan and ADRs                                    |
+
+## Suggested annotations
+
+A language model can read an article and suggest annotations, such as case individuals, their variants and phenotypes. There are three ways to run one:
+
+| Way | Good for | Model | Where the article's text goes |
+| --- | --- | --- | --- |
+| **Suggest annotations…** in the sidebar | The page or PDF you have open | One the administrator has listed, often on your own computer (Ollama, LM Studio) | From your browser to that model |
+| The `anncur-suggest` skill in [Claude Code](https://code.claude.com/docs) | One article, read closely for a gene of interest | Claude, through your own Claude Code account | To Claude, through Claude Code |
+| The `apps/suggester` command | Many articles, or scheduled runs | Any server with an OpenAI-compatible API, local or hosted | To that server |
+
+All three save their suggestions to Anncur as a batch for one of your groups. The group reviews them in the sidebar, and nothing becomes an annotation until someone saves it.
+
+The sidebar cannot use Claude or OpenAI directly: it sends no API key, so that keys are never held in the browser. To have Claude suggest annotations, use the skill.
+
+To set up:
+
+- **Sidebar:** an administrator lists the models in `EXTRACT_ENDPOINTS` ([operator guide](docs/operator-guide.md)); until then the button is not shown. The [user guide](docs/user-guide.md#3a-suggested-annotations) covers making and reviewing suggestions, and running a model on your own computer.
+- **Skill:** open a checkout of this repository in Claude Code after `pnpm install`, with `ANNCUR_API` set to your Anncur address and `ANNCUR_TOKEN` to an access token from the site's **Me** page. Then ask, for example, "Suggest annotations for PMC1234567, gene MYH7". It drafts and checks the batch, and posts it only if you ask and name the group. The token is needed only to post and to look up variant IDs. It also takes PDFs and saved web pages.
+- **Command:** see [its README](apps/suggester/README.md) for the service account, the options and API keys for hosted models.
 
 ## Development
 
