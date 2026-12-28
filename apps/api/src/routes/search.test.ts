@@ -215,4 +215,57 @@ describe.skipIf(!databaseUrl)('search', () => {
     const bad = await ctx.as(alice, { method: 'GET', url: '/x/search?term=not a curie' });
     expect(bad.statusCode).toBe(400);
   });
+
+  // Last, like the test before it: both add annotations that the counts above do not expect.
+  it('searches the text inside structured bodies', async () => {
+    const individual = await ctx.as(alice, {
+      method: 'POST',
+      url: '/annotations/',
+      headers: LD_JSON,
+      payload: annotationOn(PAGE, 'the proband', {
+        motivation: 'classifying',
+        body: {
+          type: 'StructuredBody',
+          profile: `${PROFILE_BASE}individual/1`,
+          purpose: 'classifying',
+          value: { case: 'Patient II-3' },
+        },
+      }),
+    });
+    expect(individual.statusCode).toBe(201);
+    const individualIri = individual.json<{ id: string }>().id;
+    const fact = await ctx.as(alice, {
+      method: 'POST',
+      url: '/annotations/',
+      headers: LD_JSON,
+      payload: annotationOn(PAGE, 'had fits from infancy', {
+        motivation: 'classifying',
+        body: {
+          type: 'StructuredBody',
+          profile: `${PROFILE_BASE}case-phenotypes/1`,
+          purpose: 'classifying',
+          value: {
+            individuals: [individualIri],
+            casePresentingHpos: [
+              { id: 'HP:0001250', label: 'Seizure' },
+              { label: 'Progressive muscle weakness' },
+            ],
+          },
+        },
+      }),
+    });
+    expect(fact.statusCode).toBe(201);
+    const factIri = fact.json<{ id: string }>().id;
+
+    const found = async (text: string) =>
+      (await search(`text=${encodeURIComponent(text)}`)).items.map((item) => item.id);
+    // Stemmed like any other text, at any depth of the value.
+    expect(await found('seizures')).toEqual([factIri]);
+    expect(await found('"muscle weakness"')).toEqual([factIri]);
+    expect(await found('HP:0001250')).toEqual([factIri]);
+    expect(await found('II-3')).toEqual([individualIri]);
+    // A link to another annotation is not text: the host in the
+    // individual's IRI finds nothing.
+    expect(await found(new URL(individualIri).hostname)).toEqual([]);
+  });
 });

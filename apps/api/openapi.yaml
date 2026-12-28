@@ -1857,7 +1857,9 @@ components:
     searchText:
       name: text
       in: query
-      description: Full-text query over textual bodies and quoted text.
+      description: >-
+        Full-text query over textual bodies, the strings inside structured
+        bodies, and quoted text.
       schema:
         type: string
     searchTitle:
