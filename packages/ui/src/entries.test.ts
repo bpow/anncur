@@ -34,6 +34,27 @@ describe('entriesOf', () => {
   });
 });
 
+describe('the order of entries', () => {
+  it("follows the schema's fields, then members it does not describe", () => {
+    const schema = fieldsOf({
+      type: 'object',
+      properties: {
+        geneName: { type: 'string' },
+        variant: { type: 'string' },
+        caid: { type: 'string' },
+      },
+    });
+    const value = { x: 1, caid: 'CA1', a: 2, variant: 'c.1A>G', geneName: 'MYH7' };
+    expect(entriesOf(value, schema).map((e) => e.key)).toEqual([
+      'geneName',
+      'variant',
+      'caid',
+      'x',
+      'a',
+    ]);
+  });
+});
+
 describe('labelOf', () => {
   it('reads a text field of the value', () => {
     expect(labelOf({ case: 'II-1' }, 'case')).toBe('II-1');

@@ -6,7 +6,7 @@
  */
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PROFILE_BASE } from '@anncur/model';
+import { PROFILE_BASE, builtinProfiles } from '@anncur/model';
 import {
   alice,
   annotationOn,
@@ -484,6 +484,34 @@ describe.skipIf(!databaseUrl)('W3C protocol', () => {
       expect(byIri.get(`${PROFILE_BASE}case-individual/1`)?.defaultPurpose).toBe('describing');
       expect(byIri.get('https://example.org/profiles/shared/1')?.defaultPurpose).toBe('describing');
       expect(byIri.get('https://example.org/profiles/shared/2')?.defaultPurpose).toBe('describing');
+    });
+
+    it('keeps the order in which a schema declares its fields', async () => {
+      await ctx.as(root, { method: 'GET', url: '/x/me' });
+      await ctx.db
+        .updateTable('users')
+        .set({ is_admin: true })
+        .where('subject', '=', root.sub)
+        .execute();
+      // jsonb would sort these keys by length.
+      const properties = { longestName: { type: 'string' }, b: {}, middle: {}, a: {} };
+      const put = await ctx.as(root, {
+        method: 'PUT',
+        url: `/x/profiles/${encodeURIComponent('https://example.org/profiles/ordered/1')}`,
+        payload: { title: 'Ordered', schema: { type: 'object', properties } },
+      });
+      expect(put.statusCode).toBe(201);
+      const list = await ctx.as(null, { method: 'GET', url: '/x/profiles' });
+      const fields = new Map(
+        list
+          .json<{ iri: string; schema: { properties?: object } }[]>()
+          .map((p) => [p.iri, Object.keys(p.schema.properties ?? {})]),
+      );
+      expect(fields.get('https://example.org/profiles/ordered/1')).toEqual(Object.keys(properties));
+      for (const builtin of builtinProfiles) {
+        const declared = (builtin.schema as { properties?: object }).properties ?? {};
+        expect(fields.get(builtin.iri), builtin.iri).toEqual(Object.keys(declared));
+      }
     });
   });
 
