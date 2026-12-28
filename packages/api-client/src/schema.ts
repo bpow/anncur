@@ -2063,7 +2063,7 @@ export interface components {
         /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
         searchUri: string;
         searchDocument: string;
-        /** @description Full-text query over textual bodies and quoted text. */
+        /** @description Full-text query over textual bodies, the strings inside structured bodies, and quoted text. */
         searchText: string;
         /** @description Full-text query over the title of the annotated document, like `text`. */
         searchTitle: string;
@@ -2475,7 +2475,7 @@ export interface operations {
                 /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
                 uri?: components["parameters"]["searchUri"];
                 document?: components["parameters"]["searchDocument"];
-                /** @description Full-text query over textual bodies and quoted text. */
+                /** @description Full-text query over textual bodies, the strings inside structured bodies, and quoted text. */
                 text?: components["parameters"]["searchText"];
                 /** @description Full-text query over the title of the annotated document, like `text`. */
                 title?: components["parameters"]["searchTitle"];
@@ -2537,7 +2537,7 @@ export interface operations {
                 /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
                 uri?: components["parameters"]["searchUri"];
                 document?: components["parameters"]["searchDocument"];
-                /** @description Full-text query over textual bodies and quoted text. */
+                /** @description Full-text query over textual bodies, the strings inside structured bodies, and quoted text. */
                 text?: components["parameters"]["searchText"];
                 /** @description Full-text query over the title of the annotated document, like `text`. */
                 title?: components["parameters"]["searchTitle"];
