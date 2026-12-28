@@ -2,18 +2,20 @@
 
 This file provides guidance to coding agents (Claude Code, Codex and others) when working with code in this repository.
 
-AnnCur is a W3C Web Annotation server and client set for annotations for curation: a Fastify API, a framework-free in-page guest, a Vue sidebar, a PDF viewer, a browser extension and a Nuxt management site, in one pnpm/TypeScript workspace (`@anncur/*`). `README.md` has the package table and the full script list; `docs/adr/` records why things are the way they are — read the relevant ADR before changing a design, and write a new one first if a change overturns or adds a design decision.
+AnnCur is a W3C Web Annotation server and client set for annotations for curation: a Fastify API, a framework-free in-page guest, a Vue sidebar, a PDF viewer, a browser extension and a Nuxt management site, in one pnpm/TypeScript workspace (`@anncur/*`). `README.md` introduces the project to people and has the package table; `docs/development.md` has setup, ports and the script list; `docs/README.md` indexes the rest. `docs/adr/` records why things are the way they are — read the relevant ADR before changing a design, and write a new one first if a change overturns or adds a design decision.
 
 ## Commands
 
-Node 24+, pnpm 11, podman compose (this machine has podman, not docker).
+Node 24+, pnpm 11, just, and podman compose. The `just` recipes call `podman`; where only docker is available, run their steps with `docker compose` instead.
 
 ```bash
 pnpm install
-podman compose up -d --wait          # Postgres :5432 + Zitadel :8080, provisions dev users alice/bob
 cp .env.example .env                 # sets DATABASE_URL; documents every env var
+just dev                             # runs the three steps below, then all dev servers; does not exit
+
+podman compose up -d --wait          # Postgres :5432 + Zitadel :8080, provisions dev users alice/bob
 pnpm --filter @anncur/api migrate
-just dev                             # API, sidebar, PDF viewer and site on one origin (:3001)
+pnpm build
 ```
 
 - `pnpm check` — everything CI's `check` and `test` jobs run: typecheck, lint, prettier, tests, license check, OpenAPI lint, generated-client drift check. Run it before pushing, not after every edit.
@@ -22,10 +24,10 @@ just dev                             # API, sidebar, PDF viewer and site on one 
 - Don't run the tests alongside other checks: under that load the database suites time out.
 - `pnpm test` — vitest across the workspace (projects: `node`, plus `apps/sidebar` and `apps/web` with happy-dom).
 - Single test file: `pnpm vitest run apps/api/src/routes/search.test.ts`; single test: add `-t "name"`. Single project: `pnpm vitest run --project node`.
-- Server suites (`apps/api/src/**/*.test.ts` using `src/test/harness.ts`) need `DATABASE_URL`; each creates and drops a scratch database. **Without `DATABASE_URL` they skip silently** — a green run without it does not cover the server.
+- Server suites (`apps/api/src/**/*.test.ts` using `src/test/harness.ts`) need `DATABASE_URL`; each creates and drops a scratch database. **Without `DATABASE_URL` they skip silently** — a green run without it does not cover the server. Vitest does not read `.env`, so export it: `DATABASE_URL=postgres://anncur:anncur@localhost/anncur pnpm check`.
 - `pnpm build` (`tsc -b`) — workspace packages are consumed through their `dist/`, so rebuild after changing `packages/*` before running dependents outside vitest. The exception is `packages/ui`, which the apps compile from source (ADR 0047). `model`, `api-client`, `extract` and `ui` declare `sideEffects` in their `package.json`, so bundlers drop modules nothing imports from: a module that must do something merely by being imported has to be listed there.
 - Browser suites (Playwright, separate from `pnpm check`): `pnpm --filter @anncur/guest test:browser`, `pnpm --filter @anncur/guest trial` (anchoring corpus), `pnpm --filter @anncur/extension test:browser`, `pnpm --filter @anncur/sidebar e2e` / `e2e:guest`, `pnpm --filter @anncur/web e2e`. Set `E2E_AUTH=embedded` to run without Zitadel.
-- Without Zitadel: `AUTH_MODE=embedded` (plus `AUTH_SECRET`, `PUBLIC_URL`), then `pnpm --filter @anncur/api account create --login you@example.org --admin` (ADR 0028).
+- Without Zitadel (`just dev` always starts it; `docs/development.md` has the steps without): `AUTH_MODE=embedded` (plus `AUTH_SECRET`, `PUBLIC_URL`), then `pnpm --filter @anncur/api account create --login you@example.org --admin` (ADR 0028).
 
 ## Architecture
 
@@ -53,6 +55,12 @@ just dev                             # API, sidebar, PDF viewer and site on one 
 - **Use `text-muted` and `border-control` for secondary text and control edges,** not opacity variants of `base-content`, which fall below 4.5:1 for text and 3:1 for edges.
 - **Find controls by role and exact name in tests** (`getByRole('textbox', { name: 'Tag', exact: true })` in Playwright, the accessible name in component tests). The axe check in `expectNoViolations` doesn't catch a label that swallows neighbouring buttons; an exact name does.
 - **Test what can be done while a request is in flight** for anything people act on: hold the response with `gate()` from `apps/web/app/test/fake-api.ts`.
+
+## Documentation
+
+- **`README.md` is for people seeing the project for the first time.** Keep it short and readable as plain text: prose wrapped at 80 columns, tables aligned and narrow enough not to wrap, no ADR numbers or internal vocabulary. Put detail in `docs/` and link to it.
+- **Update the document whose reader is affected:** `docs/user-guide.md` for what people see and click (use the labels in the UI), `docs/operator-guide.md` and `.env.example` for settings, `docs/development.md` for scripts, ports and setup, a package's README for its internals, and this file for what an agent would otherwise get wrong.
+- **List new files under `docs/` in `docs/README.md`,** and new ADRs in `docs/adr/README.md`. The `docs/*-plan.md` files are history: change their status line, not their content, and don't take them as a description of the code.
 
 ## Conventions (from CONTRIBUTING.md)
 
