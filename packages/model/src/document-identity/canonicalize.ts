@@ -93,7 +93,13 @@ function normalizePercentEncoding(path: string): string {
 export function canonicalizeDoi(doi: string): string | null {
   let name = doi.trim();
   const viaUrl = /^https?:\/\/(?:dx\.)?doi\.org\/(.+)$/i.exec(name);
-  if (viaUrl) name = decodeURIComponent(viaUrl[1] as string);
+  if (viaUrl) {
+    try {
+      name = decodeURIComponent(viaUrl[1] as string);
+    } catch {
+      return null;
+    }
+  }
   name = name.replace(/^doi:/i, '').replace(/^\/+/, '');
   if (!/^10\.\d{4,9}\/\S+$/.test(name)) return null;
   return `doi:${name.toLowerCase()}`;
