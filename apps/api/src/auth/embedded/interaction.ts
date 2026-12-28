@@ -79,10 +79,15 @@ export function registerInteractionRoutes(app: FastifyInstance, options: Interac
     if (found.prompt.name !== 'login') throw badRequest('This sign-in is not waiting for a login');
     const byLogin = throttle.key('login', body.login);
     const byAddress = throttle.key('address', request.ip);
-    await throttle.check([LIMITS.loginPerLogin, byLogin], [LIMITS.loginPerAddress, byAddress]);
-    const accountId = await verifyLogin(db, body.login, body.password);
+    const { login, password } = body;
+    const accountId = await throttle.guess(
+      [
+        [LIMITS.loginPerLogin, byLogin],
+        [LIMITS.loginPerAddress, byAddress],
+      ],
+      () => verifyLogin(db, login, password),
+    );
     if (!accountId) {
-      await throttle.record('login-failed', [byLogin, byAddress]);
       throw new Problem(401, 'Unauthorized', 'The login or the password is not right');
     }
     await throttle.note('login', accountId);
