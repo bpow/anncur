@@ -1,6 +1,6 @@
 # Suggestions from Claude Code skills: plan
 
-**Status:** Proposed, 2026-11-16.
+**Status:** Implemented, apart from the skill's evaluation mode (section 6). The status note at the end records what differs from the plan.
 
 Claude Code can act as a suggestion engine (ADR 0037): it reads an article, writes a suggestion batch, and posts it to AnnCur for a group to review. This plan describes the skills that guide it and the tools they drive. It builds on the bulk suggester ([external-suggestions-plan.md](external-suggestions-plan.md), section 6), and on ClinGen's two documents for manual annotation with Hypothes.is, which shaped the case profiles ([body-profiles.md](body-profiles.md), section 6):
 
