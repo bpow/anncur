@@ -1,6 +1,6 @@
 # 0053. Event streams are read from the table, and resume from a position no later event can fall behind
 
-**Status:** Proposed
+**Status:** Accepted
 
 **Date:** 2026-12-28
 
@@ -31,7 +31,7 @@ The options considered:
 ## Decision
 
 - **The `annotation_events` table is the source, and `NOTIFY` only says that there is something to read.** Each replica has one reader. It reads the events after its position and hands streams the ones it has not handed them before, whatever their ids. It reads when notified, every second while events are unsettled or the listening connection is down, and otherwise every 30 seconds.
-- **The position is an event id at or below which no event can still appear.** When a read finds new events, it notes the highest id and its own transaction id (`pg_current_xact_id()`). Once a later read's snapshot has an `xmin` at or above that transaction id, every transaction that could hold a lower event id has ended, that read has seen its events, and the position moves to the noted id. The snapshot's `xmax` cannot be used instead: a transaction still running can have that very id. The rule relies on a transaction writing something before it records an event, as all of ours do.
+- **The position is an event id at or below which no event can still appear.** When a read finds new events, it notes the highest id and its own transaction id (`pg_current_xact_id()`). Once a later read's snapshot has an `xmin` at or above that transaction id, every transaction that could hold a lower event id has ended, that read has seen its events, and the position moves to the noted id. The snapshot's `xmax` cannot be used instead: a transaction still running can have that very id. The rule relies on a transaction writing something before it records an event, as all of ours do. A server that starts looks for ids not yet committed among the last 10 000.
 - **The stream's `id` field is the position**, not the id of the event it comes with. It is sent when the stream opens, with every event and with every keepalive.
 - **Delivery is at least once.** A client that resumes gets everything after its position, which can include events it has had. Events of one annotation stay in order, and each carries the annotation as it is now, so applying one again does no harm.
 - **`GET /x/search` returns `position`,** taken before the search runs. The sidebar opens its first stream with it as `Last-Event-ID`, so nothing falls between the two.
@@ -46,7 +46,7 @@ The options considered:
 - Each replica makes a short query for each burst of events, where it made none. In a prototype with 20 concurrent writers it took about 1 ms, and no resume missed an event across 18 667 committed events, 7 517 of which arrived after a higher id.
 - An outside client that used `id` to recognise an event must stop doing so. The contract only ever described it as the value to send back, so this is a minor version with a changelog note, which must also say that events can repeat.
 - After a restore, a client that stays away until new ids pass its old position is not told to reset, and can miss events.
-- A reader who loses access to an annotation still sees it until they reload, because the stream skips the event instead of reporting it. The same goes for a sidebar open on a document that is merged away (`docs/document-identity.md`). Neither is a lost event, and this decision does not change them.
+- A reader who loses access to an annotation still sees it until they reload, because the stream skips the event instead of reporting it, as the security review decided (finding 7). The same goes for a sidebar open on a document that is merged away (`docs/document-identity.md`). Neither is a lost event, and this decision does not change them.
 - Pending suggestions are still not on the stream (ADR 0037).
 
 ## References
