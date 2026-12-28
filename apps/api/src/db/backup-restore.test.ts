@@ -26,11 +26,20 @@ import {
   dropDatabase,
   withDatabase,
   type TestContext,
+  type TestUser,
 } from '../test/harness.js';
 import { migrate } from './migrate.js';
 
 const SCRIPTS = fileURLToPath(new URL('../../../../scripts/', import.meta.url));
 const PAGE = 'https://example.org/backed-up';
+
+/** What a search answers, less the event stream position, which each server settles for itself. */
+async function found(ctx: TestContext, user: TestUser | null): Promise<unknown> {
+  const res = await ctx.as(user, { method: 'GET', url: `/x/search?uri=${PAGE}` });
+  const results = res.json<{ position?: string }>();
+  delete results.position;
+  return results;
+}
 
 async function createDatabase(): Promise<{ url: string; drop: () => Promise<void> }> {
   const admin = new pg.Client({ connectionString: databaseUrl });
@@ -95,15 +104,9 @@ describe.skipIf(!databaseUrl)('backup and restore', () => {
     });
     expect(secret.statusCode).toBe(201);
     const before = {
-      alice: (
-        await original.as(alice, { method: 'GET', url: `/x/search?uri=${PAGE}` })
-      ).json<unknown>(),
-      bob: (
-        await original.as(bob, { method: 'GET', url: `/x/search?uri=${PAGE}` })
-      ).json<unknown>(),
-      anonymous: (
-        await original.as(null, { method: 'GET', url: `/x/search?uri=${PAGE}` })
-      ).json<unknown>(),
+      alice: await found(original, alice),
+      bob: await found(original, bob),
+      anonymous: await found(original, null),
       container: (
         await original.as(alice, { method: 'GET', url: '/annotations/?page=0' })
       ).json<unknown>(),
@@ -121,15 +124,9 @@ describe.skipIf(!databaseUrl)('backup and restore', () => {
     const restored = await createTestContext({ existingDatabaseUrl: target.url });
     cleanups.push(() => restored.close());
     const after = {
-      alice: (
-        await restored.as(alice, { method: 'GET', url: `/x/search?uri=${PAGE}` })
-      ).json<unknown>(),
-      bob: (
-        await restored.as(bob, { method: 'GET', url: `/x/search?uri=${PAGE}` })
-      ).json<unknown>(),
-      anonymous: (
-        await restored.as(null, { method: 'GET', url: `/x/search?uri=${PAGE}` })
-      ).json<unknown>(),
+      alice: await found(restored, alice),
+      bob: await found(restored, bob),
+      anonymous: await found(restored, null),
       container: (
         await restored.as(alice, { method: 'GET', url: '/annotations/?page=0' })
       ).json<unknown>(),

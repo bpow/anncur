@@ -1,18 +1,19 @@
 /**
- * Server-sent events: the LISTEN/NOTIFY bridge fanned out to one HTTP
- * response per subscriber, each event checked against the subscriber's
- * read permission before it is written (ADR 0006). A stream can stay open
- * for hours, so the subscriber's memberships are reloaded at each keepalive
- * and the stream ends when their token expires (security review, finding
- * 3); an event the subscriber may not see still advances the stream's id,
- * so a reconnecting client never replays the same window twice. A replay
- * runs to the end in pages before any live event is written, so a live
- * event cannot carry the stream past events not yet replayed (code review
- * of 2026-10-30, finding 6). A live event's own read check is pinned to
- * when it occurred, not whatever the ACL holds when the check happens to
- * run, so a grant landing moments later cannot retroactively make an
- * earlier event visible that it was not at the time (security review,
- * finding 24).
+ * Server-sent events: what the bridge reads from the `annotation_events`
+ * table, fanned out to one HTTP response per subscriber, each event
+ * checked against the subscriber's read permission before it is written
+ * (ADR 0006). A stream can stay open for hours, so the subscriber's
+ * memberships are reloaded at each keepalive and the stream ends when
+ * their token expires (security review, finding 3). A live event's own
+ * read check is pinned to when it occurred, not whatever the ACL holds
+ * when the check happens to run, so a grant landing moments later cannot
+ * retroactively make an earlier event visible that it was not at the time
+ * (security review, finding 24).
+ *
+ * The stream's `id` is where the client may resume (ADR 0053): every event
+ * at or below it that the subscriber may read has been written, and no
+ * event can still appear there. It is not the id of the event it comes
+ * with, and a client that resumes can get events again.
  */
 import { hasPermission } from '../annotations/store.js';
 import { toAnnotation } from '../annotations/serialize.js';
@@ -69,35 +70,35 @@ export function eventHandlers(ctx: AppContext): Handlers {
       metrics.eventStreams.inc();
 
       let closed = false;
-      let lastSent = lastEventId ?? 0;
+      /** The stream's `id`; undefined while the server has not settled a position. */
+      let position = lastEventId;
+      const advance = (to: number | undefined): void => {
+        if (to !== undefined && (position === undefined || to > position)) position = to;
+      };
+      const idLine = (): string => (position === undefined ? '' : `id: ${position}\n`);
+      /** Without a position the id is empty, or the client would keep the one it has. */
+      const writeReset = (): void => {
+        raw.write(`event: reset\nid: ${position ?? ''}\ndata: {}\n\n`);
+      };
       let queue: Promise<void> = Promise.resolve();
 
-      /** An id-only block: the client's Last-Event-ID moves on without an event. */
-      const skip = (event: EventPayload): void => {
-        if (closed) return;
-        lastSent = event.id;
-        raw.write(`id: ${event.id}\n\n`);
-      };
       const write = (event: EventPayload, data: Record<string, unknown>): void => {
-        lastSent = event.id;
-        raw.write(
-          `event: annotation.${event.kind}\nid: ${event.id}\ndata: ${JSON.stringify(data)}\n\n`,
-        );
+        raw.write(`event: annotation.${event.kind}\n${idLine()}data: ${JSON.stringify(data)}\n\n`);
         metrics.eventsDelivered.inc({ kind: event.kind });
       };
       const send = async (event: EventPayload): Promise<void> => {
-        if (closed || event.id <= lastSent) return;
+        if (closed) return;
         if (filtered) {
           const wanted = await resolveDocument();
           if (wanted === undefined || event.document_id !== wanted) return;
         }
-        if (!(await store.couldHaveRead(event.annotation_id, caller, event.occurred_at))) {
-          return skip(event);
-        }
+        if (!(await store.couldHaveRead(event.annotation_id, caller, event.occurred_at))) return;
         const data: Record<string, unknown> = { id: event.annotation_id };
+        const record = await store.get(event.annotation_id, caller);
+        // Restored since: an old event can come late, or again.
+        if (event.kind === 'deleted' && record?.deleted_at === null) return;
         if (event.kind !== 'deleted') {
-          const record = await store.get(event.annotation_id, caller);
-          if (!record || record.deleted_at !== null) return skip(event);
+          if (!record || record.deleted_at !== null) return;
           data['annotation'] = toAnnotation(record, config.publicUrl);
           if (carriesEvaluations(event)) {
             // Most annotations have no evaluations: the record says so, and they cost no query.
@@ -114,21 +115,22 @@ export function eventHandlers(ctx: AppContext): Handlers {
        * replay query, so their annotations are loaded in one query rather
        * than two per event (docs/performance.md).
        */
-      const sendReplayed = async (events: EventPayload[]): Promise<void> => {
-        const ids = events.filter((e) => e.kind !== 'deleted').map((e) => e.annotation_id);
+      const sendReplayed = async (events: EventPayload[], settled: number): Promise<void> => {
+        const ids = events.map((e) => e.annotation_id);
         const records = await store.getMany([...new Set(ids)], caller);
         const evaluated = events.filter(carriesEvaluations).map((e) => e.annotation_id);
         const summaries = await evaluations.summaries([...new Set(evaluated)], caller);
         for (const event of events) {
           if (closed) return;
-          if (event.id <= lastSent) continue;
+          // In id order, with nothing to come at or below `settled`: up to there, each event is a
+          // place to resume.
+          advance(Math.min(event.id, settled));
           const data: Record<string, unknown> = { id: event.annotation_id };
+          const record = records.get(event.annotation_id);
+          // Restored since: a client that has it would drop it, and what is being written on it.
+          if (event.kind === 'deleted' && record?.deleted_at === null) continue;
           if (event.kind !== 'deleted') {
-            const record = records.get(event.annotation_id);
-            if (!record || record.deleted_at !== null) {
-              skip(event);
-              continue;
-            }
+            if (!record || record.deleted_at !== null) continue;
             data['annotation'] = toAnnotation(record, config.publicUrl);
           }
           if (carriesEvaluations(event)) {
@@ -138,30 +140,57 @@ export function eventHandlers(ctx: AppContext): Handlers {
           write(event, data);
         }
       };
-      const deliver = (event: EventPayload): void => {
-        queue = queue
-          .then(() => send(event))
-          .catch((err: unknown) => request.log.error({ err }, 'event delivery failed'));
+      /** Runs `work` after what is queued. If it fails the stream ends, and the client resumes from its id. */
+      const enqueue = (work: () => Promise<void>, failure: string): void => {
+        queue = queue.then(work).catch((err: unknown) => {
+          request.log.error({ err }, failure);
+          end();
+        });
+      };
+      const deliver = (events: EventPayload[], settled: number | undefined): void =>
+        enqueue(async () => {
+          for (const event of events) await send(event);
+          advance(settled);
+        }, 'event delivery failed');
+
+      /**
+       * Whether events after `after` can be told. Above every id in the
+       * table, it comes from before the database was restored from a backup.
+       */
+      const known = async (after: number): Promise<boolean> => {
+        const newest = await db
+          .selectFrom('annotation_events')
+          .select((eb) => eb.fn.max('id').as('id'))
+          .executeTakeFirst();
+        return after <= Number(newest?.id ?? 0);
       };
 
       /**
        * Replays the window after `after` that existed when the replay began:
        * its newest id is read first, then only the events the subscriber may
-       * read are fetched, a page at a time, up to it. That id is then sent as
-       * an id-only block so the client moves past the rest instead of asking
-       * for the same window again. Later events arrive live.
+       * read are fetched, a page at a time, up to it. Events committed later
+       * arrive live, those that fall in the window included. `settled` is the
+       * server's position when the stream subscribed.
        */
-      const replay = async (after: number): Promise<void> => {
+      const replay = async (after: number, settled: number | undefined): Promise<void> => {
+        // Looked for again now that the stream is subscribed: the annotation that makes a
+        // page's document, committed since the first look, may have gone to the streams there
+        // were then. It is in the table for this to find, or it comes live.
+        await resolveDocument();
+        if (!(await known(after))) {
+          position = settled;
+          if (!closed) writeReset();
+          return;
+        }
         let newest = db
           .selectFrom('annotation_events')
           .select((eb) => eb.fn.max('id').as('id'))
           .where('id', '>', after);
         if (filtered) newest = newest.where('document_id', '=', documentId ?? NIL_UUID);
         const last = await newest.executeTakeFirst();
-        if (last?.id === null || last?.id === undefined) return;
-        const bound = Number(last.id);
+        const bound = Number(last?.id ?? after);
         let cursor = after;
-        while (!closed) {
+        while (!closed && cursor < bound) {
           let page = db
             .selectFrom('annotation_events')
             .innerJoin('annotations', 'annotations.id', 'annotation_events.annotation_id')
@@ -185,25 +214,32 @@ export function eventHandlers(ctx: AppContext): Handlers {
             id: Number(row.id),
             occurred_at: row.occurred_at.toISOString(),
           }));
-          await sendReplayed(events);
+          await sendReplayed(events, settled ?? after);
           const lastRow = events.at(-1);
           if (events.length < replayPageSize || lastRow === undefined) break;
           cursor = lastRow.id;
         }
-        if (!closed && bound > lastSent) {
-          lastSent = bound;
-          raw.write(`id: ${bound}\n\n`);
-        }
+        advance(settled);
+        if (!closed) raw.write(`${idLine()}\n`);
       };
 
-      const unsubscribe = bridge.subscribe(deliver);
-      // Queued in the same turn as the subscription, so every live event
-      // waits behind the whole replay; one that falls in the window is then
-      // dropped as already sent.
-      if (lastEventId !== undefined) {
-        queue = queue
-          .then(() => replay(lastEventId))
-          .catch((err: unknown) => request.log.error({ err }, 'event replay failed'));
+      // The position lags what was sent, so a client could resume from it and keep an annotation
+      // that is no more. It has to load the list again.
+      const unsubscribe = bridge.subscribe(deliver, () => {
+        position = undefined;
+        if (!closed) writeReset();
+        end();
+      });
+      const settled = bridge.position;
+      if (lastEventId === undefined) {
+        // The stream starts here: what is before it is the client's to load.
+        advance(settled);
+        if (position !== undefined) raw.write(`${idLine()}\n`);
+      } else {
+        // Queued in the same turn as the subscription, so every live event waits behind the
+        // whole replay. What is committed by then is replayed and the rest arrives live; an
+        // event can do both.
+        enqueue(() => replay(lastEventId, settled), 'event replay failed');
       }
       const end = (): void => {
         if (closed) return;
@@ -227,7 +263,7 @@ export function eventHandlers(ctx: AppContext): Handlers {
             })
             .catch((err: unknown) => request.log.error({ err }, 'caller refresh failed'));
         }
-        raw.write(': keepalive\n\n');
+        raw.write(`: keepalive\n${idLine()}\n`);
       }, ctx.keepaliveMs);
       request.raw.on('close', end);
     },

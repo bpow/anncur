@@ -27,7 +27,7 @@ Text comes from a 4 000-word vocabulary whose frequencies follow a Zipf law: Eng
 
 ## 3. Method
 
-`apps/api/scripts/load-run.ts` (`pnpm load:run`) starts the API from the build in a child process against the seeded database, signs tokens for seeded users with a key it generates, and drives each scenario through autocannon with 10 connections for 10 seconds after a 2-second warm-up, sampling every response's latency. Event-stream replays use their own closed loop of 10 subscribers, each timing a request until the window's last `id:` line arrives. It then runs `EXPLAIN (ANALYZE, BUFFERS)` on the exact statements the store issues.
+`apps/api/scripts/load-run.ts` (`pnpm load:run`) starts the API from the build in a child process against the seeded database, signs tokens for seeded users with a key it generates, and drives each scenario through autocannon with 10 connections for 10 seconds after a 2-second warm-up, sampling every response's latency. Event-stream replays use their own closed loop of 10 subscribers, each timing a request until the window's last event arrives. It then runs `EXPLAIN (ANALYZE, BUFFERS)` on the exact statements the store issues.
 
 Principals:
 

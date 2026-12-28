@@ -70,8 +70,11 @@ export function searchHandlers(ctx: AppContext): Handlers {
 
   return {
     async searchAnnotations(request) {
+      // Taken first: whatever the search does not see is after it on the event stream (ADR 0053).
+      const { position } = ctx.bridge;
+      const at = position === undefined ? {} : { position: String(position) };
       const options = await listOptions(request);
-      if (options === undefined) return { total: 0, items: [] };
+      if (options === undefined) return { total: 0, items: [], ...at };
       const result = await ctx.store.list(request.caller, options);
       // Deleted annotations' evaluations are hidden with them (ADR 0050).
       const summaries = options.deleted
@@ -90,6 +93,7 @@ export function searchHandlers(ctx: AppContext): Handlers {
               ),
             }
           : {}),
+        ...at,
       };
     },
 

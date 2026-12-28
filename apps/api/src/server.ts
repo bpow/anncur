@@ -46,6 +46,8 @@ export interface ServerOptions {
   keepaliveMs?: number;
   /** Events fetched per query when an event stream replays; 1000 (docs/performance.md). */
   replayPageSize?: number;
+  /** How often events are read while some are unsettled (ADR 0053); 1 s. */
+  eventRetryMs?: number;
   /** How long a validated token is reused before the user row is refreshed. */
   authCacheMs?: number;
   /** The `fetch` variant lookup uses; the global one by default. Tests replay recordings. */
@@ -102,7 +104,11 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   installResponseValidation(app, strict);
 
   const profiles = new ProfileService(db, strict);
-  const bridge = new EventBridge(config.databaseUrl, app.log);
+  const bridge = new EventBridge({
+    connectionString: config.databaseUrl,
+    log: app.log,
+    ...(options.eventRetryMs !== undefined ? { retryMs: options.eventRetryMs } : {}),
+  });
   const store = new AnnotationStore(db, config.publicUrl, config.proxySuffixes);
   const ctx: AppContext = {
     db,
