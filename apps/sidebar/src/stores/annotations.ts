@@ -30,8 +30,18 @@ import { useApi } from '../api/client';
 import { subscribeAnnotationEvents, type LiveStatus } from '../events/subscribe';
 import type { GuestDocument } from '../guest';
 
+/** What a search found on one document. */
+interface Found {
+  annotations: Annotation[];
+  summaries: Record<string, EvaluationSummary>;
+  /** Where to open the document's event stream to miss nothing since (ADR 0053). */
+  position: string | undefined;
+}
+
 const PAGE = 200;
 const MAX_PAGES = 50;
+/** How often a search starts again because its pages moved. */
+const MAX_RESTARTS = 3;
 
 export interface Versioned {
   annotation: Annotation;
@@ -66,10 +76,16 @@ export const useAnnotationsStore = defineStore('annotations', () => {
   const evaluationLoads = new Map<string, number>();
   let evaluationLoadCount = 0;
   const loading = ref(false);
-  const problem = ref<Problem>();
+  /** Why each document that could not be loaded was not. */
+  const problems = ref(new Map<string, Problem>());
   const registeredDocuments = new Set<string>();
   const liveByDocument = ref(new Map<string, LiveStatus>());
   const liveControllers = new Map<string, AbortController>();
+  /** The position each document's search returned. */
+  const positions = new Map<string, string | undefined>();
+  /** The latest search for each document; the answer of an earlier one is dropped. */
+  const searches = new Map<string, number>();
+  let searchCount = 0;
   let loadGeneration = 0;
   /** Bumped by `resetSession`; work begun under an earlier value is dropped. */
   let session = 0;
@@ -83,6 +99,11 @@ export const useAnnotationsStore = defineStore('annotations', () => {
   });
   /** The page's own document, for callers that need one. */
   const documentUri = computed(() => documentUris.value[0]);
+  /** The first shown document's that has one. */
+  const problem = computed(() => {
+    const failed = documentUris.value.find((uri) => problems.value.has(uri));
+    return failed === undefined ? undefined : problems.value.get(failed);
+  });
 
   const all = computed(() => [...items.value.values()]);
   const byCreated = (a: Annotation, b: Annotation) =>
@@ -130,22 +151,56 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     return roots.value.filter((a) => documentOf.value.get(a.id) === uri);
   }
 
-  async function search(
-    uri: string,
-  ): Promise<{ found: Annotation[]; summaries: Record<string, EvaluationSummary> }> {
-    const found: Annotation[] = [];
+  /** Everything on a document; undefined when a later search for it has begun meanwhile. */
+  async function search(uri: string): Promise<Found | undefined> {
+    const started = ++searchCount;
+    searches.set(uri, started);
+    try {
+      for (let restarts = 0; restarts <= MAX_RESTARTS; restarts++) {
+        const found = await readPages(uri);
+        if (searches.get(uri) !== started) return undefined;
+        if (found) return found;
+      }
+    } catch (err) {
+      if (searches.get(uri) !== started) return undefined;
+      throw err;
+    }
+    throw new Error('The annotations kept changing while they were loaded.');
+  }
+
+  /**
+   * One pass over a document's pages; undefined when one may have been
+   * passed over. Newest first, so that `MAX_PAGES` leaves out the oldest.
+   * Each page begins with the last annotation of the one before. Those
+   * added meanwhile move it further down the page, and the event stream has
+   * them. A deletion before it moves it off the page, and would otherwise
+   * hide another annotation, for which the event stream has nothing.
+   */
+  async function readPages(uri: string): Promise<Found | undefined> {
+    const annotations: Annotation[] = [];
     const summaries: Record<string, EvaluationSummary> = {};
+    let position: string | undefined;
+    let offset = 0;
     for (let page = 0; page < MAX_PAGES; page++) {
+      const last = annotations.at(-1);
       const results = unwrap(
         await useApi().GET('/x/search', {
-          params: { query: { uri, limit: PAGE, offset: page * PAGE, sort: 'created' } },
+          params: { query: { uri, limit: PAGE, offset, sort: 'created', order: 'desc' } },
         }),
       );
-      found.push(...results.items);
+      const seen = last ? results.items.findIndex((a) => a.id === last.id) : -1;
+      if (last && seen === -1) return undefined;
+      // The first page's: a change while the others are read is after it.
+      if (page === 0) position = results.position;
+      annotations.push(...results.items.slice(seen + 1));
       Object.assign(summaries, results.evaluations);
-      if (results.items.length < PAGE || found.length >= results.total) break;
+      // A page can be short, or bring nothing, without being the last: those deleted while it
+      // was read are left out.
+      if (offset + PAGE >= results.total) break;
+      if (results.items.length <= (last ? 1 : 0)) return undefined;
+      offset += results.items.length - 1;
     }
-    return { found, summaries };
+    return { annotations, summaries, position };
   }
 
   /**
@@ -162,7 +217,34 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     evaluations.value = new Map();
     evaluationEvents.value = new Map();
     evaluationReports.clear();
-    problem.value = undefined;
+    problems.value = new Map();
+    positions.clear();
+    searches.clear();
+  }
+
+  /** Puts what a search found on a document in place of what is held for it. */
+  function replace(uri: string, { annotations, summaries, position }: Found): void {
+    const next = new Map(items.value);
+    const nextDocumentOf = new Map(documentOf.value);
+    const nextEvaluations = new Map(evaluations.value);
+    for (const [iri, known] of nextDocumentOf) {
+      if (known === uri) {
+        next.delete(iri);
+        nextDocumentOf.delete(iri);
+        nextEvaluations.delete(iri);
+      }
+    }
+    for (const a of annotations) {
+      next.set(a.id, a);
+      nextDocumentOf.set(a.id, uri);
+      const summary = summaries[a.id];
+      if (summary) nextEvaluations.set(a.id, summary);
+    }
+    items.value = next;
+    documentOf.value = nextDocumentOf;
+    evaluations.value = nextEvaluations;
+    positions.set(uri, position);
+    problems.value.delete(uri);
   }
 
   /**
@@ -181,12 +263,17 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     const previous = new Set(documentUris.value);
     documentUris.value = [...uris];
     for (const [iri, uri] of [...documentOf.value]) if (!wanted.has(uri)) remove(iri);
+    for (const uri of previous) {
+      if (wanted.has(uri)) continue;
+      positions.delete(uri);
+      problems.value.delete(uri);
+      stopFollowing(uri);
+    }
     const toLoad = uris.filter((uri) => !previous.has(uri));
     if (toLoad.length === 0) return true;
     const started = session;
     const generation = ++loadGeneration;
     loading.value = true;
-    problem.value = undefined;
     try {
       const results = await Promise.all(
         toLoad.map(async (uri) => {
@@ -195,38 +282,22 @@ export const useAnnotationsStore = defineStore('annotations', () => {
             // Without it the page still finds what its URL alone finds.
             await ensureDocument(doc).catch(() => undefined);
           }
-          return [uri, await search(uri)] as const;
+          try {
+            return { uri, found: await search(uri) };
+          } catch (err) {
+            return { uri, failure: toProblem(err) };
+          }
         }),
       );
       if (started !== session) return false;
       // Loads overlap when frames connect one after another; each merges
       // what is still shown by the time it finishes.
       const shown = new Set(documentUris.value);
-      const next = new Map(items.value);
-      const nextDocumentOf = new Map(documentOf.value);
-      const nextEvaluations = new Map(evaluations.value);
-      for (const [uri, { found, summaries }] of results) {
+      for (const { uri, found, failure } of results) {
         if (!shown.has(uri)) continue;
-        for (const [iri, known] of nextDocumentOf) {
-          if (known === uri) {
-            next.delete(iri);
-            nextDocumentOf.delete(iri);
-            nextEvaluations.delete(iri);
-          }
-        }
-        for (const a of found) {
-          next.set(a.id, a);
-          nextDocumentOf.set(a.id, uri);
-          const summary = summaries[a.id];
-          if (summary) nextEvaluations.set(a.id, summary);
-        }
+        if (found) replace(uri, found);
+        else if (failure) problems.value.set(uri, failure);
       }
-      items.value = next;
-      documentOf.value = nextDocumentOf;
-      evaluations.value = nextEvaluations;
-    } catch (err) {
-      if (started !== session) return false;
-      problem.value = toProblem(err);
     } finally {
       if (generation === loadGeneration) loading.value = false;
     }
@@ -429,31 +500,55 @@ export const useAnnotationsStore = defineStore('annotations', () => {
       // restoring or a transfer can show this reader evaluations they did not have.
       if (summary) {
         setSummary(annotation.id, summary);
-        evaluationReports.set(annotation.id, reportsOf(annotation.id) + 1);
-        evaluationEvents.value.set(
-          annotation.id,
-          (evaluationEvents.value.get(annotation.id) ?? 0) + 1,
-        );
+        reported(annotation.id);
       }
     }
   }
 
-  /** Follows these documents' event streams, one each, until `stopLive()` or the next call. */
-  function startLive(uris: string[]): void {
-    const wanted = new Set(uris);
-    for (const [uri, controller] of [...liveControllers]) {
-      if (wanted.has(uri)) continue;
-      controller.abort();
-      liveControllers.delete(uri);
-      liveByDocument.value.delete(uri);
+  /** Loads a document again whose stream cannot say what it missed; returns where to go on from. */
+  async function reload(uri: string, signal: AbortSignal): Promise<string | undefined> {
+    let found: Found | undefined;
+    try {
+      found = await search(uri);
+    } catch (err) {
+      if (!signal.aborted) problems.value.set(uri, toProblem(err));
+      throw err;
     }
+    if (signal.aborted) return undefined;
+    // A later search is under way, whose answer replaces this one's.
+    if (!found) throw new Error('superseded');
+    replace(uri, found);
+    for (const { id } of found.annotations) reported(id);
+    return found.position;
+  }
+
+  /** Notes that the server has said anew what an annotation's evaluations are. */
+  function reported(iri: string): void {
+    evaluationReports.set(iri, reportsOf(iri) + 1);
+    evaluationEvents.value.set(iri, (evaluationEvents.value.get(iri) ?? 0) + 1);
+  }
+
+  function stopFollowing(uri: string): void {
+    liveControllers.get(uri)?.abort();
+    liveControllers.delete(uri);
+    liveByDocument.value.delete(uri);
+  }
+
+  /**
+   * Follows these documents' event streams, one each, until `stopLive()` or
+   * a `load` without them. A load that others overtook may name documents
+   * no longer shown; those are left alone.
+   */
+  function startLive(uris: string[]): void {
     for (const uri of uris) {
-      if (liveControllers.has(uri)) continue;
+      if (liveControllers.has(uri) || !documentUris.value.includes(uri)) continue;
       const controller = new AbortController();
       liveControllers.set(uri, controller);
       liveByDocument.value.set(uri, 'connecting');
       void subscribeAnnotationEvents({
         uri,
+        position: positions.get(uri),
+        reload: () => reload(uri, controller.signal),
         signal: controller.signal,
         onStatus: (status) => {
           if (liveControllers.get(uri) === controller) liveByDocument.value.set(uri, status);
