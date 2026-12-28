@@ -30,6 +30,13 @@ export function labelOf(value: unknown, field: string | undefined): string | und
 /** The label of a linked annotation, or undefined when it is not loaded. */
 export type LinkLabel = (field: SchemaField, iri: string) => string | undefined;
 
+/** A value's members in the order of its fields, then those the schema doesn't describe; storage keeps no order. */
+function ordered(value: Record<string, JsonValue>, fields: SchemaField[]): [string, JsonValue][] {
+  const place = new Map(fields.map((f, i) => [f.name, i]));
+  const placeOf = ([key]: [string, JsonValue]): number => place.get(key) ?? fields.length;
+  return Object.entries(value).sort((a, b) => placeOf(a) - placeOf(b));
+}
+
 // Labels come from the schema's titles; keys it doesn't describe keep their names.
 // Only one level of object lists is laid out; deeper ones are shown as JSON.
 export function entriesOf(
@@ -38,7 +45,7 @@ export function entriesOf(
   options: { nested?: boolean; linkLabel?: LinkLabel } = {},
 ): Entry[] {
   const { nested = false, linkLabel } = options;
-  return Object.entries(value).map(([key, v]) => {
+  return ordered(value, fields).map(([key, v]) => {
     const field = fields.find((f) => f.name === key);
     const label = field?.title ?? key;
     if (!nested && field?.kind === 'object-list' && Array.isArray(v) && v.every(isObject)) {
