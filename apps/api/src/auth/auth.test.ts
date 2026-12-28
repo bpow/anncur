@@ -10,6 +10,7 @@ import {
   ISSUER,
   alice,
   bob,
+  createGroup,
   createTestContext,
   databaseUrl,
   root,
@@ -118,6 +119,24 @@ describe.skipIf(!databaseUrl)('authentication', () => {
     expect(byEmail.json<unknown[]>()).toEqual([]);
     const byName = await ctx.as(bob, { method: 'GET', url: '/x/principals?q=alice' });
     expect(byName.json<{ name?: string }[]>().map((p) => p.name)).toEqual(['Alice Annotator']);
+  });
+
+  it('finds people however many groups match the same words', async () => {
+    await ctx.as({ sub: 'crowd', name: 'Crowd Person' }, { method: 'GET', url: '/x/me' });
+    for (let i = 0; i < 12; i++) await createGroup(ctx, `Crowd ${String(i).padStart(2, '0')}`);
+    const kinds = async (query: string) => {
+      const res = await ctx.as(bob, { method: 'GET', url: `/x/principals?${query}` });
+      return res.json<{ kind: string }[]>().map((p) => p.kind);
+    };
+    const group = (n: number) => Array.from({ length: n }, () => 'group');
+    expect(await kinds('q=crowd&limit=10')).toEqual([...group(9), 'user']);
+    expect(await kinds('q=crowd&limit=50')).toEqual([...group(12), 'user']);
+
+    for (let i = 0; i < 11; i++) {
+      await ctx.as({ sub: `crowd${i}`, name: `Crowd P${i}` }, { method: 'GET', url: '/x/me' });
+    }
+    const both = await kinds('q=crowd&limit=10');
+    expect(both).toEqual([...group(5), ...Array.from({ length: 5 }, () => 'user')]);
   });
 
   it('manages administrators through is_admin, bootstrapped directly for the first one', async () => {

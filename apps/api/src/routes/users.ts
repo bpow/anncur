@@ -203,18 +203,20 @@ export function userHandlers(ctx: AppContext): Handlers {
       requireUser(request);
       const { q, limit } = request.query as { q?: string; limit: number };
       const needle = (q ?? '').toLowerCase();
-      const results: PrincipalRef[] = [];
+      const pseudos: PrincipalRef[] = [];
       for (const pseudo of [
         { id: PUBLIC_PRINCIPAL_ID, kind: 'public' as const, name: 'public' },
         { id: AUTHENTICATED_PRINCIPAL_ID, kind: 'authenticated' as const, name: 'authenticated' },
       ]) {
-        if (pseudo.name.includes(needle)) results.push(pseudo);
+        if (pseudo.name.includes(needle)) pseudos.push(pseudo);
       }
       let groups = db.selectFrom('groups').select(['principal_id', 'name']).orderBy('name');
       if (q) groups = groups.where('name', 'ilike', like(q));
-      for (const g of await groups.limit(limit).execute()) {
-        results.push({ id: g.principal_id, kind: 'group', name: g.name });
-      }
+      const foundGroups = (await groups.limit(limit).execute()).map((g): PrincipalRef => ({
+        id: g.principal_id,
+        kind: 'group',
+        name: g.name,
+      }));
       // Display names only: matching on email would let anyone list a domain's users.
       let users = db
         .selectFrom('users')
@@ -222,14 +224,17 @@ export function userHandlers(ctx: AppContext): Handlers {
         .where('display_name', 'is not', null)
         .orderBy('display_name');
       if (q) users = users.where('display_name', 'ilike', like(q));
-      for (const u of await users.limit(limit).execute()) {
-        results.push({
-          id: u.principal_id,
-          kind: 'user',
-          ...(u.display_name ? { name: u.display_name } : {}),
-        });
-      }
-      return results.slice(0, limit);
+      const foundUsers = (await users.limit(limit).execute()).map((u): PrincipalRef => ({
+        id: u.principal_id,
+        kind: 'user',
+        ...(u.display_name ? { name: u.display_name } : {}),
+      }));
+      // Groups and people share the room: neither takes more than half while the other could use it.
+      const room = Math.max(0, limit - pseudos.length);
+      const groupRoom = Math.max(Math.ceil(room / 2), room - foundUsers.length);
+      const shownGroups = foundGroups.slice(0, groupRoom);
+      const shownUsers = foundUsers.slice(0, room - shownGroups.length);
+      return [...pseudos, ...shownGroups, ...shownUsers].slice(0, limit);
     },
   };
 }
