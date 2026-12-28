@@ -2,7 +2,7 @@
 import type { Group } from '@anncur/api-client';
 import { computed, reactive, ref, watch } from 'vue';
 import { definePageMeta, navigateTo, useRoute } from '#imports';
-import { SEARCH_FLAGS } from '../../annotations/search';
+import { SEARCH_FLAGS, toInstant, toLocalInput } from '../../annotations/search';
 import { useApi } from '../../api/client';
 import AnnotationList from '../../components/AnnotationList.vue';
 import BulkActions from '../../components/BulkActions.vue';
@@ -71,6 +71,14 @@ const form = reactive<Record<Filter | 'sort' | 'order', string> & Record<Flag, b
   tagIgnoreCase: false,
   tagSubstring: false,
 });
+/** Filters whose controls show local time; the query string and the API hold instants. */
+const TIMES = ['since', 'until'] as const;
+/**
+ * The instant each time filter came with and the local time its control shows for it.
+ * A control left alone sends its instant back unchanged: local time is shown to the
+ * minute, and in the hour the clocks go back it names two instants.
+ */
+const shownTimes: Partial<Record<(typeof TIMES)[number], { instant: string; local: string }>> = {};
 /** Filters that start out folded away under "Other search options". */
 const OTHER_FILTERS = ['uri', 'purpose', 'profile', 'state', 'parent', 'since', 'until'] as const;
 const showOther = ref(false);
@@ -79,6 +87,10 @@ watch(
   query,
   (q) => {
     for (const key of FILTERS) form[key] = q[key] ?? '';
+    for (const key of TIMES) {
+      form[key] = toLocalInput(form[key]);
+      shownTimes[key] = { instant: q[key] ?? '', local: form[key] };
+    }
     // A filter in effect stays in view.
     if (OTHER_FILTERS.some((key) => q[key])) showOther.value = true;
     form.sort = q['sort'] ?? 'created';
@@ -92,6 +104,12 @@ watch(
 function submit(): void {
   const next: Record<string, string> = {};
   for (const key of FILTERS) if (form[key].trim()) next[key] = form[key].trim();
+  for (const key of TIMES) {
+    const value = next[key];
+    if (!value) continue;
+    const shown = shownTimes[key];
+    next[key] = shown?.local === value ? shown.instant : toInstant(value);
+  }
   if (form.sort !== 'created') next['sort'] = form.sort;
   if (form.order !== 'desc') next['order'] = form.order;
   for (const key of SEARCH_FLAGS) if (form[key]) next[key] = 'true';
