@@ -31,7 +31,7 @@ import { outputSchema } from '@anncur/extract';
 import { linkFieldsOf, summarizeIndividuals, type BodyProfile } from '@anncur/model';
 import { articleFromBioc, fetchBioc, type Article } from './bioc.ts';
 import { checkDraft, type Draft } from './draft.ts';
-import { articleFromHtml } from './html.ts';
+import { articleFromHtml, decodeHtml } from './html.ts';
 import { articleFromPdf } from './pdf.ts';
 import {
   loadProfiles,
@@ -106,7 +106,7 @@ async function oneArticle(pmcid?: string): Promise<{ article: Article; raw: unkn
     return { article: await articleFromPdf(data, values.url), raw: undefined };
   }
   if (values.html) {
-    const html = await readFile(values.html, 'utf8');
+    const html = decodeHtml(await readFile(values.html));
     return { article: articleFromHtml(html, values.url), raw: undefined };
   }
   const file = values.bioc[0];
