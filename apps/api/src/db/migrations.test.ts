@@ -156,6 +156,36 @@ describe.skipIf(!adminUrl)('migrations', () => {
           [PUBLIC_PRINCIPAL_ID],
         );
         expect(hit.rows.map((r: { id: string }) => r.id)).toEqual([ann.id]);
+
+        // A structured body is indexed by its strings (0027), up to the
+        // length a textual body may have.
+        await client.query(
+          `insert into bodies (annotation_id, position, body) values ($1, 1, $2)`,
+          [
+            ann.id,
+            JSON.stringify({
+              type: 'StructuredBody',
+              profile: 'https://example.org/profile/1',
+              value: {
+                link: 'https://example.org/linked',
+                nested: [{ label: 'Seizure' }, 'early '.repeat(20_000), 'beyond'],
+                count: 7,
+              },
+            }),
+          ],
+        );
+        const matches = async (word: string) =>
+          (
+            await client.query(
+              `select 1 from bodies where position = 1 and text_search @@ plainto_tsquery('english', $1)`,
+              [word],
+            )
+          ).rowCount;
+        expect(await matches('seizures')).toBe(1);
+        expect(await matches('early')).toBe(1);
+        expect(await matches('beyond')).toBe(0);
+        expect(await matches('example.org')).toBe(0);
+        expect(await matches('linked')).toBe(0);
         await expect(
           client.query(
             `insert into targets (annotation_id, position, source, anchoring_state) values ($1, 1, 'x', 'repaired')`,
