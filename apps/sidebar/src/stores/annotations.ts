@@ -248,11 +248,17 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     registeredDocuments.add(doc.uri);
   }
 
-  async function create(input: AnnotationInput, uri?: string): Promise<Versioned> {
+  /** Creates an annotation of the document `uri`, which the reader may have left since writing it. */
+  async function create(
+    input: AnnotationInput,
+    uri: string | undefined = documentUri.value,
+  ): Promise<Versioned> {
     const started = session;
     const result = await useApi().POST('/annotations/', { body: input });
     const annotation = unwrap(result);
-    if (started === session) upsert(annotation, uri ?? documentUri.value);
+    if (started === session && uri !== undefined && documentUris.value.includes(uri)) {
+      upsert(annotation, uri);
+    }
     return { annotation, etag: result.response.headers.get('etag') ?? undefined };
   }
 
@@ -380,7 +386,8 @@ export const useAnnotationsStore = defineStore('annotations', () => {
       const problem = toProblem(err);
       throw new ApiError({ ...problem, title: `Saved, but not shared: ${problem.title}` });
     }
-    if (started === session) await fetch(iri);
+    // Not one of a page the reader has left (`create`): reading it again would put it in the list.
+    if (started === session && items.value.has(iri)) await fetch(iri);
   }
 
   async function aclOf(iri: string): Promise<AclEntry[]> {
