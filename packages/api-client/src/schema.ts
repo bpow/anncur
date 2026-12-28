@@ -746,7 +746,7 @@ export interface paths {
         };
         /**
          * Find principals to share with
-         * @description Users and groups the caller may grant permissions to, plus the `public` and `authenticated` pseudo-principals. Backs the sharing controls in the sidebar.
+         * @description Users and groups the caller may grant permissions to, plus the `public` and `authenticated` pseudo-principals. Backs the sharing controls in the sidebar. When more match than `limit`, users and groups share the answer, so neither hides the other.
          */
         get: operations["searchPrincipals"];
         put?: never;
