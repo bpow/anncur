@@ -16,7 +16,10 @@ pnpm --filter @anncur/api migrate
 just dev                             # API, sidebar, PDF viewer and site on one origin (:3001)
 ```
 
-- `pnpm check` — everything CI's main job runs: typecheck, lint, prettier, tests, license check, OpenAPI lint, generated-client drift check.
+- `pnpm check` — everything CI's main job runs: typecheck, lint, prettier, tests, license check, OpenAPI lint, generated-client drift check. Run it before pushing, not after every edit.
+- While iterating, run only the tests in reach: a single file, `pnpm vitest` to watch, or `pnpm vitest run --changed` for uncommitted changes.
+- `pnpm check:fast` — the static checks in parallel, then all tests; a good check before a commit. It omits the client drift check, and its lint is cached: linting is type-aware, so the cache can miss an error that a type change causes in an unedited file. `pnpm lint` and `pnpm check` are uncached.
+- Don't run the tests alongside other checks: under that load the database suites time out.
 - `pnpm test` — vitest across the workspace (projects: `node`, plus `apps/sidebar` and `apps/web` with happy-dom).
 - Single test file: `pnpm vitest run apps/api/src/routes/search.test.ts`; single test: add `-t "name"`. Single project: `pnpm vitest run --project node`.
 - Server suites (`apps/api/src/**/*.test.ts` using `src/test/harness.ts`) need `DATABASE_URL`; each creates and drops a scratch database. **Without `DATABASE_URL` they skip silently** — a green run without it does not cover the server.
