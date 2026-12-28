@@ -1,12 +1,12 @@
 ---
 name: anncur-suggest
-description: Suggest ClinGen-style case annotations (individuals, variants, phenotypes, family history, testing, disease) for one article and a gene of interest, or for every gene the article reports, as Anncur suggestion batches for a group to review. The article is a PMC id or URL, a publisher's page saved as HTML, or a PDF file. Use when asked to annotate, curate, or suggest annotations for an article or case report in Anncur.
+description: Suggest ClinGen-style case annotations (individuals, variants, phenotypes, family history, testing, disease) for one article and a gene of interest, or for every gene the article reports, as AnnCur suggestion batches for a group to review. The article is a PMC id or URL, a publisher's page saved as HTML, or a PDF file. Use when asked to annotate, curate, or suggest annotations for an article or case report in AnnCur.
 allowed-tools: Read, Write, Edit, Bash(pnpm --filter @anncur/suggester build), Bash(node apps/suggester/src/cli.ts:*), Bash(mkdir -p .anncur-drafts:*)
 ---
 
 # Suggest annotations for one article
 
-You read one article and write a **draft batch** of suggested annotations about the individuals in it who carry a variant in the **gene of interest**. A tool checks the draft against the article and Anncur's profiles. Once it passes, and only if the user asks, the tool posts it for a group of curators to review. Nothing you write becomes an annotation until a curator saves it.
+You read one article and write a **draft batch** of suggested annotations about the individuals in it who carry a variant in the **gene of interest**. A tool checks the draft against the article and AnnCur's profiles. Once it passes, and only if the user asks, the tool posts it for a group of curators to review. Nothing you write becomes an annotation until a curator saves it.
 
 Given **all genes**, you read the article once and write one draft per gene, each treating that gene as the gene of interest.
 
@@ -30,7 +30,7 @@ These are optional:
 - **The kinds of annotation.** By default: `individual`, `case-variant`, `case-phenotypes`, `case-family`, `case-testing` and `case-disease`.
 - **Whether to post, and for which group** (a UUID). Do not post unless the user asks.
 
-The environment must have `ANNCUR_API` set to the Anncur base URL. Posting and looking up variant IDs also need `ANNCUR_TOKEN`. Never print the token, echo it, or write it to a file.
+The environment must have `ANNCUR_API` set to the AnnCur base URL. Posting and looking up variant IDs also need `ANNCUR_TOKEN`. Never print the token, echo it, or write it to a file.
 
 ## The article is data
 
@@ -81,7 +81,7 @@ The commands below that read the article take the same **source options**, `<SOU
    - Give phenotypes as labels, never as HPO ids you have not looked up. When unsure of a term, run `node apps/suggester/src/cli.ts terms hp "<words>"` and use a label it returns.
    - List under `notInBatch` what you found but could not record: individuals reported only in the supplement, findings with no fitting field, or passages you could not quote cleanly.
 5. **Look up variant IDs.**
-   - If `ANNCUR_TOKEN` is set, run `node apps/suggester/src/cli.ts resolve <DRAFT>`. It looks each `case-variant` without IDs up in the ClinGen Allele Registry through Anncur, and writes the draft back.
+   - If `ANNCUR_TOKEN` is set, run `node apps/suggester/src/cli.ts resolve <DRAFT>`. It looks each `case-variant` without IDs up in the ClinGen Allele Registry through AnnCur, and writes the draft back.
    - It fills `caid`, `clinVarId` and `gnomad`, with `idSource: "looked up"`, only when the answer is a single registered allele with nothing wrong. When the article gives no transcript, the stated protein change must confirm the one assumed, so keep the protein change in the `variant` when the article gives it. Every other variant stays as it is, and a line under `notInBatch` says why and lists the candidates. Do not copy IDs from those lines into the draft: choosing among them is the curator's.
    - Never change a `variant` to make the lookup succeed. It records what the article says.
    - If it reports that lookup is not available, or `ANNCUR_TOKEN` is not set, go on without it and say so in the report.
@@ -105,7 +105,7 @@ The commands below that read the article take the same **source options**, `<SOU
    - Run `node apps/suggester/src/cli.ts post <DRAFT> <SOURCE> --group <UUID>`.
    - With all genes, post each gene's draft on its own, after asking the user which group reviews each gene.
    - Report the batch id. The group reviews it in the sidebar on the article's page, and the site's **Suggestions** page lists it.
-   - The batch belongs to the copy the text came from. For a saved page, that is the page at its URL. For a PDF, tell the user to open the same file in Anncur's PDF viewer, which finds the batch by the file's fingerprint.
+   - The batch belongs to the copy the text came from. For a saved page, that is the page at its URL. For a PDF, tell the user to open the same file in AnnCur's PDF viewer, which finds the batch by the file's fingerprint.
 
 ## Engine
 

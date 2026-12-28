@@ -25,7 +25,7 @@ onMounted(() => {
 
 <template>
   <section class="max-w-3xl [&_p]:my-3">
-    <h1>Anncur</h1>
+    <h1>AnnCur</h1>
     <p>
       Annotate web pages and PDFs, share what you write, and work in groups. Everything here goes
       through the public API with your own login.

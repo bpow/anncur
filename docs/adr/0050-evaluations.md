@@ -49,7 +49,7 @@ Performance did not decide this. Counting evaluations stored as annotations is a
 
 - Who sees and who may make evaluations changes with the annotation's sharing, with nothing to keep in step.
 - No existing reader of annotations changes. Search, summaries and export do not see evaluations unless they ask for them.
-- Evaluations are an Anncur extension. A client that speaks only the Web Annotation Protocol does not see them. An export could later write them as `assessing` annotations, which the shape maps onto directly.
+- Evaluations are an AnnCur extension. A client that speaks only the Web Annotation Protocol does not see them. An export could later write them as `assessing` annotations, which the shape maps onto directly.
 - The version increments on every update, so any edit makes earlier evaluations stale: fixing a typo or adding a tag as much as changing a variant. A transfer is the exception, since it changes whose the annotation is and not what it says. An evaluator renews theirs by submitting it again. If that proves too coarse, staleness needs a notion of which edits matter, and that is a new decision.
 - Sharing changes do not increment the version, so they never make an evaluation stale.
 - A person who loses `read` on an annotation keeps their evaluation, which those who can still read it go on seeing, and can no longer change or withdraw it.

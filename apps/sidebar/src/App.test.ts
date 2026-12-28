@@ -43,7 +43,7 @@ describe('App', () => {
     await useAuthStore().init();
     const wrapper = mount(App);
     await flushPromises();
-    expect(wrapper.find('h1').text()).toBe('Anncur');
+    expect(wrapper.find('h1').text()).toBe('AnnCur');
     expect(wrapper.findAll('header button').some((b) => b.text() === 'Log in')).toBe(true);
     expect(wrapper.text()).toContain('Log in to annotate');
     expect(wrapper.text()).toContain('No annotations on this document yet');

@@ -1,5 +1,5 @@
 /**
- * Fills the IDs of a draft's items through Anncur's lookups (ADR 0039), such
+ * Fills the IDs of a draft's items through AnnCur's lookups (ADR 0039), such
  * as a case variant's Allele Registry, ClinVar and gnomAD IDs. It fills only a
  * candidate the resolver marks `autoFill`, which leaves no choice to make.
  * Everything else is reported, and listed under `notInBatch` for the curator,
