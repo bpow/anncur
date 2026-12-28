@@ -23,7 +23,7 @@ In Chrome and other Chromium browsers, the AnnCur extension does the same job wi
 3. **Select text** in the page. The sidebar shows the selected text and an **Annotate selection** button. Press it, write your comment (Markdown, as on GitHub: `**bold**`, `_italic_`, `` `code` ``, lists, `- [ ]` task lists, tables, `~~strikethrough~~` and links; web addresses become links by themselves, and HTML and images show as text), add tags (type one and press Enter), optionally pick a **Structured data** form and fill it in, and **Post**. What you are writing stays with that passage while you click, copy or select elsewhere in the page; to move it to other text, select that text and press **Use new selection**.
 4. **New page note** writes an annotation about the page as a whole, without a selection.
 5. **Find an annotation in the page**: click its quoted text in the sidebar and the page scrolls to the highlight. Hover a card and its highlight is emphasised; click a highlight in the page and the sidebar scrolls to its card.
-6. **Reply**, **Edit**, **Share** and **Delete** are the icon buttons under each card you have the right to (hover one for its name). Edits keep the original selection; if someone changed the annotation since you opened it, the sidebar tells you and offers to load the latest version first.
+6. **Reply**, **Edit**, **Share** and **Delete** are the icon buttons under each card you have the right to (hover one for its name). Edits keep the original selection; if someone changed the annotation since you opened it, the sidebar tells you and offers to load the latest version first. To bring a deleted annotation back, tick **Deleted annotations** on the site's **Annotations** page, search, select it and press **Restore**.
 
 7. **Arrange the sidebar**: the tab on its edge hides and shows it, and stays on the page while it is hidden; drag the sidebar's edge (or focus it and use the arrow keys) to make it wider or narrower. The buttons next to the AnnCur title hide or show the highlights in the page, make the annotations' text smaller or larger, and choose light or dark colours; the text size and colours are remembered.
 
@@ -71,7 +71,7 @@ Where the administrator has set up a language model, the sidebar can read the pa
 2. The form says where the document's text will be sent. The administrator chooses these servers; on some installations the only choice is a model on your own computer, and the text never leaves it.
 3. Press **Suggest**. A long document is read in parts, one kind after another; **Stop** ends the run, and then nothing is saved.
 4. The suggestions appear in a box of their own, under the name of the model, and are highlighted in the page with a dashed blue underline. Anyone in the group sees them there when they open the page, and so do suggestions that programs post for the group (an administrator sets those up).
-5. For each suggestion, check the passage and the values. Then use **Review and save** to edit and save it as your annotation, or **Reject**. Phenotypes the ontology lookup did not match are listed so that you can pick the right term. A saved suggestion starts out readable by the group; change that in the form before saving. **Discard all** throws away the rest of a box.
+5. For each suggestion, check the passage and the values. Then use **Review and save** to edit and save it as your annotation, **Accept as-is** to save it unchanged, or **Reject**. Phenotypes the ontology lookup did not match are listed so that you can pick the right term. A saved suggestion starts out readable by the group; change that in the form before saving. **Discard all** deletes the whole box for everyone in the group, after asking; annotations already saved from it stay.
 
 The site's **Suggestions** page lists, for each of your groups, the documents with suggestions still to review. Open a document there, with the sidebar or the extension, to review it.
 
@@ -93,7 +93,7 @@ Suggestions work the same way, in one run: tick **Individual** with the fact kin
 When you review, each suggested individual heads its facts:
 
 - **Save with its … suggestions** saves the individual and the facts under it in one go.
-- **Same as** says that the individual is one already saved on the page, such as II-1 from an earlier run. The facts then link to that annotation.
+- **Same as** says that the individual is one already saved on the page, such as II-1 from an earlier run. Choose the annotation and press **Use that one**; the facts then link to it.
 - **Reject** on an individual also rejects the facts that were only about them.
 
 Saving a fact on its own also saves the pending individuals named in the reviewed form, including any you chose while editing.

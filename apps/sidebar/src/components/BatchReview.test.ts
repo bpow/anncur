@@ -81,6 +81,9 @@ beforeEach(async () => {
       const listed = batch.counts.pending ? [batch] : [];
       return json({ total: listed.length, items: listed });
     }
+    if (path === `/x/suggestion-batches/${BATCH}` && method === 'DELETE') {
+      return new Response(null, { status: 204 });
+    }
     if (path === `/x/suggestion-batches/${BATCH}`) return json(batch);
     if (path === `/x/suggestion-batches/${BATCH}/accept`) {
       const items = (body as { items: { id: string; existing?: string }[] }).items;
@@ -298,7 +301,7 @@ describe('BatchReview', () => {
     expect(items.map((i) => i.id)).toEqual(['_:f1']);
   });
 
-  it('takes an individual as one already on the page', async () => {
+  it('takes an individual as one already on the page, once that is confirmed', async () => {
     const saved = `${BASE}99`;
     useAnnotationsStore().upsert(
       {
@@ -311,13 +314,51 @@ describe('BatchReview', () => {
     );
     const wrapper = mountReview();
     await flushPromises();
-    await wrapper
+    const select = wrapper
       .findAll('select')
-      .find((s) => s.text().includes('an annotation on this page'))!
-      .setValue(saved);
+      .find((s) => s.text().includes('an annotation on this page'))!;
+    const use = wrapper.findAll('button').find((b) => b.text() === 'Use that one')!;
+    const accepts = () => api.calls.filter((c) => c.url.pathname.endsWith('/accept'));
+    expect(use.attributes('disabled')).toBeDefined();
+
+    // Going through the options, as the arrow keys do, decides nothing.
+    await select.setValue(saved);
+    await select.setValue('');
     await flushPromises();
-    const accept = api.calls.find((c) => c.url.pathname.endsWith('/accept'));
-    expect(accept?.body).toEqual({ items: [{ id: '_:i1', existing: saved }] });
+    expect(accepts()).toEqual([]);
+    expect(use.attributes('disabled')).toBeDefined();
+
+    await select.setValue(saved);
+    await use.trigger('click');
+    await flushPromises();
+    expect(accepts().map((c) => c.body)).toEqual([{ items: [{ id: '_:i1', existing: saved }] }]);
+  });
+
+  it('asks before discarding a batch', async () => {
+    const wrapper = mountReview();
+    await flushPromises();
+    const discard = () => wrapper.findAll('button').find((b) => b.text() === 'Discard all')!;
+    const answer = async (name: string) => {
+      const dialog = document.querySelector('[role="alertdialog"]')!;
+      expect(dialog.textContent).toContain('2 suggestions');
+      [...dialog.querySelectorAll('button')].find((b) => b.textContent?.trim() === name)!.click();
+      await flushPromises();
+    };
+    const deletes = () => api.calls.filter((c) => c.method === 'DELETE');
+
+    await discard().trigger('click');
+    await flushPromises();
+    expect(deletes()).toEqual([]);
+    await answer('Cancel');
+    expect(deletes()).toEqual([]);
+    expect(wrapper.find('section[aria-label^="Suggestions from"]').exists()).toBe(true);
+
+    await discard().trigger('click');
+    await flushPromises();
+    await answer('Discard');
+    expect(deletes()).toHaveLength(1);
+    expect(wrapper.find('section[aria-label^="Suggestions from"]').exists()).toBe(false);
+    wrapper.unmount();
   });
 
   it.each(['sharing', 'loading'])(

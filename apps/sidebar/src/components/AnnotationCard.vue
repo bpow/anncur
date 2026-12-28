@@ -377,7 +377,7 @@ async function repair(): Promise<void> {
       <ConfirmDialog
         v-if="can(annotation, 'delete')"
         title="Delete this annotation?"
-        description="This cannot be undone."
+        description="You can restore it later on the AnnCur site: search for deleted annotations under Annotations."
         action="Delete"
         @confirm="remove"
       >

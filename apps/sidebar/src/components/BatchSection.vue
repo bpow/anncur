@@ -11,6 +11,7 @@ import { draftOf, useBatchesStore, type ReviewItem } from '../stores/batches';
 import { useProfilesStore } from '../stores/profiles';
 import { formatTime } from '../util/time';
 import BatchItemCard from './BatchItemCard.vue';
+import ConfirmDialog from '@anncur/ui/ConfirmDialog.vue';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const props = defineProps<{ batch: SuggestionBatch; documentUri: string }>();
@@ -70,6 +71,11 @@ function sameAs(head: ReviewItem) {
   });
 }
 
+/** The saved annotation picked for each head item, by its key; nothing is accepted until confirmed. */
+const picked = ref<Record<string, string>>({});
+const pickedFor = (head: ReviewItem) =>
+  sameAs(head).find((c) => c.id === picked.value[head.key])?.id;
+
 async function run(work: () => Promise<void>): Promise<void> {
   busy.value = true;
   try {
@@ -91,8 +97,10 @@ const saveGroup = (head: ReviewItem, members: ReviewItem[]) =>
     ]),
   );
 
-const useExisting = (head: ReviewItem, iri: string) =>
-  run(() => batches.accept(guest, [{ item: head, existing: iri }]));
+async function useExisting(head: ReviewItem): Promise<void> {
+  const existing = pickedFor(head);
+  if (existing) await run(() => batches.accept(guest, [{ item: head, existing }]));
+}
 
 const discard = () => run(() => batches.discardBatch(guest, props.batch, props.documentUri));
 </script>
@@ -106,9 +114,16 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
       <strong>{{ batch.engine.nickname ?? batch.engine.name }}</strong>
       <span class="text-muted">for {{ batch.groupName }}, {{ formatTime(batch.created) }}</span>
       <span class="text-muted">· {{ batch.counts.pending }} to review</span>
-      <button type="button" class="link link-primary ml-auto" :disabled="busy" @click="discard">
-        Discard all
-      </button>
+      <ConfirmDialog
+        title="Discard these suggestions?"
+        :description="`${batch.counts.pending} suggestion${batch.counts.pending === 1 ? '' : 's'} still to review will be deleted for everyone in ${batch.groupName}. This cannot be undone. Annotations already saved from them stay.`"
+        action="Discard"
+        @confirm="discard"
+      >
+        <button type="button" class="link link-primary ml-auto" :disabled="busy">
+          Discard all
+        </button>
+      </ConfirmDialog>
     </header>
     <ProblemAlert :problem="problem" />
     <template v-for="(group, g) in groups" :key="group.head?.key ?? `rest-${g}`">
@@ -131,19 +146,30 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
                 group.members.length > 1 ? 's' : ''
               }}
             </button>
-            <label v-if="sameAs(group.head).length" class="flex items-center gap-1 text-[0.9em]">
-              Same as
-              <select
-                class="select select-sm w-auto"
-                :disabled="busy"
-                @change="useExisting(group.head, ($event.target as HTMLSelectElement).value)"
+            <template v-if="sameAs(group.head).length">
+              <label class="flex items-center gap-1 text-[0.9em]">
+                Same as
+                <select
+                  class="select select-sm w-auto"
+                  :value="pickedFor(group.head) ?? ''"
+                  :disabled="busy"
+                  @change="picked[group.head.key] = ($event.target as HTMLSelectElement).value"
+                >
+                  <option value="">an annotation on this page…</option>
+                  <option v-for="c in sameAs(group.head)" :key="c.id" :value="c.id">
+                    {{ c.label }}
+                  </option>
+                </select>
+              </label>
+              <button
+                class="btn btn-sm"
+                type="button"
+                :disabled="busy || !pickedFor(group.head)"
+                @click="useExisting(group.head)"
               >
-                <option value="">an annotation on this page…</option>
-                <option v-for="c in sameAs(group.head)" :key="c.id" :value="c.id">
-                  {{ c.label }}
-                </option>
-              </select>
-            </label>
+                Use that one
+              </button>
+            </template>
           </div>
         </BatchItemCard>
         <ul class="members m-0 ml-4 p-0">
