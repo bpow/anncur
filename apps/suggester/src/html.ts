@@ -11,13 +11,23 @@ import { blockStarts, createDomAdapter, extractText, type DomLikeNode } from '@a
 import { Window } from 'happy-dom';
 import { articleIdOf, type Article, type Passage } from './bioc.ts';
 
+function openWindow(url?: string): Window {
+  const window = new Window(url ? { url } : {});
+  // happy-dom fetches `<link rel="preload" as="fetch">` with no setting against it, and an
+  // address it cannot parse is an unhandled rejection, which ends the process.
+  Object.defineProperty(window.HTMLLinkElement.prototype, 'as', { get: () => '' });
+  return window;
+}
+
 export function articleFromHtml(html: string, url?: string): Article {
-  const probe = new Window().document;
-  probe.write(html);
-  const canonical = probe.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? undefined;
+  const probe = openWindow();
+  probe.document.write(html);
+  const canonical =
+    probe.document.querySelector('link[rel="canonical"]')?.getAttribute('href') ?? undefined;
+  probe.close();
   const href = url ?? canonical;
   if (!href) throw new Error('give the page its URL with --url: it names no canonical link');
-  const window = new Window({ url: href });
+  const window = openWindow(href);
   const document = window.document;
   document.write(html);
   const root = document.body as unknown as DomLikeNode;
