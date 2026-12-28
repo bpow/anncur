@@ -80,11 +80,19 @@ export function termResolver(api: ApiClient): ResolveTerms {
   };
 }
 
-/** What a rerun with the same kinds replaces: the pending items of the last run (ADR 0037). */
-export function rerunKey(profiles: readonly BodyProfile[]): string {
-  const iris = profiles
-    .map((p) => p.iri)
-    .sort()
-    .join('\n');
-  return `kinds-${createHash('sha256').update(iris).digest('hex').slice(0, 16)}`;
+/**
+ * What a rerun with the same kinds replaces: the pending items of the last
+ * run (ADR 0037). With a gene of interest, only those of a run for that gene:
+ * an article's genes are drafted one by one, and each keeps its suggestions.
+ */
+export function rerunKey(profiles: readonly BodyProfile[], gene?: string): string {
+  const digest = (text: string) => createHash('sha256').update(text).digest('hex').slice(0, 16);
+  const kinds = digest(
+    profiles
+      .map((p) => p.iri)
+      .sort()
+      .join('\n'),
+  );
+  const symbol = gene?.trim().toUpperCase();
+  return symbol ? `kinds-${kinds}-gene-${digest(symbol)}` : `kinds-${kinds}`;
 }

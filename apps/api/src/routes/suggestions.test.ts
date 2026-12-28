@@ -267,12 +267,14 @@ describe.skipIf(!databaseUrl)('suggestion batches', () => {
     ]);
     expect(accepted.statusCode).toBe(200);
     const unrelated = await batchOf(alice, [individual('_:i1', 'II-1')]);
+    const otherKey = await batchOf(alice, [individual('_:i1', 'II-1')], { key: 'run-2' });
 
     const second = await batchOf(alice, [individual('_:i1', 'II-1')], key);
     const get = (id: string) =>
       ctx.as(carol, { method: 'GET', url: `/x/suggestion-batches/${id}` });
     expect(status((await get(first.id)).json<Batch>())).toEqual({ '_:i1': 'accepted' });
     expect((await get(unrelated.id)).json<Batch>().counts.pending).toBe(1);
+    expect((await get(otherKey.id)).json<Batch>().counts.pending).toBe(1);
     expect((await get(second.id)).json<Batch>().counts.pending).toBe(1);
 
     // A run with nothing decided goes altogether.
