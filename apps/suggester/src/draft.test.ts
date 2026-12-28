@@ -13,6 +13,7 @@ import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import { articleFromBioc } from './bioc.ts';
 import { checkDraft, type Draft, type DraftItem } from './draft.ts';
+import { rerunKey } from './profiles.ts';
 
 const article = articleFromBioc(
   JSON.parse(readFileSync(new URL('../test/PMC0000001.json', import.meta.url), 'utf8')) as unknown,
@@ -30,11 +31,11 @@ const terms: ResolveTerms = (_ontology, labels) =>
         .map((l) => [l, { id: 'HP:0001279', label: 'Syncope' }]),
     ),
   );
-const check = (items: DraftItem[]) =>
+const check = (items: DraftItem[], gene: string | undefined = 'MYH7') =>
   checkDraft(
     {
       article: 'PMC0000001',
-      gene: 'MYH7',
+      ...(gene ? { gene } : {}),
       engine: { model: 'claude-opus-5-5', skill: 'anncur-suggest', version: '1' },
       items,
     } satisfies Draft,
@@ -90,6 +91,15 @@ describe('checkDraft', () => {
       ],
     });
     expect(result.batch?.items[1]?.selector).toHaveProperty('prefix');
+  });
+
+  it("replaces only an earlier draft for the same gene, not another gene's", async () => {
+    const keyFor = async (gene?: string) => (await check([individual], gene)).batch?.key;
+    const key = await keyFor('MYH7');
+    expect(await keyFor(' myh7 ')).toBe(key);
+    expect(await keyFor('TNNT2')).not.toBe(key);
+    expect(await keyFor('')).toBe(rerunKey([individualProfile]));
+    expect(rerunKey([individualProfile])).not.toBe(key);
   });
 
   it('says item by item what has to change', async () => {

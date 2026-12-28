@@ -14,7 +14,7 @@
 }
 ```
 
-- **`gene`** is the draft's gene of interest, as an HGNC symbol. The `resolve` step uses it for any `case-variant` without a `geneName`.
+- **`gene`** is the draft's gene of interest, as an HGNC symbol. The `resolve` step uses it for any `case-variant` without a `geneName`. Always give it: a posted draft replaces the unreviewed suggestions of an earlier one for the same gene and kinds, and drafts without a gene replace each other.
 - **`id`** is the item's local id: `_:` followed by letters, digits, `-` or `_`. Use `_:i1`, `_:i2` … for individuals, and any other ids for facts. A fact's link field (`individuals`) lists local ids of `individual` items in the same draft.
 - **`kind`** is a kind's short name, as `kinds` prints it.
 - **`passage`** is the number of the passage the quote is from, as `text` prints it. It only helps messages point at the right place.

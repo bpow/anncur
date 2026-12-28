@@ -104,6 +104,7 @@ The commands below that read the article take the same **source options**, `<SOU
 8. **Post, if asked.**
    - Run `node apps/suggester/src/cli.ts post <DRAFT> <SOURCE> --group <UUID>`.
    - With all genes, post each gene's draft on its own, after asking the user which group reviews each gene.
+   - Posting again for the same gene, group and kinds replaces the suggestions from last time that the group has not reviewed. Other genes' suggestions stay, so check that `gene` is right in each draft.
    - Report the batch id. The group reviews it in the sidebar on the article's page, and the site's **Suggestions** page lists it.
    - The batch belongs to the copy the text came from. For a saved page, that is the page at its URL. For a PDF, tell the user to open the same file in AnnCur's PDF viewer, which finds the batch by the file's fingerprint.
 

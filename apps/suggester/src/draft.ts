@@ -48,6 +48,7 @@ export interface DraftItem {
 
 export interface Draft {
   article: string;
+  /** The gene of interest; posting again for it replaces the pending items of the last draft for it. */
   gene?: string;
   engine: { model: string; skill: string; version: string };
   items: DraftItem[];
@@ -224,7 +225,7 @@ export async function checkDraft(
         version: `${skill} ${version}`,
         nickname: `${model} / ${skill} ${version}`,
       },
-      key: rerunKey([...used.values()]),
+      key: rerunKey([...used.values()], draft.gene),
       items,
     },
   };
