@@ -35,7 +35,7 @@ pnpm --filter @anncur/guest dev
 
 serves a sample page on `127.0.0.1:5180` and the fake sidebar plus the bundle on `localhost:5181`, rebuilds on change, and prints a bookmarklet that works on any http page (an https page blocks the http bundle as mixed content). Corpus pages are at `/cases/<case>/<file>.html` on the first origin. In the fake sidebar, select text in the page and press "Annotate selection".
 
-With `-- --sidebar-origin http://localhost:3001` the guest opens the real sidebar from `pnpm --filter @anncur/sidebar dev` instead (`--sidebar-path` defaults to `/sidebar/`, where the sidebar app lives), so the whole client runs against the API and Zitadel; the repository README has the full recipe. `pnpm --filter @anncur/guest serve:corpus -- --host 127.0.0.1 --port 4180` serves the corpus and the built bundle alone, for the sidebar's bookmarklet suite.
+With `-- --sidebar-origin http://localhost:3001` the guest opens the real sidebar from `pnpm --filter @anncur/sidebar dev` instead (`--sidebar-path` defaults to `/sidebar/`, where the sidebar app lives), so the whole client runs against the API and Zitadel; `just dev` and `just guest` do all of it ([development guide](../../docs/development.md)). `pnpm --filter @anncur/guest serve:corpus -- --host 127.0.0.1 --port 4180` serves the corpus and the built bundle alone, for the sidebar's bookmarklet suite.
 
 For a deployment, build the bundle and generate the bookmarklet for where it and the sidebar are served:
 

@@ -8,7 +8,7 @@ State lives in Pinia stores (`src/stores`, `src/auth/store.ts`): the team knows 
 
 ## Running it
 
-With the compose stack up, the database migrated and the API running (see the repository README):
+With the compose stack up, the database migrated and the API running (see the [development guide](../../docs/development.md)):
 
 ```bash
 pnpm --filter @anncur/sidebar dev
@@ -16,7 +16,7 @@ pnpm --filter @anncur/sidebar dev
 
 With the management site's dev server running too (`just dev` starts both), open <http://localhost:3001/sidebar/?uri=https://example.test/sample-document> and log in as `alice` or `bob`. Run top-level like this the sidebar has no page, so it uses a development guest: the **Development guest** panel picks the document to annotate and turns typed text into a selection, so annotations can be created, edited, replied to, shared and deleted against the real API, and a second window on the same document shows them arriving live.
 
-Inside a page, the guest loads the sidebar in its iframe and the sidebar talks to it over the RPC: the document comes from the guest's report of the page, never from the URL. To try that, keep the dev server running and start the guest's dev script pointed at it (`pnpm --filter @anncur/guest dev -- --sidebar-origin http://localhost:3001`; see the repository README).
+Inside a page, the guest loads the sidebar in its iframe and the sidebar talks to it over the RPC: the document comes from the guest's report of the page, never from the URL. To try that, keep the dev server running and start the guest's dev script pointed at it (`pnpm --filter @anncur/guest dev -- --sidebar-origin http://localhost:3001`, or `just guest`; see the [development guide](../../docs/development.md)).
 
 The app lives under `/sidebar/`, the path the API serves it from in a deployment (ADR 0021), so development URLs are the deployed ones. The management site's dev server proxies `/sidebar/` to this one (`SIDEBAR_PROXY_TARGET`, default `http://localhost:5173`), alongside the API, so development has one origin as production does. This dev server also proxies `/annotations` and `/x` to the API, so the sidebar works on its own at <http://localhost:5173/sidebar/>, as the end-to-end suites use it.
 

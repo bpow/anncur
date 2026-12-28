@@ -1,116 +1,156 @@
 # AnnCur
 
-An annotation system built on the [W3C Web Annotation Data Model](https://www.w3.org/TR/annotation-model/) and [Protocol](https://www.w3.org/TR/annotation-protocol/), with structured annotation bodies, per-annotation access control, and a Hypothesis-style guest/sidebar client split. The project is named AnnCur, for annotations for curation; its packages use the `@anncur` scope.
+AnnCur (annotations for curation) lets people highlight and annotate web pages
+and PDFs, share those annotations with the people they choose, and record
+structured data along with their comments. It was built for curators who read
+the scientific literature, for example to collect the variants and phenotypes
+reported in clinical case studies.
 
-- [Analysis and architecture](docs/web-annotation-replacement.md)
-- [Project plan](docs/web-annotation-plan.md)
-- [Architecture decision records](docs/adr/README.md)
-- Specifications: [text model](docs/text-model.md), [document identity](docs/document-identity.md), [body profiles](docs/body-profiles.md), [OpenAPI document](apps/api/openapi.yaml)
-- [Contributing](CONTRIBUTING.md)
+You read an article in your own browser. A sidebar opens beside it, shows the
+annotations you are allowed to see, and lets you add your own.
 
-## Layout
+- **Works on most pages and PDFs.** Open the sidebar with a bookmark or a
+  Chromium browser extension. PDFs open in AnnCur's own viewer.
+- **Finds the text again.** When a page changes, AnnCur looks for the annotated
+  passage, and tells you if it cannot find it rather than guessing.
+- **Shares one annotation at a time.** Each annotation has its own list of
+  people and groups who may read, edit, delete or share it.
+- **Holds structured data.** An annotation can carry a filled-in form, with
+  terms from ontologies such as the Human Phenotype Ontology.
+- **Takes suggestions from language models.** A model can propose annotations.
+  Nothing becomes an annotation until a person has reviewed it.
+- **Follows open standards.** The server implements the W3C [Web Annotation
+  data model][model] and [protocol][protocol], and keeps everything in Postgres.
 
-| Path                  | Package             | Role                                                       |
-| --------------------- | ------------------- | ---------------------------------------------------------- |
-| `packages/model`      | `@anncur/model`      | Annotation types, text model, selectors, RPC message types |
-| `packages/api-client` | `@anncur/api-client` | Client generated from the OpenAPI document                 |
-| `packages/extract`    | `@anncur/extract`    | Annotation suggestions from a model behind an OpenAI-compatible endpoint ([plan](docs/extraction-plan.md)) |
-| `packages/guest`      | `@anncur/guest`      | Framework-free in-page guest, its bundle and bookmarklet   |
-| `apps/api`            | `@anncur/api`        | Fastify server                                             |
-| `apps/sidebar`        | `@anncur/sidebar`    | Vue sidebar app ([README](apps/sidebar/README.md))         |
-| `apps/pdf-viewer`     | `@anncur/pdf-viewer` | PDF.js viewer page with the guest built in ([README](apps/pdf-viewer/README.md)) |
-| `apps/extension`      | `@anncur/extension`  | Chromium extension running the guest in every frame ([README](apps/extension/README.md)) |
-| `apps/web`            | `@anncur/web`        | Nuxt management site ([README](apps/web/README.md))        |
-| `apps/suggester`      | `@anncur/suggester`  | Command-line suggester that posts batches for a group to review ([README](apps/suggester/README.md)) |
-| `deploy/`             |                     | Helm chart, and Zitadel's compose setup, provisioning and chart values |
-| `docs/`               |                     | Analysis, plan and ADRs                                    |
+[model]: https://www.w3.org/TR/annotation-model/
+[protocol]: https://www.w3.org/TR/annotation-protocol/
 
-## Suggested annotations
 
-A language model can read an article and suggest annotations, such as case individuals, their variants and phenotypes. There are three ways to run one:
+## Where to start
 
-| Way | Good for | Model | Where the article's text goes |
-| --- | --- | --- | --- |
-| **Suggest annotations…** in the sidebar | The page or PDF you have open | One the administrator has listed, often on your own computer (Ollama, LM Studio) | From your browser to that model |
-| The `anncur-suggest` skill in [Claude Code](https://code.claude.com/docs) | One article, read closely for a gene of interest | Claude, through your own Claude Code account | To Claude, through Claude Code |
-| The `apps/suggester` command | Many articles, or scheduled runs | Any server with an OpenAI-compatible API, local or hosted | To that server |
+| If you want to...                     | Read                                 |
+| ------------------------------------- | ------------------------------------ |
+| annotate, on an AnnCur you can access | [User guide][user]                   |
+| try AnnCur on your own computer       | [Try it](#try-it), below             |
+| install AnnCur for other people       | [Operator guide][operator]           |
+| work on the code                      | [Development guide][development]     |
+| write a program that uses the API     | [OpenAPI document][openapi]          |
+| find anything else                    | [All documentation](docs/README.md)  |
 
-All three save their suggestions to AnnCur as a batch for one of your groups. The group reviews them in the sidebar, and nothing becomes an annotation until someone saves it.
+[user]: docs/user-guide.md
+[operator]: docs/operator-guide.md
+[development]: docs/development.md
+[openapi]: apps/api/openapi.yaml
 
-The sidebar cannot use Claude or OpenAI directly: it sends no API key, so that keys are never held in the browser. To have Claude suggest annotations, use the skill.
 
-To set up:
+## Try it
 
-- **Sidebar:** an administrator lists the models in `EXTRACT_ENDPOINTS` ([operator guide](docs/operator-guide.md)); until then the button is not shown. The [user guide](docs/user-guide.md#3a-suggested-annotations) covers making and reviewing suggestions, and running a model on your own computer.
-- **Skill:** open a checkout of this repository in Claude Code after `pnpm install`, with `ANNCUR_API` set to your AnnCur address and `ANNCUR_TOKEN` to an access token from the site's **Me** page. Then ask, for example, "Suggest annotations for PMC1234567, gene MYH7". It drafts and checks the batch, and posts it only if you ask and name the group. The token is needed only to post and to look up variant IDs. It also takes PDFs and saved web pages.
-- **Command:** see [its README](apps/suggester/README.md) for the service account, the options and API keys for hosted models.
+You need:
 
-## Development
+- [Node](https://nodejs.org) 24 or later
+- [pnpm](https://pnpm.io) 11
+- [just](https://just.systems), a command runner
+- [podman](https://podman.io) with its compose plugin (to use docker instead,
+  see the [development guide](docs/development.md#using-docker))
 
-Requires Node 24 or later, pnpm 11, and podman (or docker) with the compose plugin.
+From a checkout of this repository:
 
 ```bash
 pnpm install
-podman compose up -d --wait
 cp .env.example .env
-pnpm --filter @anncur/api migrate
-pnpm --filter @anncur/api dev
-pnpm check
+just dev
 ```
 
-`pnpm check` runs lint, formatting, type checks, tests, the dependency license check, the OpenAPI lint and the generated-client drift check, the same as CI. With `DATABASE_URL` set (as in `.env.example`) the tests also run the server suites against a scratch database: the W3C protocol, the OpenAPI contract test over every operation, the multi-principal access-control suite, search, documents, the event stream and authentication. Without it those tests are skipped.
+`just dev` starts a database and a sign-in service in containers, sets up the
+database, builds the code and runs AnnCur. The first run takes longer, because
+it downloads the container images. When it settles, open
+<http://localhost:3001> and sign in as `alice`, password `alice`. There is a
+second user, `bob`, for trying out sharing.
 
-Other scripts:
-
-| Script                                    | Does                                                                   |
-| ----------------------------------------- | ---------------------------------------------------------------------- |
-| `pnpm --filter @anncur/api migrate`        | Applies `apps/api/migrations/*.sql` to `DATABASE_URL`                  |
-| `pnpm --filter @anncur/api dev`            | Builds and runs the API, restarting on changes to the build output     |
-| `pnpm --filter @anncur/sidebar dev`        | Runs the sidebar on port 5173 (`SIDEBAR_PORT`), proxying the API (`apps/sidebar/README.md`) |
-| `pnpm --filter @anncur/sidebar e2e`        | Playwright test of the sidebar against Zitadel and the API            |
-| `pnpm --filter @anncur/sidebar e2e:guest`  | Playwright test of the bookmarklet, guest, sidebar and PDF viewer on corpus pages, API stubbed |
-| `pnpm --filter @anncur/pdf-viewer dev`     | Runs the PDF viewer on port 5174 (`PDF_VIEWER_PORT`) (`apps/pdf-viewer/README.md`)        |
-| `pnpm --filter @anncur/extension build`    | Builds the unpacked extension into `apps/extension/dist` (`apps/extension/README.md`) |
-| `pnpm --filter @anncur/extension test:browser` | Playwright test of the built extension in Chromium against the fake sidebar |
-| `pnpm --filter @anncur/web dev`            | Runs the management site on port 3001 (`WEB_PORT`), proxying the API and the sidebar (`apps/web/README.md`) |
-| `pnpm --filter @anncur/web e2e`            | Playwright test of the management site against Zitadel and the API    |
-| `pnpm --filter @anncur/extract eval -- --endpoint URL --model NAME` | Runs the suggestion pipeline over `packages/extract/corpus` against a real model and reports recall, precision and field agreement |
-| `pnpm openapi:lint`                       | Lints `apps/api/openapi.yaml` with Redocly                             |
-| `pnpm api-client:generate`                | Regenerates `packages/api-client/src/schema.ts` from the OpenAPI document |
-| `pnpm --filter @anncur/guest bundle`       | Builds the guest bundle `packages/guest/build/guest.js`                 |
-| `pnpm --filter @anncur/guest bookmarklet -- --bundle-url URL --sidebar-origin ORIGIN` | Prints the bookmarklet for a deployed bundle and sidebar |
-| `pnpm --filter @anncur/guest dev [-- --sidebar-origin ORIGIN]` | Serves a sample page and the bundle, opens the fake or a real sidebar, prints a bookmarklet |
-| `pnpm --filter @anncur/guest test:browser` | Browser tests: text-model fixtures through the guest, RPC, hostile page |
-| `pnpm --filter @anncur/guest trial`        | Anchoring regression corpus; fails on a guessed must-not-match anchor  |
-| `pnpm load:seed -- [--annotations N ...]`  | Fills `DATABASE_URL` with load-test data at representative volumes (`docs/performance.md`) |
-| `pnpm load:run -- [--out results.json]`   | Runs the load test against that database and explains the search queries |
-| `podman build -t anncur-api -f Dockerfile .` | Builds the API image                                           |
-| `helm lint deploy/helm/anncur --set config.oidcClientId=dev` | Validates the Helm chart (see `deploy/helm/anncur/values.yaml`)   |
-
-Each development port can be moved through an environment variable or `.env` (`PORT`, `WEB_PORT`, `SIDEBAR_PORT`, `PDF_VIEWER_PORT`, `GUEST_PORT`, `GUEST_BUNDLE_PORT`, `PGPORT`, `ZITADEL_PORT`; see `.env.example`).
-
-The compose stack provides Postgres on port 5432 and Zitadel on port 8080 (issuer `http://localhost:8080`, its login UI under `/ui/v2/login`), keeping its own `zitadel` database in the same Postgres. Its `zitadel-provision` service runs `deploy/zitadel/provision.ts --dev-users` on every `up`: it creates the client and the users `alice` and `bob`, both with their username as password, and writes the generated client id to `deploy/zitadel/.bootstrap/oidc.env`. The API, the sidebar's and the site's dev servers and the end-to-end tests fall back to that file when `OIDC_ISSUER` and `OIDC_CLIENT_ID` are not set in the environment or `.env`. The Zitadel console is at <http://localhost:8080/ui/console> as `zitadel-admin@anncur-dev.localhost` / `Password1!`. All of this is for local development only; see [deploy/zitadel/README.md](deploy/zitadel/README.md).
-
-Instead of Zitadel, the API can be its own issuer (`AUTH_MODE=embedded`, [ADR 0028](docs/adr/0028-embedded-issuer.md)): only Postgres is needed. Set `AUTH_MODE`, `AUTH_SECRET` and `PUBLIC_URL=http://localhost:3001` in `.env` (see `.env.example`), run `pnpm --filter @anncur/api migrate`, create a user with `pnpm --filter @anncur/api account create --login you@example.org --admin`, and sign in at <http://localhost:3001/>. Others join by invitation (`pnpm --filter @anncur/api account invite --email them@example.org` prints the link; with `SMTP_URL` it can be mailed, and password reset is offered) or are created with `account create`. People can also apply at `/account/signup`; by default (`AUTH_SIGNUP=approval`) an administrator approves them on the Applications page, and until then they read as the public. People can also sign in with Google, GitHub or another OpenID Connect provider (`UPSTREAM_*` in `.env.example`) and link several to one account from `/me`. If someone ends up with two accounts, an operator can fold one into the other with `pnpm --filter @anncur/api account:merge --survivor <who> --loser <who>` (add `--yes` to do it; either auth mode). Sign-in attempts are throttled per login and per address.
-
-The API is configured entirely through environment variables; `.env.example` documents each one. A request with a bearer token from the configured issuer acts as that user, created on first sight with the groups in the token's `groups` claim; a request without a token acts as the `public` principal and may only read.
-
-## Status
-
-Release 1.0: Phases 0 to 6 of the [project plan](docs/web-annotation-plan.md) are complete; the plan's Phase 5 status note records how each success criterion was met and the limits that stand.
-
-- **Server** (`apps/api`): the W3C Web Annotation Protocol (one container with paging, `Prefer`, ETags and conditional requests) and the `/x/` extensions (search over document identity and full text, per-annotation ACLs enforced in SQL, body profiles, documents, server-sent events over `LISTEN/NOTIFY`, users and groups, the JSON-LD extension context), OIDC bearer-token authentication, structured logs with request ids, Prometheus metrics, liveness and readiness probes, and the static clients served from the same process (ADR 0021).
-- **Clients**: the guest in `packages/guest` anchors on the text model (ADR 0012, 0013, 0017) in HTML pages and in PDF.js text layers, draws highlights with the CSS Custom Highlight API, re-anchors after changes, and speaks the [guest/sidebar RPC protocol](docs/guest-sidebar-rpc.md), one guest per frame with the host frame relaying the others. The sidebar in `apps/sidebar` serves every frame's document, follows the event stream live, signs in through a popup when framed (ADR 0019), and passes the axe checks. The PDF viewer in `apps/pdf-viewer` opens PDFs by URL or from a file and identifies them by fingerprint. The management site in `apps/web` administers users, groups and sharing.
-- **Assurance**: the contract test over every operation, the multi-principal ACL suite, the event-stream tests, the backup and restore test, a live OIDC test against Zitadel, the text-model fixtures through the guest, the anchoring corpus gate, the bookmarklet suite (HTML, PDF, frames, hostile page, accessibility), the sidebar and site Playwright suites, both images and the chart, all in CI. The [security review](docs/security-review.md) records the findings and their fixes.
-- **Documentation**: [user guide](docs/user-guide.md), [operator guide](docs/operator-guide.md), [accessibility](docs/accessibility.md), the specifications and the ADRs.
-
-To try the bookmarklet locally, run each of these in its own terminal:
+To annotate something, leave that running and start a sample page in a second
+terminal:
 
 ```bash
-just dev
 just guest
 ```
 
-Open <http://127.0.0.1:5180/> (or a corpus page under `/cases/`), press "Load the guest" or drag the printed bookmarklet to the bookmarks bar, and log in as `alice` in the popup. For a PDF, open <http://localhost:5174/pdf/>. The local sidebar is plain http on `localhost`, so browsers embed it only from http pages on this machine (an https page blocks it as mixed content, and Chromium's local-network-access check stops pages elsewhere); other host origins also need `VITE_FRAME_ANCESTORS` to list them (`apps/sidebar/README.md`). A deployed sidebar on https has neither limit.
+Open <http://127.0.0.1:5180>, press **Load the guest**, and log in from the
+sidebar that appears. Then select some text and press **Annotate selection**.
+For a PDF, open the viewer at <http://localhost:5174/pdf/>.
 
-Open after 1.0: a manual screen-reader pass per [accessibility.md](docs/accessibility.md), a load test of the ACL-filtered search at representative volumes, and deployment to a real cluster (the chart is lint- and template-checked and the images run; no cluster was available during development).
+Press Ctrl-C in each terminal to stop, and run `just down` to stop the
+containers. Your annotations are kept for next time.
+
+This setup is for one computer only: its passwords are public, and browsers
+will not open its sidebar on most websites. The
+[operator guide](docs/operator-guide.md) covers a real installation.
+
+
+## Suggested annotations
+
+A language model can read an article and suggest annotations, such as the
+individuals in a case report with their variants and phenotypes. The
+suggestions go to one of your groups, whose members check each one and save or
+reject it. There are three ways to run a model:
+
+- **The sidebar's "Suggest annotations…" button**, for the page or PDF you have
+  open. It uses a model your administrator has listed, often one running on
+  your own computer.
+- **The `anncur-suggest` skill in Claude Code**, for reading one article
+  closely with a gene of interest in mind. It uses Claude, through your own
+  account.
+- **The `apps/suggester` command**, for many articles or scheduled runs. It
+  uses any server with an OpenAI-compatible API.
+
+[Suggested annotations](docs/suggested-annotations.md) explains how to set up
+each one, and where the article's text is sent.
+
+
+## How it fits together
+
+```text
+  the page you are reading                 AnnCur
+ +---------------------------+            +---------------------------+
+ |  article text   | sidebar |  <------>  |  API  <----->  Postgres   |
+ |  + guest script |         |            |                           |
+ +---------------------------+            |  management site          |
+                                          +---------------------------+
+```
+
+The **guest** is a small script that runs in the page. It draws the highlights
+and notices what you select. The **sidebar** is a separate application in a
+frame, where you sign in, read and write. The two are kept apart so that the
+page cannot see your login or the content of your annotations. The
+**management site** is where you search annotations and manage groups and users.
+
+The code is one TypeScript workspace:
+
+| Path                  | What it is                                         |
+| --------------------- | -------------------------------------------------- |
+| `apps/api`            | The server                                         |
+| `apps/sidebar`        | The sidebar                                        |
+| `apps/web`            | The management site                                |
+| `apps/pdf-viewer`     | The PDF viewer                                     |
+| `apps/extension`      | The browser extension                              |
+| `apps/suggester`      | The command that suggests annotations in bulk      |
+| `packages/guest`      | The guest script and the bookmarklet that loads it |
+| `packages/model`      | Shared types and rules, such as how text is found  |
+| `packages/extract`    | Turning a model's answers into suggestions         |
+| `packages/api-client` | A TypeScript client for the API                    |
+| `packages/ui`         | Components the sidebar and the site share          |
+| `deploy`              | The Helm chart, and the Zitadel sign-in service    |
+
+
+## Status
+
+The features planned for release 1.0 are complete: the server, the sidebar, the
+PDF viewer, the management site and the browser extension. A manual test with
+screen readers is still to be done; see [Accessibility](docs/accessibility.md).
+
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) describes how changes are made and reviewed,
+and the [development guide][development] how to run and test the code. The
+reasons behind the larger design choices are in the
+[decision records](docs/adr/README.md).
