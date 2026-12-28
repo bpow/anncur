@@ -27,6 +27,10 @@ export interface AppContext {
   evaluations: EvaluationStore;
   profiles: ProfileService;
   bridge: EventBridge;
+  /** Ends each open event stream; called when the server shuts down. */
+  openStreams: Set<() => void>;
+  /** The server is shutting down: a stream still opening ends at once. */
+  closing: boolean;
   metrics: Metrics;
   /** Interval between `: keepalive` comments on event streams. */
   keepaliveMs: number;

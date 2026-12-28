@@ -4,6 +4,7 @@
  * here to make that moment last. Runs against a listening server because
  * the stream never ends.
  */
+import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
@@ -86,6 +87,30 @@ describe.skipIf(!databaseUrl)('events while a stream opens', () => {
       if (data) return (JSON.parse(data[1] as string) as { id: string }).id;
     }
   }
+
+  it('ends a stream that was still opening when the server shut down', async () => {
+    const other = await createTestContext();
+    await other.app.listen({ port: 0, host: '127.0.0.1' });
+    const { port } = other.app.server.address() as AddressInfo;
+    const { reached, release } = holdLookup();
+    // Like a proxy, it keeps the connection for another request.
+    const agent = new http.Agent({ keepAlive: true });
+    const ended = new Promise<void>((resolve, reject) => {
+      http
+        .get(`http://127.0.0.1:${port}${path}`, { agent }, (res) => {
+          res.resume().on('end', resolve);
+        })
+        .on('error', reject);
+    });
+    await reached;
+    const closing = other.close();
+    // Long enough for the streams there are to have been ended.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    await ended;
+    await closing;
+    agent.destroy();
+  });
 
   it('replays the annotation that made the document while the stream was opening', async () => {
     await expect.poll(searchPosition, { timeout: 5000 }).toBeGreaterThanOrEqual(0);
