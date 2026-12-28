@@ -403,7 +403,7 @@ export class SuggestionStore {
         .where('annotations.deleted_at', 'is', null)
         .where('bodies.profile', '=', profile)
         .executeTakeFirst());
-    if (!found || !(await this.annotations.canRead(found.id, caller))) {
+    if (!found || !(await this.annotations.canRead(trx, found.id, caller))) {
       throw unprocessable(
         `/items/${i}/existing is not a readable annotation with a ${profile} body`,
       );
