@@ -1,6 +1,6 @@
 # Linked facts and suggestions from outside the sidebar: plan
 
-**Status:** Proposed, 2026-11-15. Part 1 revises ADR 0035 and the case facts plan ([case-facets-plan.md](case-facets-plan.md)) before they are accepted, and is implemented on `feat/case-facets-plan` (see the status note at the end). Parts 2–6 are new.
+**Status:** Implemented, apart from the anchoring metric (ADRs 0035, 0037 and 0038). The status notes at the end record what differs from the plan. Part 1 revises the case facts plan ([case-facets-plan.md](case-facets-plan.md)).
 
 The case facts work splits a case individual into small annotations, but getting them into the system takes too many steps. The curator saves individuals, then runs each fact profile separately, links each fact, and reviews everything as it arrives. Model runs are slow, and they can only run in a sidebar that is open on the document.
 

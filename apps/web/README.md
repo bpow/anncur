@@ -4,7 +4,7 @@ The management site is a [Nuxt](https://nuxt.com) application for the people who
 
 ## Running it
 
-With the compose stack up and the API running (see the [repository README](../../README.md)):
+With the compose stack up and the API running (see the [development guide](../../docs/development.md)):
 
 ```bash
 pnpm --filter @anncur/web dev
@@ -32,13 +32,17 @@ With `AUTH_MODE=embedded` (ADR 0028) the site is also the issuer's front: the de
 | -------------- | ------------ | --------------------------------------------------------------------------------------------- |
 | `/`            | anyone       | Landing page, server-rendered, with the bookmarklet to install and the PDF viewer link        |
 | `/me`          | signed in    | The caller's account, groups and a link to their annotations                                  |
-| `/users`       | admins       | Every user, searchable, with paging                                                            |
+| `/users`       | admins       | Every user, searchable, with paging; create a service account (ADR 0038)                       |
+| `/applications` | admins      | People who signed up and wait for approval, in embedded mode (ADR 0028)                        |
 | `/users/:id`   | signed in    | One user; administrators can rename them and grant or remove the administrator flag           |
 | `/groups`      | signed in    | The caller's groups (every group for administrators), create a group                          |
 | `/groups/:id`  | signed in    | Rename, describe and delete the group, manage members and roles                               |
 | `/browse`      | signed in    | Search over `/x/search` with every documented filter, paging and the total                    |
-| `/browse/:id`  | signed in    | One annotation: targets, bodies, the caller's permissions, the sharing panel for `share` holders |
+| `/browse/:id`  | signed in    | One annotation: targets, bodies, evaluations, the caller's permissions, the sharing panel for `share` holders |
+| `/suggestions` | signed in    | For each of the caller's groups, the documents with suggestions still to review (ADR 0037)    |
 | `/variants`    | signed in    | Case variants without a CAID or ClinVar ID, grouped by the variant as written: look one up in the Allele Registry and save its IDs to every annotation the caller may edit, or mark it unresolvable (ADR 0039) |
+
+In embedded mode the site also serves the issuer's own pages under `/account/`: sign in, sign up, invitation, password reset and address verification (ADR 0028).
 
 The page routes avoid `/annotations` and `/x`, which belong to the API on the shared origin.
 
@@ -53,6 +57,7 @@ app/
   api/           the injected API client and problem-details helpers
   auth/          oidc-client-ts user manager and the session store
   annotations/   reading annotations in the shapes the W3C model allows
+  variants/      grouping case variants that have no IDs
   components/    MembershipEditor, SharingPanel, AnnotationSummary, …
   composables/   useRequest / useAction (one read or write with its problem), useAuth
   middleware/    auth, admin
