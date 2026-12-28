@@ -107,7 +107,7 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'en' },
-      title: 'Anncur',
+      title: 'AnnCur',
       // The reader's colour scheme, before the first paint of the server-rendered landing page.
       script: [{ innerHTML: colorSchemeScript }],
     },

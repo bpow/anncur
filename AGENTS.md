@@ -2,7 +2,7 @@
 
 This file provides guidance to coding agents (Claude Code, Codex and others) when working with code in this repository.
 
-Anncur is a W3C Web Annotation server and client set for curation annotations: a Fastify API, a framework-free in-page guest, a Vue sidebar, a PDF viewer, a browser extension and a Nuxt management site, in one pnpm/TypeScript workspace (`@anncur/*`). `README.md` has the package table and the full script list; `docs/adr/` records why things are the way they are — read the relevant ADR before changing a design, and write a new one first if a change overturns or adds a design decision.
+AnnCur is a W3C Web Annotation server and client set for annotations for curation: a Fastify API, a framework-free in-page guest, a Vue sidebar, a PDF viewer, a browser extension and a Nuxt management site, in one pnpm/TypeScript workspace (`@anncur/*`). `README.md` has the package table and the full script list; `docs/adr/` records why things are the way they are — read the relevant ADR before changing a design, and write a new one first if a change overturns or adds a design decision.
 
 ## Commands
 

@@ -1,5 +1,5 @@
 /**
- * One article through the model and into Anncur as a suggestion batch for
+ * One article through the model and into AnnCur as a suggestion batch for
  * a group (ADR 0037), through the public API and an access token
  * (ADR 0038). The engine never reads annotations: facts link only to the
  * individuals suggested in the same batch.

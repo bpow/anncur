@@ -1,6 +1,6 @@
 # @anncur/suggester
 
-Runs a language model over articles (from PubMed Central, saved pages or PDFs), away from the sidebar, and posts what it suggests to Anncur as a suggestion batch for a group to review ([ADR 0037](../../docs/adr/0037-suggestion-batches.md)). It talks to Anncur only through the public API, with an access token ([ADR 0038](../../docs/adr/0038-access-tokens-and-service-accounts.md)). It shares the extraction pipeline with the sidebar (`@anncur/extract`), so batches come out the same either way.
+Runs a language model over articles (from PubMed Central, saved pages or PDFs), away from the sidebar, and posts what it suggests to AnnCur as a suggestion batch for a group to review ([ADR 0037](../../docs/adr/0037-suggestion-batches.md)). It talks to AnnCur only through the public API, with an access token ([ADR 0038](../../docs/adr/0038-access-tokens-and-service-accounts.md)). It shares the extraction pipeline with the sidebar (`@anncur/extract`), so batches come out the same either way.
 
 ## Setting up
 
@@ -33,12 +33,12 @@ The `anncur-suggest` skill (`.claude/skills/anncur-suggest`) has Claude Code wri
 
 | Command | Does |
 | --- | --- |
-| `text --pmcid … \| --bioc FILE \| --html FILE --url URL \| --pdf FILE [--url URL]` | The article as numbered passages, after its `id` (PMC id, else DOI, else URL or PDF fingerprint). `--html` reads an article page saved from a browser: a publisher's, or PMC's for articles PMC will not serve as text. `--pdf` reads a PDF, one scope per page as Anncur's PDF viewer renders it, so the batch's targets name their page. |
+| `text --pmcid … \| --bioc FILE \| --html FILE --url URL \| --pdf FILE [--url URL]` | The article as numbered passages, after its `id` (PMC id, else DOI, else URL or PDF fingerprint). `--html` reads an article page saved from a browser: a publisher's, or PMC's for articles PMC will not serve as text. `--pdf` reads a PDF, one scope per page as AnnCur's PDF viewer renders it, so the batch's targets name their page. |
 | `kinds [--profile …]` | The kinds of annotation and the value each takes. |
 | `terms ONTOLOGY QUERY` | Ontology terms matching the query. |
 | `check DRAFT` | The draft checked against the article and the profiles: quotes verbatim, terms resolved, values valid, links sound. |
 | `summarize DRAFT` | The whole-individual records the draft's facts add up to. |
-| `resolve DRAFT [--out FILE]` | Looks up the IDs of the draft's items through Anncur's lookups (ADR 0039), such as the Allele Registry, ClinVar and gnomAD IDs of its case variants, and writes the draft back. It fills IDs, with `idSource: "looked up"`, only from a candidate the lookup marks `autoFill`: for a variant, a single registered allele with nothing wrong, and, where no transcript or version was given, only when the article's protein change confirms the MANE Select one. For every other item it adds a line under `notInBatch` with the candidates and what the lookup found. Needs the token. |
+| `resolve DRAFT [--out FILE]` | Looks up the IDs of the draft's items through AnnCur's lookups (ADR 0039), such as the Allele Registry, ClinVar and gnomAD IDs of its case variants, and writes the draft back. It fills IDs, with `idSource: "looked up"`, only from a candidate the lookup marks `autoFill`: for a variant, a single registered allele with nothing wrong, and, where no transcript or version was given, only when the article's protein change confirms the MANE Select one. For every other item it adds a line under `notInBatch` with the candidates and what the lookup found. Needs the token. |
 | `post DRAFT --group ID` | Check, then post. |
 
 `ANNCUR_API` may stand in for `--api`.
@@ -46,5 +46,5 @@ The `anncur-suggest` skill (`.claude/skills/anncur-suggest`) has Claude Code wri
 ## What is sent
 
 - **To the model:** the article's text, and each kind's schema.
-- **To Anncur's lookups** (`resolve` only): each variant's text and gene symbol, which the API passes on to the ClinGen Allele Registry and VariantValidator.
-- **To Anncur:** the PMC and DOI URLs that identify the document, each suggestion's quote (a `TextQuoteSelector`, with no character offsets, since PMC's text does not match the curator's page offset for offset), and its value. The article's text is not sent.
+- **To AnnCur's lookups** (`resolve` only): each variant's text and gene symbol, which the API passes on to the ClinGen Allele Registry and VariantValidator.
+- **To AnnCur:** the PMC and DOI URLs that identify the document, each suggestion's quote (a `TextQuoteSelector`, with no character offsets, since PMC's text does not match the curator's page offset for offset), and its value. The article's text is not sent.

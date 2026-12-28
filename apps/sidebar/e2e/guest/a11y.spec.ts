@@ -175,7 +175,7 @@ test('the colour scheme menu is one of the display tools, and fits the sidebar',
   await dark.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'anncur-dark');
   // Tooltips open on hover and on focus: park the pointer and move focus on from the menu's button.
-  await page.getByRole('heading', { name: 'Anncur', exact: true }).hover();
+  await page.getByRole('heading', { name: 'AnnCur', exact: true }).hover();
   await page.keyboard.press('Tab');
   await expectNoViolations(page, 'the sidebar, dark over a light system');
   await page.reload();

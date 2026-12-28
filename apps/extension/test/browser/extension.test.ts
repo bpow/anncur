@@ -212,7 +212,7 @@ describe('the toolbar button', () => {
     await press(url);
     const frame = await sidebarFrame(p);
     await expect.poll(() => reported(frame)).toContain(url);
-    expect(await worker.evaluate(() => chrome.action.getTitle({}))).toBe('Anncur: off');
+    expect(await worker.evaluate(() => chrome.action.getTitle({}))).toBe('AnnCur: off');
 
     await press(url);
     await expect.poll(() => p.frames().some((f) => f.url().startsWith(sidebar.origin))).toBe(false);
@@ -414,7 +414,7 @@ describe('the options page', () => {
     await expect.poll(() => p.textContent('#status')).toMatch(/Saved/);
     expect(await worker.evaluate(() => chrome.storage.sync.get(null))).toMatchObject({
       servers: [
-        { name: 'Anncur', siteUrl: 'http://localhost:3001', sidebarUrl: '' },
+        { name: 'AnnCur', siteUrl: 'http://localhost:3001', sidebarUrl: '' },
         { name: 'Production', siteUrl: 'https://anncur.example', sidebarUrl: '' },
       ],
       activeServer: 'Production',
@@ -470,7 +470,7 @@ describe('switching servers', () => {
     });
     await expect
       .poll(() => worker.evaluate((i) => chrome.action.getTitle({ tabId: i }), id))
-      .toBe('Anncur: off (Two)');
+      .toBe('AnnCur: off (Two)');
     expect(await worker.evaluate(() => chrome.storage.sync.get('activeServer'))).toEqual({
       activeServer: 'Two',
     });

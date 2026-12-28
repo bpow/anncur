@@ -46,7 +46,7 @@ export const MAX_SERVERS = 6;
  * when this was written; saving the options asks again.
  */
 export const DEFAULT_SERVER: Server = {
-  name: 'Anncur',
+  name: 'AnnCur',
   siteUrl: 'https://anncur.apps.cloudapps.unc.edu',
   sidebarUrl: '',
   apiUrl: '',

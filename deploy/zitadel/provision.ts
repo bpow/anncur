@@ -122,13 +122,13 @@ const organizationId = user.details.resourceOwner;
 await call('zitadel.project.v2.ProjectService/CreateProject', {
   organizationId,
   projectId: PROJECT_ID,
-  name: 'Anncur',
+  name: 'AnnCur',
 });
 
 const created = await call('zitadel.application.v2.ApplicationService/CreateApplication', {
   projectId: PROJECT_ID,
   applicationId: APPLICATION_ID,
-  name: 'Anncur (sidebar and management site)',
+  name: 'AnnCur (sidebar and management site)',
   oidcConfiguration,
 });
 if (created['alreadyExists']) {

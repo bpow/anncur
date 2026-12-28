@@ -1,6 +1,6 @@
 /**
  * An article from PubMed Central's open-access BioC JSON, as the text the
- * pipeline reads and the identifiers Anncur finds its document by
+ * pipeline reads and the identifiers AnnCur finds its document by
  * (ADR 0014). Each passage is a block, as the guest reports a page's
  * paragraphs; references are left out.
  */

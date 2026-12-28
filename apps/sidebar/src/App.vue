@@ -66,7 +66,7 @@ useGuestSync(guest, store);
     <header
       class="flex flex-wrap items-center gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
     >
-      <h1 class="text-base font-semibold">Anncur</h1>
+      <h1 class="text-base font-semibold">AnnCur</h1>
       <ToolbarRoot class="flex gap-1" aria-label="Display">
         <HintTooltip :text="guest.highlightsVisible.value ? 'Hide highlights' : 'Show highlights'">
           <ToolbarButton as-child>

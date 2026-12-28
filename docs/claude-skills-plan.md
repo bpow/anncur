@@ -2,7 +2,7 @@
 
 **Status:** Proposed, 2026-11-16.
 
-Claude Code can act as a suggestion engine (ADR 0037): it reads an article, writes a suggestion batch, and posts it to Anncur for a group to review. This plan describes the skills that guide it and the tools they drive. It builds on the bulk suggester ([external-suggestions-plan.md](external-suggestions-plan.md), section 6), and on ClinGen's two documents for manual annotation with Hypothes.is, which shaped the case profiles ([body-profiles.md](body-profiles.md), section 6):
+Claude Code can act as a suggestion engine (ADR 0037): it reads an article, writes a suggestion batch, and posts it to AnnCur for a group to review. This plan describes the skills that guide it and the tools they drive. It builds on the bulk suggester ([external-suggestions-plan.md](external-suggestions-plan.md), section 6), and on ClinGen's two documents for manual annotation with Hypothes.is, which shaped the case profiles ([body-profiles.md](body-profiles.md), section 6):
 
 - the *Hypothes.is Annotation Overview* ([PDF](https://www.clinicalgenome.org/site/assets/files/5693/hypothesis_annotation_overview_v1_final.pdf));
 - the *Baseline Annotation Template Protocol Review*, January 2021 ([PDF](https://www.clinicalgenome.org/site/assets/files/5693/baseline_annotation_template_protocol_review_jan_2021.pdf)).
@@ -30,11 +30,11 @@ Claude Code can act as a suggestion engine (ADR 0037): it reads an article, writ
 From the Template Protocol Review:
 
 - **Annotate only what the authors state.** "Annotate only what is indicated by the authors."
-  - Where ClinGen fills a field with "n/a", an Anncur value leaves the field out.
+  - Where ClinGen fills a field with "n/a", an AnnCur value leaves the field out.
   - The disease assertion is the authors' ("annotate based on the assertion given by the authors").
   - Inheritance and de novo status are "based solely on the assertions of the author".
 - **Which cases count.** A case report is "an individual asserted to have a variant in the gene of interest". The skill therefore needs the gene of interest as an input, and leaves out individuals without a variant in it. Asked for all genes, it lists the genes the article reports, and once the user has chosen among them it writes one draft per gene, each with that gene as the gene of interest.
-- **One record per individual.** "Each Case report listed in an article should be curated as a separate annotation." In Anncur this is one `individual/1` per individual, with their facts linked to it (ADR 0035). A fact may name several individuals where a passage covers them all.
+- **One record per individual.** "Each Case report listed in an article should be curated as a separate annotation." In AnnCur this is one `individual/1` per individual, with their facts linked to it (ADR 0035). A fact may name several individuals where a passage covers them all.
 - **Phenotypes.** Present and absent phenotypes are kept apart: "HPOs presenting specifically in the proband" versus "HPOs that were noted not to manifest". Phenotypes without a fitting HPO term are kept as text. The CaseHPOFreeText and CaseNOTHPOFreeText fields correspond to a term-list entry with no id.
 - **Variants.**
   - HGVS nomenclature is used.
@@ -42,7 +42,7 @@ From the Template Protocol Review:
   - Variants in other genes are annotated too ("annotate all variants in the report").
   - The gnomAD value is "the highest minor allele frequency … and the link".
 - **Previous publication.** A previously published proband gets the PMID in `previouslyPublished`. A cohort that was wholly published before is recorded once, on the passage that says so.
-- **Supplementary data.** ClinGen annotates cases found only in the supplement as page notes. Anncur has no page notes, and a batch item needs a quote. Such cases are therefore listed in the summary for the curator, not posted, unless the main text mentions the individual. In that case the individual is anchored there and `supplementalData` names the file or table.
+- **Supplementary data.** ClinGen annotates cases found only in the supplement as page notes. AnnCur has no page notes, and a batch item needs a quote. Such cases are therefore listed in the summary for the curator, not posted, unless the main text mentions the individual. In that case the individual is anchored there and `supplementalData` names the file or table.
 
 From the Hypothes.is Overview:
 
@@ -51,7 +51,7 @@ From the Hypothes.is Overview:
 
 ### Mapping to the profiles
 
-| ClinGen field or tag | Anncur |
+| ClinGen field or tag | AnnCur |
 | --- | --- |
 | `Case` (label, sex, age, ethnicity) | `individual/1`: `case` |
 | `PreviouslyPublished`, `SupplementalData` | `individual/1` |
@@ -175,7 +175,7 @@ The skill asks for whichever of the article and the gene is missing.
 ## 5. Safety and privacy
 
 - **Token.** `ANNCUR_TOKEN` comes from a service account that is a suggester of the group (ADR 0038). It is read from the environment only, and the skill never prints it or writes it into files.
-- **Where the text goes.** Articles are open access. The text goes only to Claude, under the user's own Claude Code session; Anncur receives quotes and values, as from any engine. A source other than PMC needs the user to confirm that it may be sent.
+- **Where the text goes.** Articles are open access. The text goes only to Claude, under the user's own Claude Code session; AnnCur receives quotes and values, as from any engine. A source other than PMC needs the user to confirm that it may be sent.
 - **Prompt injection.** It is bounded the same way as in ADR 0032, with two further limits:
   - the allowed tools are limited;
   - `check` refuses any quote that is not in the article, and any value outside its profile.

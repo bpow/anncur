@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Suggested annotations for articles (PMC, publishers' pages, PDFs), posted for a group to
- * review in Anncur (ADR 0037, 0038). Commands:
+ * review in AnnCur (ADR 0037, 0038). Commands:
  *
  *   run    --pmcid … | --bioc FILE | --html FILE [--url URL] | --pdf FILE [--url URL]
  *          --profile … --endpoint URL --model NAME --group ID
@@ -17,7 +17,7 @@
  *   summarize DRAFT [same article options as check]
  *          the whole-individual records the draft's facts add up to (JSON)
  *   resolve DRAFT [--out FILE]
- *          fill the IDs of the draft's items, such as its variants, through Anncur's lookups,
+ *          fill the IDs of the draft's items, such as its variants, through AnnCur's lookups,
  *          writing the draft back (or to FILE) and listing what is left for a curator under notInBatch
  *   post   DRAFT --group ID [same article options as check]
  *          check, then post the batch

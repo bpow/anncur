@@ -10,7 +10,7 @@ import { expectNoViolations, signInAsAlice } from './helpers.ts';
 
 test('the landing and sign-in pages have no axe violations', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Anncur' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AnnCur' })).toBeVisible();
   await expectNoViolations(page, 'the landing page');
 });
 

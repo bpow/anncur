@@ -91,7 +91,7 @@ async function refresh(tabId: number): Promise<void> {
     await chrome.action.setIcon({ tabId, path: icons(on) });
     await chrome.action.setTitle({
       tabId,
-      title: `Anncur: ${on ? 'on' : 'off'} (${server.name})`,
+      title: `AnnCur: ${on ? 'on' : 'off'} (${server.name})`,
     });
     await chrome.action.setBadgeBackgroundColor({
       tabId,
