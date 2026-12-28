@@ -30,12 +30,13 @@ export async function migrate(
   await client.connect();
   const result: MigrationResult = { applied: [], skipped: [] };
   try {
-    await client.query(
-      'create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())',
-    );
-    // Serialise concurrent runners (several API replicas starting at once).
+    // Serialise concurrent runners (several API replicas starting at once), creating
+    // the table included: `if not exists` alone fails when two create it together.
     await client.query('select pg_advisory_lock(7245015)');
     try {
+      await client.query(
+        'create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())',
+      );
       const done = new Set(
         (await client.query<{ name: string }>('select name from schema_migrations')).rows.map(
           (r) => r.name,
