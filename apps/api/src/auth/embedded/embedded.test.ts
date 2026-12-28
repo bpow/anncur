@@ -34,7 +34,11 @@ describe('secrets and passwords', () => {
     expect(sealed).not.toContain('private');
     expect(await unseal(SECRET, sealed)).toBe('private key material');
     await expect(unseal(`${SECRET}x`, sealed)).rejects.toThrow();
-    await expect(unseal(SECRET, sealed.slice(0, -2) + 'AA')).rejects.toThrow();
+    // A fixed replacement would sometimes be what the random tag already holds.
+    const tag = sealed.lastIndexOf('.') + 1;
+    const tampered =
+      sealed.slice(0, tag) + (sealed[tag] === 'A' ? 'B' : 'A') + sealed.slice(tag + 1);
+    await expect(unseal(SECRET, tampered)).rejects.toThrow();
   });
 
   it('still opens a value sealed in the earlier format, and only with its whole tag', async () => {
