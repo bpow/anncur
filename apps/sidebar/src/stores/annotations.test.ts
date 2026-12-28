@@ -165,6 +165,24 @@ describe('sharing a new annotation', () => {
     expect(store.items.get(a.id)?.public).toBe(true);
   });
 
+  it('keeps an annotation of a page the reader has left out of the list when it is shared', async () => {
+    const EARLIER = 'https://example.org/earlier';
+    const a = { ...annotation(1), target: EARLIER };
+    const api = installFakeApi(({ method, url }) => {
+      if (url.pathname === '/x/search') return json({ total: 0, items: [] });
+      if (method === 'POST' && url.pathname === '/annotations/') return json(a, { status: 201 });
+      if (method === 'PUT' && url.pathname.endsWith('/acl')) return json([]);
+      if (method === 'GET') return json(a);
+      return undefined;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    const created = await store.create({ target: EARLIER } as never, EARLIER);
+    await store.share(created.annotation.id, [{ principal: bob, permission: 'read' }]);
+    expect(api.calls.some((c) => c.method === 'PUT' && c.url.pathname.endsWith('/acl'))).toBe(true);
+    expect([...store.items.keys()]).toEqual([]);
+  });
+
   it('says the annotation was saved when sharing fails', async () => {
     installFakeApi(() => new Response(null, { status: 403, statusText: 'Forbidden' }));
     await expect(

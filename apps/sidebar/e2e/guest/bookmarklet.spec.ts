@@ -159,6 +159,28 @@ test('a selection in the page becomes an annotation through the sidebar', async 
   await expect(sidebar.getByRole('button', { name: 'Annotate selection' })).toHaveCount(0);
 });
 
+test('a draft keeps its passage while the reader goes back to the page', async () => {
+  await selectText(page, 'Two members supported it');
+  await sidebar.getByRole('button', { name: 'Annotate selection' }).click();
+  const comment = sidebar.getByLabel('Comment');
+  await comment.fill('Written before copying');
+
+  await page.evaluate(() => document.getSelection()?.removeAllRanges());
+  await selectText(page, PUBLIC_QUOTE);
+  await expect(sidebar.getByRole('button', { name: 'Use new selection' })).toBeVisible();
+  await expect(comment).toHaveValue('Written before copying');
+  await page.evaluate(() => document.getSelection()?.removeAllRanges());
+  await expect(sidebar.getByRole('button', { name: 'Use new selection' })).toHaveCount(0);
+  await expect(comment).toHaveValue('Written before copying');
+
+  await sidebar.getByRole('button', { name: 'Post' }).click();
+  await expect(comment).toHaveCount(0);
+  const created = api.calls.find((c) => c.url.pathname === '/annotations/')?.body as {
+    target: { selector: { exact?: string }[] };
+  };
+  expect(created.target.selector[0]?.exact).toBe('Two members supported it');
+});
+
 test('closing the sidebar while it has focus returns focus to the page', async () => {
   const inside = sidebar.getByRole('button', { name: 'Hide highlights' });
   const pageFocus = () =>
