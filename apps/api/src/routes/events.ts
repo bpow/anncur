@@ -244,11 +244,17 @@ export function eventHandlers(ctx: AppContext): Handlers {
       const end = (): void => {
         if (closed) return;
         closed = true;
+        ctx.openStreams.delete(end);
         metrics.eventStreams.dec();
         unsubscribe();
         clearInterval(keepalive);
-        raw.end();
+        // The server has closed its idle connections by the time a stream still opening ends, and
+        // would wait for this one until the client let go of it.
+        raw.end(() => {
+          if (ctx.closing) request.raw.socket.destroySoon();
+        });
       };
+      ctx.openStreams.add(end);
       /** At each keepalive: the token's expiry ends the stream, and permissions are reloaded. */
       const keepalive = setInterval(() => {
         if (closed) return;
@@ -265,6 +271,7 @@ export function eventHandlers(ctx: AppContext): Handlers {
         }
         raw.write(`: keepalive\n${idLine()}\n`);
       }, ctx.keepaliveMs);
+      if (ctx.closing) end();
       request.raw.on('close', end);
     },
   };

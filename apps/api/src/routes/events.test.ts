@@ -4,6 +4,7 @@
  * subscriber missed, in pages and before live events. Runs against a listening server because the stream
  * never ends.
  */
+import type { AddressInfo } from 'node:net';
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PUBLIC_PRINCIPAL_ID } from '../db/index.js';
@@ -738,6 +739,15 @@ describe.skipIf(!databaseUrl)('events', () => {
       );
       streams.push(resumed);
       expect((await resumed.next()).data.id).toBe(note.id);
+    });
+
+    it('ends its streams when the server shuts down, so that clients go elsewhere', async () => {
+      const other = await createTestContext();
+      await other.app.listen({ port: 0, host: '127.0.0.1' });
+      const { port } = other.app.server.address() as AddressInfo;
+      const stream = await openStream(`http://127.0.0.1:${port}`, path, await other.token(alice));
+      await other.close();
+      await stream.ended;
     });
 
     it('tells a client from before a restore to start again, and goes on from there', async () => {

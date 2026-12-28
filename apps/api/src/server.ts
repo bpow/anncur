@@ -118,6 +118,8 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
     evaluations: new EvaluationStore(db),
     profiles,
     bridge,
+    openStreams: new Set(),
+    closing: false,
     metrics,
     keepaliveMs: options.keepaliveMs ?? 30_000,
     replayPageSize: options.replayPageSize ?? 1000,
@@ -162,6 +164,12 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
   app.addHook('onReady', async () => {
     await profiles.seedBuiltins();
     await bridge.start();
+  });
+  // The server waits for its connections to end, and an event stream does not end by itself.
+  app.addHook('preClose', (done) => {
+    ctx.closing = true;
+    for (const end of ctx.openStreams) end();
+    done();
   });
   app.addHook('onClose', async () => {
     options.embedded?.close();
