@@ -20,13 +20,23 @@ export const useUndoStore = defineStore('undo', () => {
   const problem = ref<Problem>();
   const busy = ref(false);
   let next = 0;
+  /** The offer `problem` is about; the problem goes when that offer does. */
+  let failed: number | undefined;
+
+  function keep(kept: UndoOffer[]): void {
+    offers.value = kept;
+    if (!kept.some((o) => o.key === failed)) {
+      failed = undefined;
+      problem.value = undefined;
+    }
+  }
 
   function offer(message: string, undo: () => Promise<void>): void {
-    offers.value = [{ key: next++, message, undo }, ...offers.value].slice(0, KEEP);
+    keep([{ key: next++, message, undo }, ...offers.value].slice(0, KEEP));
   }
 
   function dismiss(key: number): void {
-    offers.value = offers.value.filter((o) => o.key !== key);
+    keep(offers.value.filter((o) => o.key !== key));
   }
 
   async function run(key: number): Promise<void> {
@@ -36,8 +46,8 @@ export const useUndoStore = defineStore('undo', () => {
     try {
       await found.undo();
       dismiss(key);
-      problem.value = undefined;
     } catch (err) {
+      failed = key;
       problem.value = toProblem(err);
     } finally {
       busy.value = false;
@@ -45,8 +55,7 @@ export const useUndoStore = defineStore('undo', () => {
   }
 
   function clear(): void {
-    offers.value = [];
-    problem.value = undefined;
+    keep([]);
   }
 
   return { offers, problem, busy, offer, dismiss, run, clear };
