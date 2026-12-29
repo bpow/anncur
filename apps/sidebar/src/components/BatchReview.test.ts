@@ -77,6 +77,7 @@ beforeEach(async () => {
       );
     }
     if (path === '/x/me') return json({ iri: 'https://annotations.test/x/users/7' });
+    if (path === '/x/search') return json({ total: 0, items: [] });
     if (path === '/x/suggestion-batches' && method === 'GET') {
       const listed = batch.counts.pending ? [batch] : [];
       return json({ total: listed.length, items: listed });
@@ -110,6 +111,8 @@ beforeEach(async () => {
     return undefined;
   });
   await useProfilesStore().load();
+  // As the app does for the guest's pages: saved annotations are listed under a page shown.
+  await useAnnotationsStore().load([PAGE]);
   guest = createFakeGuest({ document: { uri: PAGE, links: [] } });
 });
 

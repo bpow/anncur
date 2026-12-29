@@ -253,7 +253,10 @@ export const useBatchesStore = defineStore('batches', () => {
     try {
       const { annotation } = await annotations.fetch(task.annotation);
       if (started !== session) return;
-      annotations.upsert(annotation, task.documentUri);
+      // Not if the reader has left its page, as in `create`.
+      if (annotations.documentUris.includes(task.documentUri)) {
+        annotations.upsert(annotation, task.documentUri);
+      }
       if (task.acl.length) await annotations.share(task.annotation, task.acl);
       if (started !== session) return;
       saveFailures.value = saveFailures.value.filter((f) => f.annotation !== task.annotation);

@@ -269,7 +269,8 @@ export const useAnnotationsStore = defineStore('annotations', () => {
       params: { path: { id: annotationUuid(iri) } },
     });
     const annotation = unwrap(result);
-    if (started === session) upsert(annotation);
+    // Not if its page has closed meanwhile, which took it out of the list.
+    if (started === session && items.value.has(iri)) upsert(annotation);
     return { annotation, etag: result.response.headers.get('etag') ?? undefined };
   }
 
@@ -280,7 +281,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
       body: input,
     });
     const annotation = unwrap(result);
-    if (started === session) {
+    if (started === session && items.value.has(iri)) {
       upsert(annotation);
       refreshStale(iri);
     }
