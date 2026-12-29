@@ -3,6 +3,7 @@
  * bodies and quotes, the filters the OpenAPI document defines, paging and
  * totals. Permission filtering is covered in acl.test.ts.
  */
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PROFILE_BASE } from '@anncur/model';
 import {
@@ -186,6 +187,91 @@ describe.skipIf(!databaseUrl)('search', () => {
     expect(desc.items[0]?.id).toBe(ids[4]);
     const bad = await ctx.as(alice, { method: 'GET', url: '/x/search?limit=0' });
     expect(bad.statusCode).toBe(400);
+  });
+
+  describe('following next', () => {
+    const SAME = 'https://journal.example/same-time';
+    const get = (query: string) =>
+      ctx.as(alice, { method: 'GET', url: `/x/search?uri=${encodeURIComponent(SAME)}&${query}` });
+    const make = async () => {
+      const res = await ctx.as(alice, {
+        method: 'POST',
+        url: '/annotations/',
+        headers: LD_JSON,
+        payload: annotationOn(SAME, 'one of several'),
+      });
+      expect(res.statusCode).toBe(201);
+      return res.json<{ id: string }>().id;
+    };
+    const uuid = (iri: string) => iri.split('/').at(-1) ?? '';
+    interface Page {
+      total: number;
+      items: { id: string }[];
+      next?: string;
+    }
+
+    it.each(['asc', 'desc'])(
+      'reads every annotation once, %s, whatever is added or deleted',
+      async (order) => {
+        const made: string[] = [];
+        for (let i = 0; i < 7; i++) made.push(await make());
+        // Pairs a microsecond apart, and two at the same time.
+        for (const [i, iri] of made.entries()) {
+          await ctx.db
+            .updateTable('annotations')
+            .set({
+              created_at: sql`'2020-01-01T00:00:00Z'::timestamptz + ${Math.min(i, 5)} * interval '1 microsecond'`,
+            })
+            .where('id', '=', uuid(iri))
+            .execute();
+        }
+        const all = (await get(`order=${order}`)).json<Page>();
+        expect(all.next).toBeUndefined();
+        const expected = all.items.map((a) => a.id);
+
+        const seen: string[] = [];
+        let after = '';
+        for (let page = 0; page < 10; page++) {
+          const res = (await get(`order=${order}&limit=2${after}`)).json<Page>();
+          seen.push(...res.items.map((a) => a.id));
+          if (res.next === undefined) break;
+          after = `&after=${res.next}`;
+          if (page === 0) {
+            await ctx.db
+              .updateTable('annotations')
+              .set({ deleted_at: new Date() })
+              .where('id', '=', uuid(seen[1] ?? ''))
+              .execute();
+          }
+        }
+        expect(seen).toEqual(expected);
+        await ctx.db
+          .updateTable('annotations')
+          .set({ deleted_at: new Date() })
+          .where('id', 'in', made.map(uuid))
+          .execute();
+      },
+    );
+
+    it('counts everything on every page', async () => {
+      const made = [await make(), await make(), await make()];
+      const first = (await get('limit=2')).json<Page>();
+      const second = (await get(`limit=2&after=${first.next}`)).json<Page>();
+      expect([first.total, second.total]).toEqual([3, 3]);
+      expect(second.items.map((a) => a.id)).toEqual([made[0]]);
+      expect(second.next).toBeUndefined();
+    });
+
+    it('refuses a cursor it did not give, or one of another ordering', async () => {
+      const { next } = (await get('limit=1')).json<Page>();
+      expect((await get(`limit=1&after=${next}&order=asc`)).statusCode).toBe(400);
+      expect((await get(`limit=1&after=${next}&sort=modified`)).statusCode).toBe(400);
+      const id = '00000000-0000-4000-8000-000000000000';
+      for (const text of ['', 'nonsense', `created desc 2026-02-30T00:00:00.000000Z ${id}`]) {
+        const after = Buffer.from(text).toString('base64url');
+        expect((await get(`after=${after}`)).statusCode).toBe(400);
+      }
+    });
   });
 
   it('finds structured bodies by an ontology term they name', async () => {

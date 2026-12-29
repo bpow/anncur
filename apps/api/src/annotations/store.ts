@@ -17,6 +17,7 @@ import type { Caller, UserCaller } from '../auth/caller.js';
 import { PUBLIC_PRINCIPAL_ID, type Database } from '../db/index.js';
 import { documentForSource } from '../documents/service.js';
 import { preconditionFailed, unprocessable } from '../problems.js';
+import type { Cursor } from './cursor.js';
 import type { ParsedAnnotation } from './input.js';
 import { annotationIdFromIri, type AnnotationRecord } from './serialize.js';
 
@@ -45,6 +46,8 @@ export interface ListOptions extends SearchFilters {
   deleted?: boolean | undefined;
   sort?: 'created' | 'modified' | undefined;
   order?: 'asc' | 'desc' | undefined;
+  /** Only what comes after this in the ordering; `total` still counts everything. */
+  after?: Cursor | undefined;
   limit: number;
   offset: number;
 }
@@ -58,6 +61,8 @@ export interface ListResult {
   total: number;
   modified: Date | null;
   items: AnnotationRecord[];
+  /** The last place on this page, when there is more after it. */
+  next?: Cursor;
 }
 
 type AnnotationQuery = SelectQueryBuilder<Database, 'annotations', object>;
@@ -163,7 +168,8 @@ export class AnnotationStore {
   /**
    * The queries behind `list`. `page` computes the filtered set once, in a
    * materialized CTE, and returns its size, its latest modification and the
-   * ids of the requested page in order; `records` loads those annotations.
+   * ids of the requested page in order, and one more if there is one;
+   * `records` loads those annotations.
    * Counting and paging in two statements paid the ACL join twice, and the
    * paging statement built every row before the offset only to discard it
    * (docs/performance.md).
@@ -171,6 +177,7 @@ export class AnnotationStore {
   listQueries(caller: Caller, options: ListOptions) {
     const column = options.sort === 'modified' ? 'updated_at' : 'created_at';
     const order = options.order ?? 'desc';
+    const { after } = options;
     const page = this.db
       .with(
         (cte) => cte('matched').materialized(),
@@ -188,10 +195,20 @@ export class AnnotationStore {
         jsonArrayFrom(
           eb
             .selectFrom('matched')
-            .select('matched.id')
+            .select([
+              'matched.id',
+              sql<string>`to_char(${sql.ref(`matched.${column}`)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`.as(
+                'at',
+              ),
+            ])
+            .$if(after !== undefined, (qb) =>
+              qb.where(
+                sql<boolean>`(${sql.ref(`matched.${column}`)}, matched.id) ${sql.raw(order === 'asc' ? '>' : '<')} (${after?.at}::timestamptz, ${after?.id}::uuid)`,
+              ),
+            )
             .orderBy(column, order)
             .orderBy('matched.id', order)
-            .limit(options.limit)
+            .limit(options.limit + 1)
             .offset(options.offset),
         ).as('ids'),
       ]);
@@ -287,13 +304,18 @@ export class AnnotationStore {
   async list(caller: Caller, options: ListOptions): Promise<ListResult> {
     const queries = this.listQueries(caller, options);
     const page = await queries.page.executeTakeFirstOrThrow();
-    const ids = page.ids.map((row) => row.id);
+    const rows = page.ids.slice(0, options.limit);
+    const ids = rows.map((row) => row.id);
+    const last = page.ids.length > options.limit ? rows.at(-1) : undefined;
     const records = ids.length === 0 ? [] : await queries.records(ids).execute();
     const byId = new Map(records.map((record) => [record.id, record]));
     return {
       total: Number(page.total ?? 0),
       modified: page.modified ?? null,
       items: ids.flatMap((id) => byId.get(id) ?? []),
+      ...(last
+        ? { next: { sort: options.sort ?? 'created', order: options.order ?? 'desc', ...last } }
+        : {}),
     };
   }
 

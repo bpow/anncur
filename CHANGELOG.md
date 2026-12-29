@@ -20,3 +20,7 @@ Changes that matter to clients of the two versioned contracts, the API
     event's `id` is the one to go on from, or empty when there is none.
 - `GET /x/search` returns `position`. Open the event stream with it as
   `Last-Event-ID` to miss nothing between the search and the stream.
+- `GET /x/search` returns `next` when more results follow. Send it as `after`
+  to read them: unlike with `offset`, nothing is passed over or repeated when
+  annotations are added or deleted meanwhile
+  ([ADR 0057](docs/adr/0057-search-cursor-and-background-loading.md)).

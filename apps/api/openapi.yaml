@@ -317,6 +317,7 @@ paths:
         - $ref: '#/components/parameters/searchUntil'
         - $ref: '#/components/parameters/searchSort'
         - $ref: '#/components/parameters/searchOrder'
+        - $ref: '#/components/parameters/searchAfter'
         - $ref: '#/components/parameters/limit'
         - $ref: '#/components/parameters/offset'
       responses:
@@ -1989,6 +1990,15 @@ components:
         type: string
         enum: [created, modified]
         default: created
+    searchAfter:
+      name: after
+      in: query
+      description: >-
+        The `next` of an earlier page of the same search, to get the page that follows it. `sort`
+        and `order` must be the same as for that page. What is added or deleted in between moves
+        nothing, as it does with `offset`. An `offset` sent as well counts from there.
+      schema:
+        type: string
     searchOrder:
       name: order
       in: query
@@ -2292,12 +2302,16 @@ components:
           type: object
           additionalProperties:
             $ref: '#/components/schemas/EvaluationSummary'
+        next:
+          description: >-
+            Send it as `after` to get the page that follows. Left out on the last page. A page can
+            have fewer items than `limit`, or none, and still have one that follows.
+          type: string
         position:
           description: >-
             Send it as `Last-Event-ID` to `GET /x/events` to receive every change these results may
-            not include. With several pages, use the first page's, and overlap the pages by an item:
-            when it is not the one it was, something was deleted or added before it, and an item may
-            have been passed over, so read them all again. Left out by a server that has
+            not include. With several pages, use the first page's, and follow `next` to read them:
+            with `offset`, a deletion can make an item be passed over. Left out by a server that has
             only just started.
           type: string
     Verdict:

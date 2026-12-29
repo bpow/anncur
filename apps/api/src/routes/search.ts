@@ -1,9 +1,10 @@
 import type { AnchoringState } from '@anncur/model';
 import type { FastifyRequest } from 'fastify';
 import { annotationIri, toAnnotation } from '../annotations/serialize.js';
+import { type Cursor, decodeCursor, encodeCursor } from '../annotations/cursor.js';
 import type { ListOptions } from '../annotations/store.js';
 import { findDocumentIdByUri, loadDocuments } from '../documents/service.js';
-import { forbidden } from '../problems.js';
+import { badRequest, forbidden } from '../problems.js';
 import type { AppContext, Handlers } from './context.js';
 
 interface SearchQuery {
@@ -27,8 +28,18 @@ interface SearchQuery {
   until?: string;
   sort?: 'created' | 'modified';
   order?: 'asc' | 'desc';
+  after?: string;
   limit: number;
   offset: number;
+}
+
+function cursorOf({ after, sort = 'created', order = 'desc' }: SearchQuery): Cursor | undefined {
+  if (after === undefined) return undefined;
+  const cursor = decodeCursor(after);
+  if (cursor?.sort !== sort || cursor.order !== order) {
+    throw badRequest('after must be the next of a search with the same sort and order');
+  }
+  return cursor;
 }
 
 export function searchHandlers(ctx: AppContext): Handlers {
@@ -63,6 +74,7 @@ export function searchHandlers(ctx: AppContext): Handlers {
       until: q.until,
       sort: q.sort,
       order: q.order,
+      after: cursorOf(q),
       limit: q.limit,
       offset: q.offset,
     };
@@ -93,6 +105,7 @@ export function searchHandlers(ctx: AppContext): Handlers {
               ),
             }
           : {}),
+        ...(result.next ? { next: encodeCursor(result.next) } : {}),
         ...at,
       };
     },
