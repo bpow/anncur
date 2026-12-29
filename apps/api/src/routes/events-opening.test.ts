@@ -145,4 +145,27 @@ describe.skipIf(!databaseUrl)('events while a stream opens', () => {
     );
     expect(await Promise.race([firstEvent(await opening), timeout])).toBe(id);
   });
+
+  async function openStreams(): Promise<number> {
+    const res = await ctx.app.inject({ method: 'GET', url: '/metrics' });
+    return Number(/^anncur_event_streams_open (\d+)/m.exec(res.body)?.[1] ?? -1);
+  }
+
+  it('lets go of a stream whose client left while it was opening', async () => {
+    const before = await openStreams();
+    const { reached, release } = holdLookup();
+    const gone = new AbortController();
+    const opening = fetch(base + path, {
+      headers: { accept: 'text/event-stream', authorization: `Bearer ${await ctx.token(alice)}` },
+      signal: gone.signal,
+    });
+    await reached;
+    gone.abort();
+    await opening.catch(() => undefined);
+    // Long enough for the server to see the connection close.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(await openStreams()).toBe(before);
+  });
 });
