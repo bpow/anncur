@@ -51,9 +51,13 @@ const acl = computed<AclEntry[]>(() => [
 const needs = (review: ReviewItem): ReviewItem[] =>
   localLinksOf(review.item, profileOf).flatMap((id) => byLocal.value.get(id) ?? []);
 
+const loadState = computed(() => annotations.loadStateOf(props.documentUri));
+/** Until all are here, a duplicate or the individual to link to may be among the rest. */
+const held = computed(() => loadState.value === 'loading');
+
 const saved = computed(() =>
   annotations
-    .rootsOf(props.documentUri)
+    .savedOn(props.documentUri)
     .flatMap((a) => structuredBodies(a).map((b) => `${b.profile}\n${stableStringify(b.value)}`)),
 );
 const isDuplicate = (review: ReviewItem): boolean =>
@@ -65,7 +69,7 @@ function sameAs(head: ReviewItem) {
   const label = profiles.profiles
     .flatMap((p) => linkFieldsOf(p.schema))
     .find((f) => f.link.profile === head.item.body.profile)?.link.label;
-  return linkCandidates(annotations.rootsOf(props.documentUri), {
+  return linkCandidates(annotations.savedOn(props.documentUri), {
     profile: head.item.body.profile,
     ...(label ? { label } : {}),
   });
@@ -76,7 +80,7 @@ const picked = ref<Record<string, string>>({});
 const pickedFor = (head: ReviewItem) =>
   sameAs(head).find((c) => c.id === picked.value[head.key])?.id;
 
-async function run(work: () => Promise<void>): Promise<void> {
+async function run(work: () => Promise<unknown>): Promise<void> {
   busy.value = true;
   try {
     await work();
@@ -126,12 +130,21 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
       </ConfirmDialog>
     </header>
     <ProblemAlert :problem="problem" />
+    <p v-if="held" class="my-1 text-[0.85em]">
+      Older annotations are still loading. Suggestions can be saved once all are here to compare
+      with.
+    </p>
+    <p v-else-if="loadState === 'failed'" class="my-1 text-[0.85em]">
+      Not all annotations on this page could be loaded, so one that already says the same may not be
+      pointed out.
+    </p>
     <template v-for="(group, g) in groups" :key="group.head?.key ?? `rest-${g}`">
       <ul v-if="group.head" class="m-0 p-0">
         <BatchItemCard
           :review="group.head"
           :needs="needs(group.head)"
           :acl="acl"
+          :held="held"
           :duplicate="isDuplicate(group.head)"
         >
           <div class="mt-1.5 flex flex-wrap items-center gap-2">
@@ -139,7 +152,7 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
               v-if="group.members.length"
               class="btn btn-sm"
               type="button"
-              :disabled="busy"
+              :disabled="busy || held"
               @click="saveGroup(group.head, group.members)"
             >
               Save with its {{ group.members.length }} suggestion{{
@@ -179,6 +192,7 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
             :review="member"
             :needs="needs(member)"
             :acl="acl"
+            :held="held"
           />
         </ul>
       </ul>
@@ -189,6 +203,7 @@ const discard = () => run(() => batches.discardBatch(guest, props.batch, props.d
           :review="member"
           :needs="needs(member)"
           :acl="acl"
+          :held="held"
           :duplicate="isDuplicate(member)"
         />
       </ul>

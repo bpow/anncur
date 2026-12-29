@@ -149,7 +149,10 @@ export const useSuggestionsStore = defineStore('suggestions', () => {
         throw new Error('This page cannot send its text. Reload it to update the guest.');
       status.value = 'asking';
       const profiles = useProfilesStore();
-      const saved = useAnnotationsStore().rootsOf(document.uri);
+      const annotations = useAnnotationsStore();
+      // The model links to saved individuals, which can be among the oldest.
+      await untilAborted(annotations.allLoaded(document.uri), own.signal);
+      const saved = annotations.savedOn(document.uri);
       const result = await extractBatch(
         {
           scopes: scopes.map(toScopeText),

@@ -11,8 +11,10 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
 import { useAnnotationsStore } from '../stores/annotations';
-import { installFakeApi, json } from '../test/fake-api';
+import { useProfilesStore } from '../stores/profiles';
+import { installFakeApi, json, problem } from '../test/fake-api';
 import StructuredBodyEditor from './StructuredBodyEditor.vue';
+import StructuredBodyView from './StructuredBodyView.vue';
 
 describe('StructuredBodyEditor', () => {
   it('builds fields from the profile schema', () => {
@@ -224,6 +226,30 @@ describe('StructuredBodyEditor', () => {
     expect(wrapper.emitted('update:modelValue')?.at(-1)?.[0]).toEqual({
       familyInfo: 'Father affected.',
     });
+  });
+
+  it('does not say that a linked individual is not on the page when loading has failed', async () => {
+    setActivePinia(createPinia());
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search' ? problem(503, 'Service Unavailable') : undefined,
+    );
+    await useAnnotationsStore().load(['https://example.org/article']);
+    const value = { individuals: ['https://x.example/annotations/9'] };
+    const editor = mount(StructuredBodyEditor, {
+      props: { profile: caseFamilyProfile, modelValue: value },
+    });
+    expect(editor.find('.chip').text()).toMatch(/^Not loaded\s+×$/);
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/profiles'
+        ? json([{ ...caseFamilyProfile, builtin: true, enabled: true }])
+        : undefined,
+    );
+    await useProfilesStore().load();
+    const view = mount(StructuredBodyView, {
+      props: { body: { type: 'StructuredBody', profile: caseFamilyProfile.iri, value } },
+    });
+    expect(view.text()).toContain('not loaded');
+    expect(view.text()).not.toContain('not on this page');
   });
 
   it('keeps a link to an individual that is not loaded', () => {

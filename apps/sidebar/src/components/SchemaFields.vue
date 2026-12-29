@@ -145,8 +145,8 @@ function setTerms(name: string, list: Term[]): void {
 }
 
 // The store is only needed, and only touched, when a profile has a link field.
-const linkable = computed(() =>
-  props.fields.some((f) => f.kind === 'annotation') ? useAnnotationsStore().all : [],
+const linked = computed(() =>
+  props.fields.some((f) => f.kind === 'annotation') ? useAnnotationsStore() : undefined,
 );
 
 const extras = inject(EXTRA_LINKS, undefined);
@@ -154,7 +154,7 @@ const extras = inject(EXTRA_LINKS, undefined);
 function candidates(field: SchemaField): LinkCandidate[] {
   if (!field.link) return [];
   return [
-    ...linkCandidates(linkable.value, field.link),
+    ...linkCandidates(linked.value?.all ?? [], field.link),
     ...extraCandidates(extras?.value ?? [], field.link),
   ];
 }
@@ -243,6 +243,7 @@ function removeItem(name: string, index: number): void {
         :multiple="field.multiple ?? false"
         :noun="nounOf(field)"
         :candidates="candidates(field)"
+        :load-state="linked?.loadState"
         :model-value="links(field)"
         @update:model-value="setLinks(field, $event)"
       />

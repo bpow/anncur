@@ -72,8 +72,15 @@ const anchoring = computed(
   () => guest.anchoring.value.get(props.annotation.id) ?? anchoringOf(props.annotation),
 );
 const hovered = computed(() => guest.hovered.value.includes(props.annotation.id));
-/** Made on another site and not sent to this page (ADR 0025). */
-const withheld = computed(() => guest.withheld.value.get(props.annotation.id));
+/**
+ * Made on another site and not sent to this page (ADR 0025). Not when it was kept from one frame
+ * only: another that reported it orphaned is where it can be repaired.
+ */
+const withheld = computed(() =>
+  guest.anchoring.value.has(props.annotation.id)
+    ? undefined
+    : guest.withheld.value.get(props.annotation.id),
+);
 const repairable = computed(
   () =>
     !props.reply &&
@@ -98,9 +105,14 @@ const splittable = computed(() => {
     );
     if (ids.length < 2) continue;
     const labels = linkLabels(store.all, field.link);
+    const missing = {
+      loading: 'one still loading',
+      failed: 'one not loaded',
+      complete: 'one not on this page',
+    }[store.loadState];
     return {
       field: field.name,
-      choices: ids.map((id) => ({ id, label: labels.get(id) ?? 'one not on this page' })),
+      choices: ids.map((id) => ({ id, label: labels.get(id) ?? missing })),
     };
   }
   return undefined;

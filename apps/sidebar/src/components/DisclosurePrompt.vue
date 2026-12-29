@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { computed } from 'vue';
 import { useGuest } from '../guest';
 
 const guest = useGuest();
@@ -9,16 +8,7 @@ const guest = useGuest();
  * (ADR 0025), one group per site and page origin, with the choice to send
  * them for this session.
  */
-const groups = computed(() => {
-  const byPair = new Map<string, { pageOrigin: string; source: string; count: number }>();
-  for (const { pageOrigin, source } of guest.withheld.value.values()) {
-    const key = JSON.stringify([pageOrigin, source]);
-    const group = byPair.get(key) ?? { pageOrigin, source, count: 0 };
-    group.count += 1;
-    byPair.set(key, group);
-  }
-  return [...byPair.values()];
-});
+const groups = guest.disclosures;
 
 function hostOf(origin: string): string | undefined {
   try {
@@ -38,8 +28,10 @@ function hostOf(origin: string): string | undefined {
     :aria-label="`Annotations made on ${group.source}`"
   >
     <p>
-      {{ group.count === 1 ? '1 annotation here was' : `${group.count} annotations here were` }}
-      made on <strong>{{ group.source }}</strong> and {{ group.count === 1 ? 'is' : 'are' }} not
+      <!-- Counts up while annotations load, which would have the prompt read out each time. -->
+      <span aria-live="off">{{ group.hidden }}</span>
+      {{ group.hidden === 1 ? 'annotation here was' : 'annotations here were' }}
+      made on <strong>{{ group.source }}</strong> and {{ group.hidden === 1 ? 'is' : 'are' }} not
       highlighted on this page.
     </p>
     <template v-if="hostOf(group.pageOrigin)">
@@ -47,8 +39,13 @@ function hostOf(origin: string): string | undefined {
         Highlight on {{ hostOf(group.pageOrigin) }}
       </button>
       <p class="mt-1.5 text-[0.85em] text-muted">
-        This sends their quoted text to {{ hostOf(group.pageOrigin) }}. It applies to annotations
-        from {{ group.source }} on that site until you close this tab.
+        <template v-if="group.sent > group.hidden">
+          This sends {{ hostOf(group.pageOrigin) }} the quoted text of all
+          <span aria-live="off">{{ group.sent }}</span> annotations made on {{ group.source }},
+          those highlighted elsewhere on this page included.
+        </template>
+        <template v-else>This sends their quoted text to {{ hostOf(group.pageOrigin) }}.</template>
+        It applies to annotations from {{ group.source }} on that site until you close this tab.
       </p>
     </template>
   </section>

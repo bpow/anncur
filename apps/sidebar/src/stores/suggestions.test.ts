@@ -1,3 +1,4 @@
+import type { Annotation } from '@anncur/api-client';
 import { answer, createFakeEndpoint } from '@anncur/extract/testing';
 import {
   caseFamilyProfile,
@@ -5,10 +6,12 @@ import {
   evidenceExcerptProfile,
   individualProfile,
 } from '@anncur/model';
+import { flushPromises } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeGuest } from '../guest/fake';
 import { installFakeApi, json, type FakeApi } from '../test/fake-api';
+import { useAnnotationsStore } from './annotations';
 import { useProfilesStore } from './profiles';
 import { useSuggestionsStore } from './suggestions';
 
@@ -170,6 +173,59 @@ describe('suggestions store', () => {
     ]);
     // The facts were asked with the run's individuals to choose from.
     expect(JSON.stringify(fake.requests[1]?.response_format)).toContain('"enum":["Patient 2"]');
+  });
+
+  it('offers the model the individuals a frame shares with the page', async () => {
+    const saved = {
+      id: 'https://annotations.test/annotations/1',
+      type: 'Annotation',
+      target: { source: PAGE },
+      body: { type: 'StructuredBody', profile: individualProfile.iri, value: { case: 'II-1' } },
+    } as unknown as Annotation;
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search' ? json({ total: 1, items: [saved] }) : undefined,
+    );
+    await useAnnotationsStore().load(['https://example.org/outer', PAGE]);
+    const guest = createFakeGuest({ document, text: [{ text: TEXT }] });
+    const fake = model([]);
+    const store = useSuggestionsStore();
+    await store.run(guest, run(caseFamilyProfile));
+    expect(store.skipped).toEqual([]);
+    expect(JSON.stringify(fake.requests[0]?.response_format)).toContain('II-1');
+  });
+
+  it('asks the model only once the older annotations, which it may link to, are here', async () => {
+    const saved = {
+      id: 'https://annotations.test/annotations/1',
+      type: 'Annotation',
+      target: { source: PAGE },
+      body: { type: 'StructuredBody', profile: individualProfile.iri, value: { case: 'II-1' } },
+    } as unknown as Annotation;
+    let send = (): void => undefined;
+    const older = new Promise<Response>((resolve) => {
+      send = () => resolve(json({ total: 1, items: [saved] }));
+    });
+    installFakeApi(({ url }) => {
+      if (url.pathname !== '/x/search') return undefined;
+      return url.searchParams.has('after') ? older : json({ total: 1, items: [], next: 'older' });
+    });
+    const annotations = useAnnotationsStore();
+    await annotations.load([PAGE]);
+    // The model's `fetch` replaces the API's, whose request for the older page is under way.
+    const fake = model([]);
+    const store = useSuggestionsStore();
+    const running = store.run(
+      createFakeGuest({ document, text: [{ text: TEXT }] }),
+      run(caseFamilyProfile),
+    );
+    await flushPromises();
+    expect(annotations.loadStateOf(PAGE)).toBe('loading');
+    expect(store.status).toBe('asking');
+    expect(fake.requests).toHaveLength(0);
+    send();
+    await running;
+    expect(store.skipped).toEqual([]);
+    expect(JSON.stringify(fake.requests[0]?.response_format)).toContain('II-1');
   });
 
   it('leaves out a kind with nothing to link to, and posts nothing when nothing came back', async () => {

@@ -155,7 +155,7 @@ function annotationEvent(message: { event: string; data: string }): AnnotationEv
   };
 }
 
-function pause(ms: number, signal: AbortSignal): Promise<void> {
+export function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve) => {
     const done = (): void => {
       clearTimeout(timer);

@@ -216,101 +216,741 @@ describe('annotations store across sessions', () => {
     store.stopLive();
   });
 
+  it('follows a document only once its first page is here, so that it is read once', async () => {
+    const LATER = 'https://example.org/later';
+    const slow = delayed({ total: 1, items: [annotation(1)], position: '5' });
+    const api = installFakeApi(({ url }) => {
+      if (url.pathname === '/x/events') return openEventStream().response;
+      if (url.pathname !== '/x/search') return undefined;
+      return url.searchParams.get('uri') === PAGE
+        ? slow.response
+        : json({ total: 0, items: [], position: '7' });
+    });
+    const asked = (path: string) =>
+      api.calls
+        .filter((c) => c.url.pathname === path)
+        .map((c) => [c.url.searchParams.get('uri'), c.headers.get('last-event-id')]);
+    const store = useAnnotationsStore();
+    const first = store.load([PAGE]).then(() => store.startLive([PAGE]));
+    await flushPromises();
+    // A frame connects while the page's search is under way.
+    await store.load([PAGE, LATER]);
+    store.startLive([PAGE, LATER]);
+    await flushPromises();
+    expect(asked('/x/events')).toEqual([[LATER, '7']]);
+    slow.send();
+    await first;
+    await flushPromises();
+    expect(asked('/x/events')).toEqual([
+      [LATER, '7'],
+      [PAGE, '5'],
+    ]);
+    expect(asked('/x/search')).toHaveLength(2);
+    store.stopLive();
+  });
+
+  it('does not wait for a document that cannot be loaded', async () => {
+    const FRAME = 'https://example.org/frame';
+    installFakeApi(({ url }) => {
+      if (url.pathname !== '/x/search') return undefined;
+      return url.searchParams.get('uri') === FRAME
+        ? problem(400, 'Bad Request')
+        : json({ total: 1, items: [annotation(1)], position: '5' });
+    });
+    const store = useAnnotationsStore();
+    const loaded = store.load([PAGE, FRAME]);
+    const waiting = expect(store.allLoaded(FRAME)).rejects.toThrow('Bad Request');
+    expect(store.loadState).toBe('loading');
+    await loaded;
+    await waiting;
+    expect(store.loadState).toBe('failed');
+    expect(store.loadStateOf(PAGE)).toBe('complete');
+    expect(store.loadStateOf(FRAME)).toBe('failed');
+  });
+
   describe('when a document has several pages', () => {
-    /** Serves pages of `rows`, which are oldest first, calling `afterPage` when one has been read. */
-    function servePages(rows: Annotation[], afterPage: (offset: number) => void) {
-      return installFakeApi(({ url }) => {
-        if (url.pathname !== '/x/search') return undefined;
-        const offset = Number(url.searchParams.get('offset'));
-        const limit = Number(url.searchParams.get('limit'));
-        const sorted = url.searchParams.get('order') === 'asc' ? rows : [...rows].reverse();
-        const response = json({
-          total: rows.length,
-          items: sorted.slice(offset, offset + limit),
-          position: '1',
-        });
-        afterPage(offset);
-        return response;
-      });
+    /** Newest first. */
+    const many = (length = 450) => Array.from({ length }, (_, i) => annotation(length - i));
+    /** The page of `rows` a search asks for; its cursor is the index to go on from. */
+    function pageOf(rows: Annotation[], url: URL) {
+      const from = Number(url.searchParams.get('after') ?? 0);
+      const to = from + Number(url.searchParams.get('limit'));
+      return {
+        total: rows.length,
+        items: rows.slice(from, to),
+        position: '5',
+        ...(to < rows.length ? { next: String(to) } : {}),
+      };
     }
-    const many = () => Array.from({ length: 450 }, (_, i) => annotation(i));
+    const allLoaded = (store: ReturnType<typeof useAnnotationsStore>) =>
+      vi.waitFor(() => expect(store.loadingOlder).toBeUndefined(), { timeout: 5000 });
 
-    it('reads each annotation once', async () => {
-      const rows = many();
-      const api = servePages(rows, () => undefined);
+    it('shows the newest at once, and then every other', async () => {
+      const rows = many(10_001);
+      const api = installFakeApi(({ url }) =>
+        url.pathname === '/x/search' ? json(pageOf(rows, url)) : undefined,
+      );
       const store = useAnnotationsStore();
       await store.load([PAGE]);
-      expect(store.all).toEqual([...rows].reverse());
-      expect(api.calls).toHaveLength(3);
+      expect(store.all).toEqual(rows.slice(0, 200));
+      expect(store.loadingOlder).toEqual({ loaded: 200, total: 10_001 });
+      await allLoaded(store);
+      expect(store.all.map((a) => a.id)).toEqual(rows.map((a) => a.id));
+      expect(api.calls).toHaveLength(51);
     });
 
-    it('starts again when a deletion moves the pages, so that none is passed over', async () => {
-      const rows = many();
-      let deleted = false;
-      servePages(rows, () => {
-        if (!deleted) rows.splice(-5, 1);
-        deleted = true;
+    it('keeps what events have changed since the first page', async () => {
+      const rows = many(203);
+      const second = delayed(
+        pageOf(rows, new URL('https://annotations.test/x/search?limit=200&after=200')),
+      );
+      const stream = openEventStream();
+      installFakeApi(({ url }) => {
+        if (url.pathname === '/x/events') return stream.response;
+        if (url.pathname !== '/x/search') return undefined;
+        return url.searchParams.has('after') ? second.response : json(pageOf(rows, url));
       });
       const store = useAnnotationsStore();
       await store.load([PAGE]);
-      expect(store.all).toEqual([...rows].reverse());
+      store.startLive([PAGE]);
+      await flushPromises();
+      // Neither has been loaded yet.
+      const edited = annotation(3, 'Edited since');
+      stream.created(edited, 6);
+      store.applyEvent('deleted', annotation(2).id.split('/').pop() ?? '', undefined, PAGE);
+      stream.created(annotation(900, 'New'), 7);
+      await flushPromises();
+      second.send();
+      await allLoaded(store);
+      expect(store.items.get(edited.id)).toEqual(edited);
+      expect(store.items.has(annotation(2).id)).toBe(false);
+      expect(store.items.has(annotation(1).id)).toBe(true);
+      expect(store.items.has(annotation(900).id)).toBe(true);
+      expect(store.all).toHaveLength(203);
+      store.stopLive();
     });
 
-    it('leaves out the oldest when there are more than it reads', async () => {
-      const rows = Array.from({ length: 10_001 }, (_, i) => annotation(i));
-      servePages(rows, () => undefined);
-      const store = useAnnotationsStore();
-      await store.load([PAGE]);
-      expect(store.all).toEqual(rows.slice(-9_951).reverse());
-    });
-
-    it('is not held up by annotations added meanwhile', async () => {
+    it('asks again for a page that fails, and says so meanwhile', async () => {
       const rows = many();
-      const before = [...rows];
-      const api = servePages(rows, () => {
-        for (let i = 0; i < 20; i++) rows.push(annotation(rows.length));
+      let failures = 1;
+      installFakeApi(({ url }) => {
+        if (url.pathname !== '/x/search') return undefined;
+        if (url.searchParams.has('after') && failures-- > 0) {
+          return problem(503, 'Service Unavailable');
+        }
+        return json(pageOf(rows, url));
       });
       const store = useAnnotationsStore();
       await store.load([PAGE]);
+      await vi.waitFor(() => expect(store.problem?.status).toBe(503));
+      expect(store.all).toHaveLength(200);
+      await allLoaded(store);
+      expect(store.all).toHaveLength(450);
       expect(store.problem).toBeUndefined();
-      // The added ones come from the event stream.
-      expect(store.all).toEqual(before.reverse());
+    });
+
+    it('stops waiting for a page that keeps failing, and still asks for it', async () => {
+      vi.useFakeTimers();
+      try {
+        const rows = many();
+        let fails = true;
+        const api = installFakeApi(({ url }) => {
+          if (url.pathname !== '/x/search') return undefined;
+          return fails && url.searchParams.get('after') === '400'
+            ? problem(500, 'Internal Server Error')
+            : json(pageOf(rows, url));
+        });
+        const store = useAnnotationsStore();
+        await store.load([PAGE]);
+        const waiting = expect(store.allLoaded(PAGE)).rejects.toThrow('Internal Server Error');
+        // The fifth failure comes after waits of 1, 2, 4 and 8 seconds.
+        await vi.advanceTimersByTimeAsync(14_000);
+        expect(store.loadStateOf(PAGE)).toBe('loading');
+        expect(store.problem?.status).toBe(500);
+        await vi.advanceTimersByTimeAsync(2000);
+        await waiting;
+        expect(store.loadStateOf(PAGE)).toBe('failed');
+        expect(store.loadState).toBe('failed');
+        expect(store.loadingOlder).toBeUndefined();
+        expect(store.problem?.status).toBe(500);
+        expect(store.all).toHaveLength(400);
+
+        const asked = api.calls.length;
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(api.calls.length).toBeGreaterThan(asked);
+        expect(store.loadStateOf(PAGE)).toBe('failed');
+
+        fails = false;
+        await vi.advanceTimersByTimeAsync(30_000);
+        expect(store.loadStateOf(PAGE)).toBe('complete');
+        expect(store.problem).toBeUndefined();
+        expect(store.all).toHaveLength(450);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it.each([403, 404])('asks again for a page answered with %i', async (status) => {
+      const rows = many();
+      let failures = 1;
+      installFakeApi(({ url }) => {
+        if (url.pathname !== '/x/search') return undefined;
+        return url.searchParams.has('after') && failures-- > 0
+          ? problem(status, 'From a proxy')
+          : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      await vi.waitFor(() => expect(store.problem?.status).toBe(status));
+      await allLoaded(store);
+      expect(store.loadStateOf(PAGE)).toBe('complete');
+      expect(store.all).toHaveLength(450);
+      expect(store.problem).toBeUndefined();
+    });
+
+    it('gives up a page that is not answered, and asks again', async () => {
+      vi.useFakeTimers();
+      try {
+        const rows = many(300);
+        let unanswered = 1;
+        installFakeApi(({ url, signal }) => {
+          if (url.pathname !== '/x/search') return undefined;
+          if (!url.searchParams.has('after') || unanswered-- <= 0) return json(pageOf(rows, url));
+          return new Promise<Response>((_, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason as Error));
+          });
+        });
+        const store = useAnnotationsStore();
+        await store.load([PAGE]);
+        await vi.advanceTimersByTimeAsync(74_000);
+        expect(store.problem).toBeUndefined();
+        await vi.advanceTimersByTimeAsync(1500);
+        expect(store.problem?.detail).toBe('The server did not answer in time.');
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(store.loadStateOf(PAGE)).toBe('complete');
+        expect(store.all).toHaveLength(300);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('loads in a browser without AbortSignal.any, and drops the request of a page left', async () => {
+      // Inherited here, so that deleting it brings it back.
+      Object.defineProperty(AbortSignal, 'any', { value: undefined, configurable: true });
+      try {
+        const rows = many(300);
+        const api = installFakeApi(({ url }) => {
+          if (url.pathname !== '/x/search') return undefined;
+          return url.searchParams.has('after')
+            ? new Promise<Response>(() => undefined)
+            : json(pageOf(rows, url));
+        });
+        const store = useAnnotationsStore();
+        await store.load([PAGE]);
+        expect(store.problem).toBeUndefined();
+        expect(store.all).toHaveLength(200);
+        await vi.waitFor(() => expect(api.calls).toHaveLength(2));
+        expect(api.calls[1]!.signal.aborted).toBe(false);
+        await store.load([]);
+        expect(api.calls[1]!.signal.aborted).toBe(true);
+      } finally {
+        Reflect.deleteProperty(AbortSignal, 'any');
+      }
+    });
+
+    it('keeps saying that a pass fails when the document is loaded again meanwhile', async () => {
+      vi.useFakeTimers();
+      try {
+        const rows = many();
+        const streams: ReturnType<typeof openEventStream>[] = [];
+        installFakeApi(({ url }) => {
+          if (url.pathname === '/x/events') {
+            const stream = openEventStream();
+            streams.push(stream);
+            return stream.response;
+          }
+          if (url.pathname !== '/x/search') return undefined;
+          return url.searchParams.has('after')
+            ? problem(500, 'Internal Server Error')
+            : json(pageOf(rows, url));
+        });
+        const store = useAnnotationsStore();
+        await store.load([PAGE]);
+        store.startLive([PAGE]);
+        await vi.advanceTimersByTimeAsync(16_000);
+        expect(store.loadStateOf(PAGE)).toBe('failed');
+        streams[0]?.reset();
+        await vi.advanceTimersByTimeAsync(1100);
+        expect(streams).toHaveLength(2);
+        expect(store.problem?.status).toBe(500);
+        store.resetSession();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('drops the error of a pass when the one that follows it succeeds', async () => {
+      vi.useFakeTimers();
+      try {
+        const rows = many();
+        const streams: ReturnType<typeof openEventStream>[] = [];
+        const answers = [
+          ...Array.from({ length: 3 }, () => problem(503, 'Service Unavailable')),
+          problem(400, 'Bad Request'),
+        ];
+        installFakeApi(({ url }) => {
+          if (url.pathname === '/x/events') {
+            const stream = openEventStream();
+            streams.push(stream);
+            return stream.response;
+          }
+          if (url.pathname !== '/x/search') return undefined;
+          const failure = url.searchParams.has('after') ? answers.shift() : undefined;
+          return failure ?? json(pageOf(rows, url));
+        });
+        const store = useAnnotationsStore();
+        await store.load([PAGE]);
+        store.startLive([PAGE]);
+        await vi.advanceTimersByTimeAsync(0);
+        streams[0]!.reset();
+        await vi.advanceTimersByTimeAsync(4000);
+        // Loaded again by now, and the first pass still fails.
+        expect(streams).toHaveLength(2);
+        expect(store.problem?.status).toBe(503);
+        // Its page is asked for once more after 7 seconds, and refused.
+        await vi.advanceTimersByTimeAsync(4000);
+        expect(answers).toHaveLength(0);
+        expect(store.loadStateOf(PAGE)).toBe('complete');
+        expect(store.all).toHaveLength(450);
+        expect(store.problem).toBeUndefined();
+        store.resetSession();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('takes a later version from a page over one read before it', async () => {
+      const rows = many(201);
+      const at = (text: string, minute: number): Annotation => ({
+        ...annotation(1, text),
+        modified: `2026-11-01T08:0${minute}:00.000Z`,
+      });
+      const [read, latest] = [at('As read', 1), at('Edited since', 2)];
+      const second = delayed({
+        ...pageOf(rows, new URL('https://annotations.test/x/search?limit=200&after=200')),
+        items: [latest],
+      });
+      installFakeApi(({ url }) => {
+        if (url.pathname.startsWith('/annotations/')) return json(read);
+        if (url.pathname !== '/x/search') return undefined;
+        return url.searchParams.has('after') ? second.response : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      store.upsert(annotation(1), PAGE);
+      await store.load([PAGE]);
+      await store.fetch(read.id);
+      expect(store.items.get(read.id)).toEqual(read);
+      second.send();
+      await allLoaded(store);
+      expect(store.items.get(read.id)).toEqual(latest);
+      // An answer that comes even later does not undo it either.
+      expect((await store.fetch(read.id)).annotation).toEqual(read);
+      expect(store.items.get(read.id)).toEqual(latest);
+    });
+
+    it('stops at a page the server refuses, until the document is loaded again', async () => {
+      const rows = many();
+      let refuses = true;
+      const stream = openEventStream();
+      const api = installFakeApi(({ url }) => {
+        if (url.pathname === '/x/events') return stream.response;
+        if (url.pathname !== '/x/search') return undefined;
+        return refuses && url.searchParams.get('after') === '400'
+          ? problem(400, 'Bad Request')
+          : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      await expect(store.allLoaded(PAGE)).rejects.toThrow('Bad Request');
+      expect(store.all).toHaveLength(400);
+      expect(store.loadingOlder).toBeUndefined();
+      expect(store.problem?.status).toBe(400);
       expect(api.calls).toHaveLength(3);
+
+      refuses = false;
+      store.startLive([PAGE]);
+      await flushPromises();
+      stream.reset();
+      await vi.waitFor(() => expect(store.loadStateOf(PAGE)).toBe('complete'), { timeout: 3000 });
+      expect(store.all).toHaveLength(450);
+      expect(store.problem).toBeUndefined();
+      store.stopLive();
+    });
+
+    it('goes on with the pass that follows when the server refuses a page of the first', async () => {
+      const rows = many();
+      let refuse: (response: Response) => void = () => undefined;
+      const refused = new Promise<Response>((resolve) => (refuse = resolve));
+      let olderPages = 0;
+      const streams: ReturnType<typeof openEventStream>[] = [];
+      installFakeApi(({ url }) => {
+        if (url.pathname === '/x/events') {
+          const stream = openEventStream();
+          streams.push(stream);
+          return stream.response;
+        }
+        if (url.pathname !== '/x/search') return undefined;
+        return url.searchParams.has('after') && olderPages++ === 0
+          ? refused
+          : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      store.startLive([PAGE]);
+      await flushPromises();
+      const loaded = expect(store.allLoaded(PAGE)).resolves.toBeUndefined();
+      streams[0]?.reset();
+      await vi.waitFor(() => expect(streams).toHaveLength(2), { timeout: 3000 });
+      refuse(problem(400, 'Bad Request'));
+      await loaded;
+      expect(store.all).toHaveLength(450);
+      expect(store.problem).toBeUndefined();
+      store.stopLive();
+    });
+
+    describe('with evaluations', () => {
+      const counts = (disagree: number) => ({
+        current: { agree: 0, disagree },
+        stale: { agree: 0, disagree: 0 },
+      });
+      const second = (rows: Annotation[], evaluations: unknown) =>
+        delayed({
+          ...pageOf(rows, new URL('https://annotations.test/x/search?limit=200&after=200')),
+          evaluations,
+        });
+
+      it('takes the counts of an annotation read for an edit, but not of a deleted one', async () => {
+        const rows = many(202);
+        const [edited, deleted] = [annotation(1), annotation(2)];
+        const page = second(rows, { [edited.id]: counts(1), [deleted.id]: counts(1) });
+        const latest = annotation(1, 'As just read');
+        installFakeApi(({ url }) => {
+          if (url.pathname.startsWith('/annotations/')) return json(latest);
+          if (url.pathname !== '/x/search') return undefined;
+          return url.searchParams.has('after') ? page.response : json(pageOf(rows, url));
+        });
+        const store = useAnnotationsStore();
+        // Held from before, as when the document is loaded again.
+        store.upsert(edited, PAGE);
+        store.upsert(deleted, PAGE);
+        await store.load([PAGE]);
+        await store.fetch(edited.id);
+        store.applyEvent('deleted', deleted.id.split('/').pop() ?? '', undefined, PAGE);
+        page.send();
+        await allLoaded(store);
+        expect(store.items.get(edited.id)).toEqual(latest);
+        expect(store.evaluationsOf(edited.id)).toEqual(counts(1));
+        expect(store.items.has(deleted.id)).toBe(false);
+        expect(store.evaluationsOf(deleted.id)).toBeUndefined();
+      });
+
+      it('keeps the counts of a later first page over those of an older pass', async () => {
+        const rows = many(201);
+        const oldest = annotation(1);
+        const page = second(rows, { [oldest.id]: counts(1) });
+        const streams: ReturnType<typeof openEventStream>[] = [];
+        let searches = 0;
+        installFakeApi(({ url }) => {
+          if (url.pathname === '/x/events') {
+            const stream = openEventStream();
+            streams.push(stream);
+            return stream.response;
+          }
+          if (url.pathname !== '/x/search') return undefined;
+          if (url.searchParams.has('after')) return page.response;
+          // Loaded again, the others are gone and the oldest is on the first page.
+          return searches++ === 0
+            ? json(pageOf(rows, url))
+            : json({
+                total: 1,
+                items: [oldest],
+                position: '6',
+                evaluations: { [oldest.id]: counts(2) },
+              });
+        });
+        const store = useAnnotationsStore();
+        await store.load([PAGE]);
+        store.startLive([PAGE]);
+        await flushPromises();
+        streams[0]?.reset();
+        await vi.waitFor(() => expect(streams).toHaveLength(2), { timeout: 3000 });
+        page.send();
+        await vi.waitFor(() => expect(store.all).toHaveLength(1));
+        expect(store.evaluationsOf(oldest.id)).toEqual(counts(2));
+        store.stopLive();
+      });
+    });
+
+    it('drops what is gone only when all has been loaded again', async () => {
+      let rows = many();
+      const kept = rows.filter((_, i) => i !== 5 && i < 300);
+      const last = delayed(
+        pageOf(kept, new URL('https://annotations.test/x/search?limit=200&after=200')),
+      );
+      const streams: ReturnType<typeof openEventStream>[] = [];
+      installFakeApi(({ url }) => {
+        if (url.pathname === '/x/events') {
+          const stream = openEventStream();
+          streams.push(stream);
+          return stream.response;
+        }
+        if (url.pathname !== '/x/search') return undefined;
+        return rows === kept && url.searchParams.has('after')
+          ? last.response
+          : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      await allLoaded(store);
+      store.startLive([PAGE]);
+      await flushPromises();
+
+      rows = kept;
+      streams[0]?.reset();
+      await vi.waitFor(() => expect(streams).toHaveLength(2), { timeout: 3000 });
+      expect(store.all).toHaveLength(450);
+      last.send();
+      await vi.waitFor(() =>
+        expect(new Set(store.all.map((a) => a.id))).toEqual(new Set(rows.map((a) => a.id))),
+      );
+      store.stopLive();
+    });
+
+    it('goes on with the older ones when the document has to be loaded again meanwhile', async () => {
+      const rows = many();
+      const older = [200, 400].map((after) =>
+        delayed(
+          pageOf(rows, new URL(`https://annotations.test/x/search?limit=200&after=${after}`)),
+        ),
+      );
+      const asked: (string | null)[] = [];
+      const streams: ReturnType<typeof openEventStream>[] = [];
+      installFakeApi(({ url }) => {
+        if (url.pathname === '/x/events') {
+          const stream = openEventStream();
+          streams.push(stream);
+          return stream.response;
+        }
+        if (url.pathname !== '/x/search') return undefined;
+        const after = url.searchParams.get('after');
+        asked.push(after);
+        // The first pass waits for the test; the one that follows does not.
+        const waits = after !== null && asked.filter((a) => a === after).length === 1;
+        return waits ? older[Number(after) / 200 - 1]!.response : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE]);
+      store.startLive([PAGE]);
+      await flushPromises();
+      let complete = false;
+      void store.allLoaded(PAGE).then(() => (complete = true));
+
+      streams[0]?.reset();
+      await vi.waitFor(() => expect(streams).toHaveLength(2), { timeout: 3000 });
+      expect(asked).toEqual([null, '200', null]);
+      expect(complete).toBe(false);
+      expect(store.loadState).toBe('loading');
+      older[0]!.send();
+      older[1]!.send();
+      await vi.waitFor(() => expect(complete).toBe(true));
+      expect(store.all).toHaveLength(450);
+      // Read again from the start, for what the stream could not say.
+      await vi.waitFor(() => expect(asked).toEqual([null, '200', null, '400', '200', '400']));
+      store.stopLive();
+    });
+
+    it("is not stopped by an earlier session's load that registers late", async () => {
+      const rows = many();
+      const registered = delayed({});
+      const second = delayed(
+        pageOf(rows, new URL('https://annotations.test/x/search?limit=200&after=200')),
+      );
+      const api = installFakeApi(({ url }) => {
+        if (url.pathname === '/x/documents') return registered.response;
+        if (url.pathname !== '/x/search') return undefined;
+        return url.searchParams.get('after') === '200' ? second.response : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      const doc = {
+        uri: PAGE,
+        links: [{ uri: '10.1000/xyz', relation: 'doi' as const }],
+      };
+      const earlier = store.load([PAGE], { register: [doc] });
+      await flushPromises();
+      store.resetSession();
+      await store.load([PAGE]);
+      registered.send();
+      expect(await earlier).toBe(false);
+      second.send();
+      await allLoaded(store);
+      expect(store.all).toHaveLength(450);
+      expect(api.calls.filter((c) => c.url.pathname === '/x/search')).toHaveLength(3);
+    });
+
+    it('still shows what a frame that closes had too', async () => {
+      const FRAME = 'https://example.org/frame';
+      const rows = many();
+      const second = delayed(
+        pageOf(rows, new URL('https://annotations.test/x/search?limit=200&after=200')),
+      );
+      installFakeApi(({ url }) => {
+        if (url.pathname !== '/x/search') return undefined;
+        if (url.searchParams.get('uri') === FRAME)
+          return json({ total: 1, items: [annotation(100)] });
+        return url.searchParams.get('after') === '200' ? second.response : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      await store.load([PAGE, FRAME]);
+      await store.load([PAGE]);
+      second.send();
+      await allLoaded(store);
+      expect(store.items.has(annotation(100).id)).toBe(true);
     });
 
     it.each([
-      ['one', 5, 1],
-      ['all', 0, 200],
-    ])('goes on after a page that lacks %s deleted while it was read', async (_, at, count) => {
-      const rows = many();
-      let first = true;
+      ['frame', 'page'],
+      ['page', 'frame'],
+    ])('keeps what the page has when a frame closes, the %s loading last', async (last) => {
+      const FRAME = 'https://example.org/frame';
+      const rows = many(300);
+      const held = delayed(
+        pageOf(rows, new URL('https://annotations.test/x/search?limit=200&after=200')),
+      );
+      const heldFor = last === 'frame' ? FRAME : PAGE;
       installFakeApi(({ url }) => {
         if (url.pathname !== '/x/search') return undefined;
-        const offset = Number(url.searchParams.get('offset'));
-        const total = rows.length;
-        const items = rows.slice(offset, offset + 200);
-        if (first) {
-          items.splice(at, count);
-          rows.splice(at, count);
-        }
-        first = false;
-        return json({ total, items, position: '1' });
+        return url.searchParams.has('after') && url.searchParams.get('uri') === heldFor
+          ? held.response
+          : json(pageOf(rows, url));
       });
       const store = useAnnotationsStore();
+      await store.load([PAGE, FRAME]);
+      await flushPromises();
+      held.send();
+      await allLoaded(store);
+      // The page keeps them, whichever loaded last.
+      expect(store.rootsOf(PAGE)).toHaveLength(300);
+      const extra = annotation(900);
+      store.applyEvent('created', extra.id.split('/').pop() ?? '', extra, FRAME);
+      store.applyEvent('created', extra.id.split('/').pop() ?? '', extra, PAGE);
+      const own = annotation(901);
+      store.applyEvent('created', own.id.split('/').pop() ?? '', own, FRAME);
       await store.load([PAGE]);
-      expect(store.all).toEqual(rows);
+      expect(store.rootsOf(PAGE)).toHaveLength(301);
+      expect(store.items.has(extra.id)).toBe(true);
+      expect(store.items.has(own.id)).toBe(false);
     });
 
-    it('gives up when they never stop moving', async () => {
+    it.each(['before', 'after'])(
+      'keeps what has changed when a frame that had it too closes %s its page arrives',
+      async (when) => {
+        const FRAME = 'https://example.org/frame';
+        const rows = many(300);
+        const counts = (agree: number) => ({
+          current: { agree, disagree: 0 },
+          stale: { agree: 0, disagree: 0 },
+        });
+        const [edited, deleted] = [annotation(50, 'Edited since'), annotation(51)];
+        const second = delayed({
+          ...pageOf(rows, new URL('https://annotations.test/x/search?limit=200&after=200')),
+          evaluations: { [edited.id]: counts(1) },
+        });
+        installFakeApi(({ url }) => {
+          if (url.pathname !== '/x/search') return undefined;
+          if (url.searchParams.get('uri') === FRAME) {
+            return json({ total: 2, items: [annotation(50), deleted] });
+          }
+          return url.searchParams.has('after') ? second.response : json(pageOf(rows, url));
+        });
+        const store = useAnnotationsStore();
+        await store.load([PAGE, FRAME]);
+        const uuid = (a: Annotation) => a.id.split('/').pop() ?? '';
+        store.applyEvent('updated', uuid(edited), edited, FRAME, counts(2));
+        store.applyEvent('deleted', uuid(deleted), undefined, FRAME);
+        if (when === 'before') await store.load([PAGE]);
+        second.send();
+        await allLoaded(store);
+        if (when === 'after') await store.load([PAGE]);
+        expect(store.all).toHaveLength(299);
+        expect(store.items.get(edited.id)).toEqual(edited);
+        expect(store.evaluationsOf(edited.id)).toEqual(counts(2));
+        expect(store.items.has(deleted.id)).toBe(false);
+      },
+    );
+
+    it('keeps a verdict given since the first page', async () => {
+      const rows = many(201);
+      const oldest = annotation(1);
+      const counts = (agree: number) => ({
+        current: { agree, disagree: 0 },
+        stale: { agree: 0, disagree: 0 },
+      });
+      const second = delayed({
+        ...pageOf(rows, new URL('https://annotations.test/x/search?limit=200&after=200')),
+        items: [annotation(1, 'As the page has it')],
+        evaluations: { [oldest.id]: counts(1) },
+      });
+      installFakeApi(({ url, method }) => {
+        if (url.pathname.endsWith('/evaluations/mine')) return json({ verdict: 'agree' });
+        if (url.pathname.endsWith('/evaluations') && method === 'GET') {
+          return json({ summary: counts(2), items: [] });
+        }
+        if (url.pathname !== '/x/search') return undefined;
+        return url.searchParams.has('after') ? second.response : json(pageOf(rows, url));
+      });
+      const store = useAnnotationsStore();
+      // Held from before, as when the document is loaded again.
+      store.upsert(oldest, PAGE);
+      await store.load([PAGE]);
+      await store.evaluate(oldest.id, { verdict: 'agree' });
+      second.send();
+      await allLoaded(store);
+      expect(store.evaluationsOf(oldest.id)?.current.agree).toBe(2);
+      expect(store.items.get(oldest.id)?.body).toMatchObject({ value: 'As the page has it' });
+    });
+
+    it('stops when the page is left', async () => {
       const rows = many();
-      servePages(rows, (offset) => {
-        if (offset === 0) rows.pop();
+      const second = delayed(pageOf(rows, new URL('https://annotations.test/x/search?limit=200')));
+      const api = installFakeApi(({ url }) => {
+        if (url.pathname !== '/x/search') return undefined;
+        if (url.searchParams.get('uri') !== PAGE) return json({ total: 0, items: [] });
+        return url.searchParams.has('after') ? second.response : json(pageOf(rows, url));
       });
       const store = useAnnotationsStore();
       await store.load([PAGE]);
-      expect(store.problem?.detail ?? store.problem?.title).toMatch(/kept changing/);
+      await store.load(['https://example.org/next']);
+      second.send();
+      await flushPromises();
       expect(store.all).toEqual([]);
+      expect(store.loadingOlder).toBeUndefined();
+      expect(api.calls).toHaveLength(3);
     });
+  });
+
+  it('lists what two documents share under the first, and has it saved on both', async () => {
+    const FRAME = 'https://example.org/frame';
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search' ? json({ total: 1, items: [annotation(1)] }) : undefined,
+    );
+    const store = useAnnotationsStore();
+    await store.load([PAGE, FRAME]);
+    expect(store.rootsOf(PAGE)).toHaveLength(1);
+    expect(store.rootsOf(FRAME)).toEqual([]);
+    expect(store.savedOn(PAGE)).toHaveLength(1);
+    expect(store.savedOn(FRAME)).toHaveLength(1);
+    await store.load([PAGE]);
+    expect(store.savedOn(FRAME)).toEqual([]);
   });
 
   it('says so when a document cannot be loaded again', async () => {

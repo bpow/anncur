@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { LinkCandidate } from '../profiles/links';
+import type { LoadState } from '../stores/annotations';
 
 const props = defineProps<{
   modelValue: string[];
@@ -11,14 +12,23 @@ const props = defineProps<{
   /** What one linked annotation is called, for the add menu ("individual"). */
   noun: string;
   required?: boolean | undefined;
+  /** Whether the candidates are all there are; if not, a link to another may be to one missing. */
+  loadState?: LoadState | undefined;
 }>();
+const MISSING = { loading: 'Still loading', failed: 'Not loaded', complete: 'Not on this page' };
 const emit = defineEmits<{ 'update:modelValue': [ids: string[]] }>();
 
 const byId = computed(() => new Map(props.candidates.map((c) => [c.id, c])));
 // A link to an annotation that is not loaded, or that the reader cannot see, is kept as it is.
 const chosen = computed(() =>
   props.modelValue.map(
-    (id) => byId.value.get(id) ?? { id, label: 'Not on this page', quote: id, missing: true },
+    (id) =>
+      byId.value.get(id) ?? {
+        id,
+        label: MISSING[props.loadState ?? 'complete'],
+        quote: id,
+        missing: true,
+      },
   ),
 );
 const options = computed(() => [

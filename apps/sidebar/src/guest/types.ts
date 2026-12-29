@@ -36,6 +36,14 @@ export interface Withheld {
   source: string;
 }
 
+/** What the user can allow: one origin's annotations on the pages of another (ADR 0025). */
+export interface Disclosure extends Withheld {
+  /** How many annotations are highlighted nowhere because of it: those in `withheld`. */
+  hidden: number;
+  /** How many the pages would be sent, those highlighted elsewhere included. */
+  sent: number;
+}
+
 /** A selection with the document of the frame it was made in. */
 export interface DocumentSelection extends GuestSelection {
   document: GuestDocument;
@@ -52,8 +60,13 @@ export interface Guest {
   readonly anchoring: Readonly<Ref<ReadonlyMap<string, AnchoringState>>>;
   /** Annotation IRIs whose highlights the pointer is over, in any frame. */
   readonly hovered: Readonly<Ref<readonly string[]>>;
-  /** Annotations not sent to a page that shows their document, by IRI (ADR 0025). */
+  /**
+   * Annotations not sent to a page that shows their document, by IRI (ADR 0025), unless another
+   * page was sent them and has found them or is still looking.
+   */
   readonly withheld: Readonly<Ref<ReadonlyMap<string, Withheld>>>;
+  /** What to offer the user to `allow`, for the annotations in `withheld`. */
+  readonly disclosures: Readonly<Ref<readonly Disclosure[]>>;
   /** Whether the pages show highlights; the user can hide them. */
   readonly highlightsVisible: Readonly<Ref<boolean>>;
   /** URIs of the documents whose guest can report their text (ADR 0033). */
@@ -71,8 +84,12 @@ export interface Guest {
    * away or does not answer in time.
    */
   requestText(documentUri: string): Promise<GuestScopeText[] | undefined>;
-  /** Removes highlights and results for these annotation IRIs everywhere. */
-  unanchor(ids: string[]): void;
+  /**
+   * Removes highlights and results for these annotation IRIs from the guests showing
+   * `documentUri` (every guest when omitted), and does not send them to those that report the
+   * document later.
+   */
+  unanchor(ids: string[], documentUri?: string): void;
   /** Emphasises these annotations' highlights in the page (sidebar hover). */
   focus(ids: string[]): void;
   /** Shows or hides the highlights in every frame, including frames that connect later. */

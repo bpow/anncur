@@ -15,6 +15,8 @@ const props = defineProps<{
   draft: AnnotationDraft;
   submitLabel?: string | undefined;
   busy?: boolean | undefined;
+  /** Saving has to wait, while the draft can still be edited or given up. */
+  held?: boolean | undefined;
   problem?: Problem | undefined;
   placeholder?: string | undefined;
   /** Offer sharing controls whose grants go out with the draft (new annotations only). */
@@ -131,7 +133,7 @@ function submit(): void {
       </p>
     </div>
     <div class="flex items-center gap-2">
-      <button type="submit" class="btn btn-primary" :disabled="busy || empty">
+      <button type="submit" class="btn btn-primary" :disabled="busy || held || empty">
         {{ submitLabel ?? 'Save' }}
       </button>
       <button class="btn" type="button" :disabled="busy" @click="emit('cancel')">Cancel</button>
