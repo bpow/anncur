@@ -754,6 +754,78 @@ describe('the RPC guest', () => {
       expect(anchored(again.port.received)).toEqual(['urn:elsewhere']);
     });
 
+    it('offers to send a frame what the page has but cannot find', async () => {
+      const t = await connected();
+      t.port.send({ type: 'document.report', document: ARTICLE });
+      const framed = guestPort();
+      cleanups.push(() => framed.close());
+      t.deliver(envelope({ type: 'guest.connect', guestId: 'g2' }), {
+        origin: 'https://frames.test',
+        source: t.addFrame(),
+        ports: [framed.transfer],
+      });
+      framed.send({ type: 'guest.hello', guestId: 'g2', capabilities: { highlights: 'overlay' } });
+      framed.send({ type: 'document.report', document: FRAMED });
+      await flush();
+      t.guest.anchor([own], ARTICLE.uri);
+      t.guest.anchor([own], FRAMED.uri);
+      const found = async (state: 'anchored' | 'orphaned') => {
+        t.port.send({
+          type: 'anchoring.results',
+          results: [{ id: 'urn:own', state, targets: [{ state, reason: 'x' }] }],
+        });
+        await flush();
+      };
+      // The page is still looking, and then has it.
+      expect(t.guest.withheld.value.size).toBe(0);
+      await found('anchored');
+      expect(t.guest.withheld.value.size).toBe(0);
+      await found('orphaned');
+      expect([...t.guest.withheld.value]).toEqual([
+        ['urn:own', { pageOrigin: 'https://frames.test', source: 'host-page.test' }],
+      ]);
+      t.guest.allow('https://frames.test', 'host-page.test');
+      await flush();
+      expect(anchored(framed.received)).toEqual(['urn:own']);
+      expect(t.guest.withheld.value.size).toBe(0);
+    });
+
+    it('counts all that allowing would send, not only what is highlighted nowhere', async () => {
+      const t = await connected();
+      t.port.send({ type: 'document.report', document: ARTICLE });
+      const framed = guestPort();
+      cleanups.push(() => framed.close());
+      t.deliver(envelope({ type: 'guest.connect', guestId: 'g2' }), {
+        origin: 'https://frames.test',
+        source: t.addFrame(),
+        ports: [framed.transfer],
+      });
+      framed.send({ type: 'guest.hello', guestId: 'g2', capabilities: { highlights: 'overlay' } });
+      framed.send({ type: 'document.report', document: FRAMED });
+      await flush();
+      const ids = ['urn:1', 'urn:2', 'urn:3'];
+      const requests = ids.map((id) => ({ id, target: ARTICLE.uri }));
+      t.guest.anchor(requests, ARTICLE.uri);
+      t.guest.anchor(requests, FRAMED.uri);
+      expect(t.guest.disclosures.value).toEqual([]);
+      t.port.send({
+        type: 'anchoring.results',
+        results: ids.map((id) =>
+          id === 'urn:3'
+            ? { id, state: 'orphaned', targets: [{ state: 'orphaned', reason: 'x' }] }
+            : { id, state: 'anchored', targets: [{ state: 'anchored' }] },
+        ),
+      });
+      await flush();
+      expect(t.guest.disclosures.value).toEqual([
+        { pageOrigin: 'https://frames.test', source: 'host-page.test', hidden: 1, sent: 3 },
+      ]);
+      t.guest.allow('https://frames.test', 'host-page.test');
+      await flush();
+      expect(anchored(framed.received)).toEqual(ids);
+      expect(t.guest.disclosures.value).toEqual([]);
+    });
+
     it('takes a highlight back when an annotation stops being public', async () => {
       const t = await connected();
       t.port.send({ type: 'document.report', document: ARTICLE });
@@ -795,6 +867,33 @@ describe('the RPC guest', () => {
       expect(anchored(port.received)).toEqual(['urn:elsewhere']);
       expect(viewer.withheld.value.size).toBe(0);
     });
+  });
+
+  it('forgets what one document is no longer to be sent, and leaves the others alone', async () => {
+    const t = await connected();
+    const request = { id: 'urn:shared', target: ARTICLE.uri, public: true };
+    t.port.send({ type: 'document.report', document: ARTICLE });
+    await flush();
+    t.guest.anchor([request], ARTICLE.uri);
+    t.guest.anchor([request], FRAMED.uri);
+    t.guest.unanchor(['urn:shared'], FRAMED.uri);
+    const framed = guestPort();
+    cleanups.push(() => framed.close());
+    t.deliver(envelope({ type: 'guest.connect', guestId: 'g2' }), {
+      origin: 'https://frames.test',
+      source: t.addFrame(),
+      ports: [framed.transfer],
+    });
+    framed.send({ type: 'guest.hello', guestId: 'g2', capabilities: { highlights: 'overlay' } });
+    framed.send({ type: 'document.report', document: FRAMED });
+    await flush();
+    expect(framed.received.map((m) => m.type)).toEqual(['sidebar.hello']);
+    expect(t.port.received.some((m) => m.type === 'annotations.unanchor')).toBe(false);
+    t.guest.unanchor(['urn:shared'], ARTICLE.uri);
+    await flush();
+    expect(t.port.received.at(-1)).toEqual(
+      envelope({ type: 'annotations.unanchor', ids: ['urn:shared'] }),
+    );
   });
 
   it('sends a guest the requests for its document when it reports it', async () => {

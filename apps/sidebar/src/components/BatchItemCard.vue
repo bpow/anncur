@@ -17,6 +17,8 @@ const props = defineProps<{
   acl: AclEntry[];
   /** An annotation on the page that already says the same. */
   duplicate?: boolean;
+  /** Saving waits until it is known whether the page already has an annotation that says this. */
+  held: boolean;
 }>();
 
 const guest = useGuest();
@@ -35,7 +37,7 @@ const body = computed<StructuredBody>(() => ({
 const draft = computed<AnnotationDraft>(() => ({ ...draftOf(props.review), acl: props.acl }));
 const state = computed(() => guest.anchoring.value.get(props.review.key));
 
-async function run(work: () => Promise<void>): Promise<void> {
+async function run(work: () => Promise<unknown>): Promise<void> {
   busy.value = true;
   try {
     await work();
@@ -85,12 +87,12 @@ const reject = () => run(() => batches.reject(guest, props.review));
         <button
           type="button"
           class="btn btn-sm btn-primary"
-          :disabled="busy"
+          :disabled="busy || held"
           @click="editing = true"
         >
           Review and save
         </button>
-        <button class="btn btn-sm" type="button" :disabled="busy" @click="save(draft)">
+        <button class="btn btn-sm" type="button" :disabled="busy || held" @click="save(draft)">
           Accept as-is
         </button>
         <button class="btn btn-sm" type="button" :disabled="busy" @click="reject">Reject</button>
@@ -104,6 +106,7 @@ const reject = () => run(() => batches.reject(guest, props.review));
       :draft="draft"
       submit-label="Save annotation"
       :busy="busy"
+      :held="held"
       :problem="problem"
       sharing
       @save="save"

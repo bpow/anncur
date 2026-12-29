@@ -47,6 +47,12 @@ const shown = computed(() => individuals.value.length > 0 || summaries.value.unl
       Computed from the facts on this page; nothing here is saved. New facts link to the individuals
       marked current.
     </p>
+    <p v-if="store.loadState === 'loading'" class="my-1 text-[0.85em]">
+      Older annotations are still loading, so individuals and facts may be missing.
+    </p>
+    <p v-else-if="store.loadState === 'failed'" class="my-1 text-[0.85em]">
+      Not all annotations on this page could be loaded, so individuals and facts may be missing.
+    </p>
     <article
       v-for="individual in individuals"
       :key="individual.individual"
@@ -78,7 +84,10 @@ const shown = computed(() => individuals.value.length > 0 || summaries.value.unl
           Current
         </label>
       </h2>
-      <p v-if="individual.errors.length" class="incomplete my-1 text-[0.9em] text-error">
+      <p
+        v-if="store.loadState === 'complete' && individual.errors.length"
+        class="incomplete my-1 text-[0.9em] text-error"
+      >
         Incomplete: {{ individual.errors.map((e) => e.message).join('; ') }}
       </p>
       <dl
@@ -116,7 +125,7 @@ const shown = computed(() => individuals.value.length > 0 || summaries.value.unl
         </template>
       </dl>
     </article>
-    <section v-if="summaries.unlinked.length" class="unlinked">
+    <section v-if="store.loadState === 'complete' && summaries.unlinked.length" class="unlinked">
       <h2 class="m-0 text-[1em] font-semibold">Facts without an individual on this page</h2>
       <ul class="my-1">
         <li v-for="(id, i) in summaries.unlinked" :key="id">

@@ -14,7 +14,7 @@ import { createFakeGuest, type FakeGuest } from '../guest/fake';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useCurrentLinksStore } from '../stores/current-links';
 import { useProfilesStore } from '../stores/profiles';
-import { installFakeApi, json } from '../test/fake-api';
+import { installFakeApi, json, problem } from '../test/fake-api';
 import IndividualsPanel from './IndividualsPanel.vue';
 
 const PAGE = 'https://example.org/article';
@@ -95,5 +95,50 @@ describe('IndividualsPanel', () => {
     guest.setDocument('https://example.org/other');
     await wrapper.vm.$nextTick();
     expect(current.of(individualProfile.iri)).toEqual([]);
+  });
+
+  it('does not call a fact unlinked, or a summary incomplete, when loading has failed', async () => {
+    installFakeApi(({ url }) => {
+      if (url.pathname !== '/x/search') return undefined;
+      if (url.searchParams.has('after')) return problem(400, 'Bad Request');
+      const items = [
+        annotation(3, individualProfile.iri, { case: 'II-2' }),
+        annotation(2, caseFamilyProfile.iri, { individuals: [iri(1)], familyInfo: 'x' }),
+      ];
+      return json({ total: 3, items, next: 'older' });
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    await expect(store.allLoaded(PAGE)).rejects.toThrow('Bad Request');
+    const wrapper = mountPanel();
+    expect(wrapper.text()).toContain('Not all annotations on this page could be loaded');
+    expect(wrapper.text()).not.toContain('still loading');
+    expect(wrapper.find('.incomplete').exists()).toBe(false);
+    expect(wrapper.find('.unlinked').exists()).toBe(false);
+  });
+
+  it('does not call a fact unlinked while its individual may still be loading', async () => {
+    let send = (): void => undefined;
+    const second = new Promise<Response>((resolve) => {
+      send = () =>
+        resolve(
+          json({ total: 2, items: [annotation(1, individualProfile.iri, { case: 'II-1' })] }),
+        );
+    });
+    installFakeApi(({ url }) => {
+      if (url.pathname !== '/x/search') return undefined;
+      if (url.searchParams.has('after')) return second;
+      const fact = annotation(2, caseVariantProfile.iri, { individual: iri(1), variant: 'c.1A>G' });
+      return json({ total: 2, items: [fact], next: 'older' });
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    const wrapper = mountPanel();
+    expect(wrapper.text()).toContain('still loading');
+    expect(wrapper.text()).not.toContain('Facts without an individual');
+    send();
+    await store.allLoaded(PAGE);
+    await wrapper.vm.$nextTick();
+    expect(wrapper.text()).not.toContain('still loading');
   });
 });

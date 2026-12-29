@@ -16,6 +16,7 @@ import { createFakeGuest, type FakeGuest } from '../guest/fake';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 import { installFakeApi, json, problem, type FakeApi } from '../test/fake-api';
+import AnnotationList from './AnnotationList.vue';
 import BatchReview from './BatchReview.vue';
 
 const PAGE = 'https://example.org/article';
@@ -61,6 +62,7 @@ let guest: FakeGuest;
 let batch: SuggestionBatch;
 let failedShares: Set<string>;
 let failedReads: Set<string>;
+let olderPage: (() => Response | Promise<Response>) | undefined;
 
 beforeEach(async () => {
   setActivePinia(createPinia());
@@ -68,6 +70,7 @@ beforeEach(async () => {
   batch = batchOf();
   failedShares = new Set();
   failedReads = new Set();
+  olderPage = undefined;
   let next = 1;
   api = installFakeApi(({ method, url, body }) => {
     const path = url.pathname;
@@ -77,7 +80,10 @@ beforeEach(async () => {
       );
     }
     if (path === '/x/me') return json({ iri: 'https://annotations.test/x/users/7' });
-    if (path === '/x/search') return json({ total: 0, items: [] });
+    if (path === '/x/search') {
+      if (url.searchParams.has('after')) return olderPage?.();
+      return json({ total: 0, items: [], ...(olderPage ? { next: 'older' } : {}) });
+    }
     if (path === '/x/suggestion-batches' && method === 'GET') {
       const listed = batch.counts.pending ? [batch] : [];
       return json({ total: listed.length, items: listed });
@@ -302,6 +308,129 @@ describe('BatchReview', () => {
     const accept = api.calls.find((c) => c.url.pathname.endsWith('/accept'));
     const items = (accept?.body as { items: { id: string }[] }).items;
     expect(items.map((i) => i.id)).toEqual(['_:f1']);
+  });
+
+  it('has the list announce what was saved', async () => {
+    const wrapper = mount(() => h(TooltipProvider, () => [h(BatchReview), h(AnnotationList)]), {
+      global: { provide: { [GUEST_KEY as symbol]: guest } },
+    });
+    await flushPromises();
+    const said = () => wrapper.find('[aria-live="polite"] .sr-only');
+    expect(said().exists()).toBe(false);
+    const press = async (text: string) => {
+      const button = wrapper.findAll('button').find((b) => b.text().startsWith(text));
+      await button!.trigger('click');
+      await flushPromises();
+    };
+    await press('Save with its');
+    expect(said().text()).toBe('2 annotations saved');
+  });
+
+  it('announces a single saved suggestion, also when it could not be shared', async () => {
+    failedShares.add(made(1));
+    const wrapper = mount(() => h(TooltipProvider, () => [h(BatchReview), h(AnnotationList)]), {
+      global: { provide: { [GUEST_KEY as symbol]: guest } },
+    });
+    await flushPromises();
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === 'Accept as-is')!
+      .trigger('click');
+    await flushPromises();
+    expect(wrapper.get('[aria-live="polite"] .sr-only').text()).toBe('Annotation saved');
+  });
+
+  it('points out a duplicate that the frame shares with the page', async () => {
+    const OUTER = 'https://example.org/outer';
+    const store = useAnnotationsStore();
+    await store.load([OUTER, PAGE]);
+    const same = {
+      id: `${BASE}99`,
+      type: 'Annotation',
+      target: { source: PAGE },
+      body: { type: 'StructuredBody', profile: individualProfile.iri, value: { case: 'II-1' } },
+    } as unknown as Annotation;
+    for (const uri of [OUTER, PAGE]) store.applyEvent('created', '99', same, uri);
+    expect(store.rootsOf(PAGE)).toEqual([]);
+    const wrapper = mountReview();
+    await flushPromises();
+    expect(wrapper.text()).toContain('An annotation on this page already says this.');
+  });
+
+  describe('while older annotations load', () => {
+    const SAVING = ['Review and save', 'Accept as-is', 'Save with its 1 suggestion'];
+    const older = {
+      total: 1,
+      items: [
+        {
+          id: `${BASE}99`,
+          type: 'Annotation',
+          target: { source: PAGE },
+          body: { type: 'StructuredBody', profile: individualProfile.iri, value: { case: 'II-1' } },
+        },
+      ],
+    };
+    let answer: (response: Response) => void;
+
+    async function mountLoading() {
+      const answered = new Promise<Response>((resolve) => (answer = resolve));
+      olderPage = () => answered;
+      const store = useAnnotationsStore();
+      store.resetSession();
+      await store.load([PAGE]);
+      const wrapper = mountReview();
+      await flushPromises();
+      const disabled = (names: string[]) =>
+        wrapper
+          .findAll('button')
+          .filter((b) => names.includes(b.text()))
+          .map((b) => b.attributes('disabled') !== undefined);
+      return { wrapper, disabled };
+    }
+
+    it('holds back saving until a duplicate would show', async () => {
+      const { wrapper, disabled } = await mountLoading();
+      expect(disabled(SAVING)).toEqual([true, true, true, true, true]);
+      expect(disabled(['Reject'])).toEqual([false, false]);
+      expect(wrapper.text()).toContain('Older annotations are still loading.');
+
+      answer(json(older));
+      await flushPromises();
+      expect(disabled(SAVING)).toEqual([false, false, false, false, false]);
+      expect(wrapper.text()).not.toContain('Older annotations are still loading.');
+      expect(wrapper.text()).toContain('An annotation on this page already says this.');
+    });
+
+    it('leaves a suggestion being reviewed open to edit or give up', async () => {
+      const { wrapper, disabled } = await mountLoading();
+      answer(problem(400, 'Bad Request'));
+      await flushPromises();
+      const review = wrapper.findAll('button').find((b) => b.text() === 'Review and save')!;
+      await review.trigger('click');
+      await flushPromises();
+      expect(disabled(['Save annotation', 'Cancel'])).toEqual([false, false]);
+
+      // As when the event stream has the document loaded again.
+      olderPage = () => new Promise<Response>(() => undefined);
+      const store = useAnnotationsStore();
+      await store.load([]);
+      await store.load([PAGE]);
+      await flushPromises();
+      expect(disabled(['Save annotation', 'Cancel'])).toEqual([true, false]);
+      await wrapper
+        .findAll('button')
+        .find((b) => b.text() === 'Cancel')!
+        .trigger('click');
+      expect(wrapper.find('form').exists()).toBe(false);
+    });
+
+    it('allows saving when they cannot be loaded, and says what that means', async () => {
+      const { wrapper, disabled } = await mountLoading();
+      answer(problem(400, 'Bad Request'));
+      await flushPromises();
+      expect(disabled(SAVING)).toEqual([false, false, false, false, false]);
+      expect(wrapper.text()).toContain('Not all annotations on this page could be loaded');
+    });
   });
 
   it('takes an individual as one already on the page, once that is confirmed', async () => {

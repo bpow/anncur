@@ -18,7 +18,9 @@ const linkLabelOf: LinkLabel = (field, iri) => {
   if (iri.startsWith('_:')) {
     return extraCandidates(extras?.value ?? [], field.link).find((c) => c.id === iri)?.label;
   }
-  return linkLabels(annotations.all, field.link).get(iri);
+  const label = linkLabels(annotations.all, field.link).get(iri);
+  if (label !== undefined || annotations.loadState === 'complete') return label;
+  return annotations.loadState === 'loading' ? 'still loading' : 'not loaded';
 };
 const profile = computed(() => profiles.byIri(props.body.profile));
 </script>

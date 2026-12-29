@@ -13,7 +13,7 @@ import { GUEST_KEY } from '../guest';
 import { createFakeGuest, type FakeGuest } from '../guest/fake';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
-import { installFakeApi, json, type FakeApi } from '../test/fake-api';
+import { installFakeApi, json, problem, type FakeApi } from '../test/fake-api';
 import SuggestPanel from './SuggestPanel.vue';
 
 const PAGE = 'https://example.org/article';
@@ -163,5 +163,42 @@ describe('SuggestPanel', () => {
     );
     await flushPromises();
     expect(wrapper.find('button[type="submit"]').attributes('disabled')).toBeUndefined();
+  });
+
+  it('does not say that there is nothing to link to when loading has failed', async () => {
+    profileList = [individualProfile, caseFamilyProfile];
+    await useProfilesStore().load();
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search' ? problem(503, 'Service Unavailable') : undefined,
+    );
+    await useAnnotationsStore().load([PAGE]);
+    const wrapper = mountPanel();
+    await wrapper.find('button').trigger('click');
+    await flushPromises();
+    await wrapper.findAll('input[name="profile"]')[1]!.setValue(true);
+    expect(wrapper.text()).not.toContain('save one on this page first');
+  });
+
+  it('counts what a frame shares with the page as there to link to', async () => {
+    const OUTER = 'https://example.org/outer';
+    profileList = [individualProfile, caseFamilyProfile];
+    await useProfilesStore().load();
+    const individual = {
+      id: 'https://annotations.test/annotations/1',
+      type: 'Annotation',
+      target: { source: PAGE },
+      body: { type: 'StructuredBody', profile: individualProfile.iri, value: { case: 'II-1' } },
+    };
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search' ? json({ total: 1, items: [individual] }) : undefined,
+    );
+    const store = useAnnotationsStore();
+    await store.load([OUTER, PAGE]);
+    expect(store.rootsOf(PAGE)).toEqual([]);
+    const wrapper = mountPanel();
+    await wrapper.find('button').trigger('click');
+    await flushPromises();
+    await wrapper.findAll('input[name="profile"]')[1]!.setValue(true);
+    expect(wrapper.text()).not.toContain('save one on this page first');
   });
 });

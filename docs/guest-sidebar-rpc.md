@@ -153,7 +153,7 @@ The sidebar's `Guest` interface (`apps/sidebar/src/guest/types.ts`) is a view of
 | `anchoring` (IRI → state)      | `anchoring.results` from every guest, merged by `id`, the best state winning               |
 | `hovered`                      | the union of the guests' last `highlights.hovered`                                         |
 | `anchor(requests, documentUri)` | `annotations.anchor` to the guests showing that document, now and when one reports it      |
-| `unanchor(ids)`                | `annotations.unanchor` to the guests that were asked                                       |
+| `unanchor(ids, documentUri)`   | `annotations.unanchor` to the guests that were asked, only those showing the document if one is given |
 | `focus(ids)`                   | `highlights.focus` to every guest                                                          |
 | `showHighlights(visible)`      | `highlights.visible` to every guest, now and when one connects                             |
 | `scrollTo(id)`                 | `scroll.to` to the guests that were asked to anchor it                                     |

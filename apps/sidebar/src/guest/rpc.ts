@@ -42,7 +42,14 @@ import {
 } from '@anncur/model';
 import { shallowReadonly, shallowRef, type Ref } from 'vue';
 import { createSessionConsent, foreignSources, originKey, type ConsentStore } from './disclosure';
-import type { AnchorRequest, DocumentSelection, Guest, GuestDocument, Withheld } from './types';
+import type {
+  AnchorRequest,
+  DocumentSelection,
+  Guest,
+  GuestDocument,
+  Disclosure,
+  Withheld,
+} from './types';
 
 /** What a window message looks like to the transport; tests build these by hand. */
 export interface MessageEventLike {
@@ -171,6 +178,7 @@ export function createRpcGuest(options: RpcGuestOptions = {}): RpcGuest {
   const anchoring = shallowRef<ReadonlyMap<string, AnchoringState>>(new Map());
   const hovered = shallowRef<readonly string[]>([]);
   const withheld = shallowRef<ReadonlyMap<string, Withheld>>(new Map());
+  const disclosures = shallowRef<readonly Disclosure[]>([]);
   const highlightsVisible = shallowRef(true);
   const textDocuments = shallowRef<ReadonlySet<string>>(new Set());
   /** Text requests awaiting their report, by request id. */
@@ -244,16 +252,42 @@ export function createRpcGuest(options: RpcGuestOptions = {}): RpcGuest {
     }
     anchoring.value = merged;
     hovered.value = [...new Set(list.flatMap((e) => e.hovered))];
-    // Kept from some page and shown on none.
+    // Kept from some page, and the pages that may have it do not have its quote.
     const kept = new Map<string, Withheld>();
     for (const e of list) {
       for (const [id, source] of e.withheld) {
-        if (!kept.has(id) && !list.some((other) => other.asked.has(id))) {
+        const elsewhere = list.some(
+          (other) => other.asked.has(id) && other.anchoring.get(id) !== 'orphaned',
+        );
+        if (!kept.has(id) && !elsewhere) {
           kept.set(id, { pageOrigin: e.origin, source });
         }
       }
     }
     withheld.value = kept;
+    disclosures.value = offersFor(kept);
+  }
+
+  function offersFor(kept: ReadonlyMap<string, Withheld>): Disclosure[] {
+    const offers = new Map<string, Disclosure>();
+    for (const { pageOrigin, source } of kept.values()) {
+      const key = JSON.stringify([pageOrigin, source]);
+      const offer = offers.get(key);
+      if (offer) offer.hidden += 1;
+      else offers.set(key, { pageOrigin, source, hidden: 1, sent: sentBy(pageOrigin, source) });
+    }
+    return [...offers.values()];
+  }
+
+  /** How many annotations `allow` would send: consent is for the origin, not for those hidden. */
+  function sentBy(pageOrigin: string, source: string): number {
+    const pageKey = originKey(pageOrigin);
+    const ids = new Set<string>();
+    for (const e of entries.values()) {
+      if (originKey(e.origin) !== pageKey) continue;
+      for (const [id, from] of e.withheld) if (from === source) ids.add(id);
+    }
+    return ids.size;
   }
 
   function requestsFor(uri: string): AnchorRequest[] {
@@ -487,6 +521,7 @@ export function createRpcGuest(options: RpcGuestOptions = {}): RpcGuest {
     anchoring: shallowReadonly(anchoring),
     hovered: shallowReadonly(hovered),
     withheld: shallowReadonly(withheld),
+    disclosures: shallowReadonly(disclosures),
     highlightsVisible: shallowReadonly(highlightsVisible),
     textDocuments: shallowReadonly(textDocuments),
     guestOrigin: shallowReadonly(guestOrigin),
@@ -520,12 +555,14 @@ export function createRpcGuest(options: RpcGuestOptions = {}): RpcGuest {
         send(entry, { type: 'text.request', requestId });
       });
     },
-    unanchor(ids) {
-      for (const id of ids) {
-        requestsForAll.delete(id);
-        for (const bucket of requestsByDocument.values()) bucket.delete(id);
+    unanchor(ids, documentUri) {
+      for (const [uri, bucket] of requestsByDocument) {
+        if (documentUri === undefined || uri === documentUri)
+          for (const id of ids) bucket.delete(id);
       }
+      if (documentUri === undefined) for (const id of ids) requestsForAll.delete(id);
       for (const entry of entries.values()) {
+        if (documentUri !== undefined && entry.document?.uri !== documentUri) continue;
         for (const id of ids) entry.withheld.delete(id);
         const mine = ids.filter((id) => entry.asked.has(id));
         for (const id of mine) {

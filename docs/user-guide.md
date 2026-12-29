@@ -18,7 +18,7 @@ In Chrome and other Chromium browsers, the AnnCur extension does the same job wi
 
 ## 2. Annotate a web page
 
-1. Click the bookmark. The sidebar shows the annotations on this page that you may read, newest first, and highlights their text in the page.
+1. Click the bookmark. The sidebar shows the annotations on this page that you may read, newest first, and highlights their text in the page. On a page with many, the newest appear at once and the older ones follow; a line above the list says how many are loaded so far. If some of them cannot be loaded, an error above the list says so, and a link to one of them reads "not loaded".
 2. Press **Log in** in the sidebar if you are not signed in already. Sign-in opens a small window from your organisation's login, which closes by itself when it has finished. Public annotations are visible without signing in.
 3. **Select text** in the page. The sidebar shows the selected text and an **Annotate selection** button. Press it, write your comment (Markdown, as on GitHub: `**bold**`, `_italic_`, `` `code` ``, lists, `- [ ]` task lists, tables, `~~strikethrough~~` and links; web addresses become links by themselves, and HTML and images show as text), add tags (type one and press Enter), optionally pick a **Structured data** form and fill it in, and **Post**. What you are writing stays with that passage while you click, copy or select elsewhere in the page; to move it to other text, select that text and press **Use new selection**.
 4. **New page note** writes an annotation about the page as a whole, without a selection.
@@ -41,7 +41,7 @@ Pages change after they are annotated. The platform finds the text again when it
 
 ### Pages with frames
 
-A page made of several frames (an article with an embedded document, say) is handled as one: the sidebar lists each framed document's annotations under a heading, and a selection in a frame is annotated on that frame's document.
+A page made of several frames (an article with an embedded document, say) is handled as one: the sidebar lists each framed document's annotations under a heading, and a selection in a frame is annotated on that frame's document. When a frame shows the same document as the page, such as the article's own PDF, the annotations they share are listed once, under the page, and highlighted wherever their text is found.
 
 ### Annotations made on another site
 
@@ -69,9 +69,9 @@ Where the administrator has set up a language model, the sidebar can read the pa
 
 1. Press **Suggest annotations…**, tick the kinds of annotation you want, choose the group to review them and the model, and add guidance if it helps (for example, "only individuals with a variant in MYH7").
 2. The form says where the document's text will be sent. The administrator chooses these servers; on some installations the only choice is a model on your own computer, and the text never leaves it.
-3. Press **Suggest**. A long document is read in parts, one kind after another; **Stop** ends the run, and then nothing is saved.
+3. Press **Suggest**. A long document is read in parts, one kind after another; **Stop** ends the run, and then nothing is saved. On a page with many annotations, the run first waits until they have all loaded.
 4. The suggestions appear in a box of their own, under the name of the model, and are highlighted in the page with a dashed blue underline. Anyone in the group sees them there when they open the page, and so do suggestions that programs post for the group (an administrator sets those up).
-5. For each suggestion, check the passage and the values. Then use **Review and save** to edit and save it as your annotation, **Accept as-is** to save it unchanged, or **Reject**. Phenotypes the ontology lookup did not match are listed so that you can pick the right term. A saved suggestion starts out readable by the group; change that in the form before saving. **Discard all** deletes the whole box for everyone in the group, after asking; annotations already saved from it stay.
+5. For each suggestion, check the passage and the values. Then use **Review and save** to edit and save it as your annotation, **Accept as-is** to save it unchanged, or **Reject**. Phenotypes the ontology lookup did not match are listed so that you can pick the right term. A saved suggestion starts out readable by the group; change that in the form before saving. **Discard all** deletes the whole box for everyone in the group, after asking; annotations already saved from it stay. On a page with many annotations, you can save suggestions once the older annotations have loaded, so that one the page already has is pointed out. You can reject suggestions meanwhile.
 
 The site's **Suggestions** page lists, for each of your groups, the documents with suggestions still to review. Open a document there, with the sidebar or the extension, to review it.
 

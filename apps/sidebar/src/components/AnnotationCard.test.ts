@@ -4,7 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { TooltipProvider } from 'reka-ui';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { h } from 'vue';
+import { h, shallowRef } from 'vue';
 import { setUserManagerFactory, useAuthStore } from '../auth/store';
 import { forgetCurrentUser } from '../current-user';
 import { GUEST_KEY } from '../guest';
@@ -100,6 +100,27 @@ describe('AnnotationCard', () => {
     store.upsert(individual(1, 'II-1'), PAGE);
     store.upsert(individual(2, 'II-2'), PAGE);
     store.upsert(fact, PAGE);
+  });
+
+  it('can be repaired where it is orphaned, though it is kept from a frame', async () => {
+    const guest = createFakeGuest({ document: { uri: PAGE, links: [] } });
+    guest.select('other words');
+    const anchoring = shallowRef(new Map([[fact.id, 'orphaned' as const]]));
+    const kept = { pageOrigin: 'https://cdn.test', source: 'example.org' };
+    const withheld = shallowRef(new Map([[fact.id, kept]]));
+    const wrapper = mount(() => h(TooltipProvider, () => h(AnnotationCard, { annotation: fact })), {
+      global: { provide: { [GUEST_KEY as symbol]: { ...guest, anchoring, withheld } } },
+    });
+    const repair = () =>
+      wrapper.findAll('button').some((b) => b.text() === 'Repair with selection');
+    expect(repair()).toBe(true);
+    expect(wrapper.get('header').text()).toContain('orphaned');
+    expect(wrapper.get('header').text()).not.toContain('from example.org');
+    // Sent to no page, it is only marked with where it was made.
+    anchoring.value = new Map();
+    await flushPromises();
+    expect(repair()).toBe(false);
+    expect(wrapper.get('header').text()).toContain('from example.org');
   });
 
   it('renders the comment as Markdown, escaping raw HTML', async () => {

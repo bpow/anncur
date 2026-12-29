@@ -89,11 +89,12 @@ const group = computed(
  */
 const unlinkable = computed(() => {
   const doc = selectedDocument.value;
-  if (!doc) return [];
+  // Until all are loaded, one to link to may be among the rest; the run waits for them.
+  if (!doc || annotations.loadStateOf(doc.uri) !== 'complete') return [];
   return selected.value.flatMap((p) => {
     const link = linkOf(p);
     if (!link || chosen.value.includes(link.profile)) return [];
-    if (linkCandidates(annotations.rootsOf(doc.uri), link).length) return [];
+    if (linkCandidates(annotations.savedOn(doc.uri), link).length) return [];
     return [{ kind: p.title, needs: profiles.byIri(link.profile)?.title ?? link.profile }];
   });
 });

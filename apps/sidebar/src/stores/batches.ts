@@ -293,12 +293,12 @@ export const useBatchesStore = defineStore('batches', () => {
   /**
    * Accept items of one batch, in order: an individual before the facts
    * that link to it. Each draft becomes an annotation as the composer would
-   * post it, and is shared as its draft asks.
+   * post it, and is shared as its draft asks. Resolves to how many annotations were saved.
    */
-  async function accept(guest: Guest, acceptances: Acceptance[]): Promise<void> {
+  async function accept(guest: Guest, acceptances: Acceptance[]): Promise<number> {
     const started = session;
     const [first] = acceptances;
-    if (!first) return;
+    if (!first) return 0;
     const { batch, documentUri } = first.item;
     const profiles = useProfilesStore();
     acceptances = orderAcceptances(acceptances, items.value, (iri) => profiles.byIri(iri));
@@ -316,22 +316,25 @@ export const useBatchesStore = defineStore('batches', () => {
         return { id: a.item.item.id, annotation };
       }),
     );
-    if (started !== session) return;
+    if (started !== session) return 0;
     const { items: decided } = unwrap(
       await useApi().POST('/x/suggestion-batches/{id}/accept', {
         params: { path: { id: batch.id } },
         body: { items: entries },
       }),
     );
-    if (started !== session) return;
+    if (started !== session) return 0;
     accepted(guest, batch, documentUri, new Map(decided.map((d) => [d.id, d.annotation])));
     const byId = new Map(acceptances.map((a) => [a.item.item.id, a]));
+    let saved = 0;
     for (const { id, annotation } of decided) {
       const acceptance = byId.get(id)!;
       if ('existing' in acceptance) continue;
+      saved++;
       await finishSave({ annotation, documentUri, acl: acceptance.draft.acl ?? [] }, started);
-      if (started !== session) return;
+      if (started !== session) return 0;
     }
+    return saved;
   }
 
   async function reject(guest: Guest, review: ReviewItem): Promise<void> {

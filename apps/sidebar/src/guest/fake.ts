@@ -47,6 +47,20 @@ export function createFakeGuest(options: FakeGuestOptions = {}): FakeGuest {
   const overrides = new Map<string, AnchoringState>();
   // The same rule as for a real page (ADR 0025), with the document's origin as the page's.
   const withheld = shallowRef<ReadonlyMap<string, Withheld>>(new Map());
+  const disclosures = computed(() => {
+    const [first] = withheld.value.values();
+    if (!first) return [];
+    const bySource = new Map<string, number>();
+    for (const { source } of withheld.value.values()) {
+      bySource.set(source, (bySource.get(source) ?? 0) + 1);
+    }
+    return [...bySource].map(([source, count]) => ({
+      pageOrigin: first.pageOrigin,
+      source,
+      hidden: count,
+      sent: count,
+    }));
+  });
   const highlightsVisible = shallowRef(true);
   const text = shallowRef<GuestScopeText[] | undefined>(options.text);
   const textDocuments = computed<ReadonlySet<string>>(
@@ -74,6 +88,7 @@ export function createFakeGuest(options: FakeGuestOptions = {}): FakeGuest {
     anchoring: shallowReadonly(anchoring),
     hovered: shallowReadonly(hovered),
     withheld: shallowReadonly(withheld),
+    disclosures,
     highlightsVisible: shallowReadonly(highlightsVisible),
     textDocuments,
     log: shallowReadonly(log),
@@ -145,7 +160,8 @@ export function createFakeGuest(options: FakeGuestOptions = {}): FakeGuest {
       withheld.value = nextWithheld;
       note(`anchor ${requests.length}`);
     },
-    unanchor(ids) {
+    unanchor(ids, documentUri) {
+      if (documentUri !== undefined && documentUri !== document.value?.uri) return;
       const next = new Map(anchoring.value);
       const nextWithheld = new Map(withheld.value);
       for (const id of ids) {
