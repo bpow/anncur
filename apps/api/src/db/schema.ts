@@ -13,7 +13,7 @@ import type {
   Permission,
   Selector,
   StructuredBody,
-} from '@curanno/model';
+} from '@anncur/model';
 
 type Timestamp = ColumnType<Date, Date | string | undefined, Date | string>;
 type OptionalTimestamp = ColumnType<
@@ -323,7 +323,20 @@ export interface SuggestionItemsTable {
   decided_at: OptionalTimestamp;
 }
 
-export type AnnotationEventKind = 'created' | 'updated' | 'deleted';
+export type Verdict = 'agree' | 'disagree';
+
+/** A reader's verdict on an annotation (ADR 0050). */
+export interface EvaluationsTable {
+  annotation_id: string;
+  user_id: string;
+  verdict: Verdict;
+  comment: string | null;
+  annotation_version: number;
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+
+export type AnnotationEventKind = 'created' | 'updated' | 'deleted' | 'evaluated';
 
 export interface AnnotationEventsTable {
   id: Generated<number>;
@@ -332,6 +345,8 @@ export interface AnnotationEventsTable {
   kind: AnnotationEventKind;
   actor_id: string | null;
   occurred_at: Timestamp;
+  transferred_from: string | null;
+  transferred_to: string | null;
 }
 
 export interface SchemaMigrationsTable {
@@ -365,6 +380,7 @@ export interface Database {
   body_profiles: BodyProfilesTable;
   ontologies: OntologiesTable;
   ontology_terms: OntologyTermsTable;
+  evaluations: EvaluationsTable;
   annotation_events: AnnotationEventsTable;
   suggestion_batches: SuggestionBatchesTable;
   suggestion_items: SuggestionItemsTable;

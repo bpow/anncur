@@ -1,12 +1,12 @@
 /**
  * An article from PubMed Central's open-access BioC JSON, as the text the
- * pipeline reads and the identifiers CurAnno finds its document by
+ * pipeline reads and the identifiers AnnCur finds its document by
  * (ADR 0014). Each passage is a block, as the guest reports a page's
  * paragraphs; references are left out.
  */
-import type { ScopeText } from '@curanno/extract';
-import { pageFragmentSelector, type Selector } from '@curanno/model';
-import type { components } from '@curanno/api-client';
+import type { ScopeText } from '@anncur/extract';
+import { pageFragmentSelector, type Selector } from '@anncur/model';
+import type { components } from '@anncur/api-client';
 
 type DocumentMetadata = components['schemas']['DocumentMetadata'];
 
@@ -76,10 +76,15 @@ export function articleFromBioc(json: unknown): Article {
   const passages = (doc.passages ?? []).filter(
     (p) => p.text?.trim() && !SKIPPED_SECTIONS.has(p.infons?.['section_type'] ?? ''),
   );
-  const front = doc.passages?.find((p) => p.infons?.['article-id_pmc'] !== undefined);
-  const raw = front?.infons?.['article-id_pmc'] ?? doc.id ?? '';
-  const pmcid = raw.startsWith('PMC') ? raw : `PMC${raw}`;
-  if (pmcid === 'PMC') throw new Error('the BioC JSON names no PMC id');
+  // Some documents give article-id_pmc as null, the id only as article-id_pmcid, and "unknown" as their id.
+  const ID_KEYS = ['article-id_pmc', 'article-id_pmcid', 'pub-id_pmcid'];
+  const front = doc.passages?.find((p) => ID_KEYS.some((k) => p.infons?.[k] !== undefined));
+  const raw =
+    [...ID_KEYS.map((k) => front?.infons?.[k]), doc.id].find(
+      (v): v is string => typeof v === 'string' && /^(PMC)?\d+$/i.test(v),
+    ) ?? '';
+  if (!raw) throw new Error('the BioC JSON names no PMC id');
+  const pmcid = /^PMC/i.test(raw) ? raw.toUpperCase() : `PMC${raw}`;
   const title = doc.passages?.find((p) => p.infons?.['section_type'] === 'TITLE')?.text?.trim();
   const doi = front?.infons?.['article-id_doi'];
 
@@ -120,7 +125,7 @@ export async function fetchBioc(
 ): Promise<unknown> {
   const url = `${options.base ?? BIOC_URL}/BioC_json/${encodeURIComponent(pmcid)}/unicode`;
   const response = await (options.fetch ?? fetch)(url, {
-    headers: { 'user-agent': 'curanno-suggester' },
+    headers: { 'user-agent': 'anncur-suggester' },
   });
   if (!response.ok) throw new Error(`${url} answered ${response.status}`);
   const body = await response.text();

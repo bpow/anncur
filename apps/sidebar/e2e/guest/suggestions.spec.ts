@@ -22,7 +22,7 @@ import {
 
 const PAGE_URL = `${HOST_ORIGIN}${PAGE_PATH}`;
 const ENDPOINT = 'http://127.0.0.1:1234';
-const PROFILE = 'https://curanno.example/profiles/evidence-excerpt/1';
+const PROFILE = 'https://anncur.example/profiles/evidence-excerpt/1';
 const FIRST = 'Proposal A keeps the existing service running unchanged for another year.';
 const SECOND = 'Proposal B builds a new client on an existing library and writes the server fresh.';
 /** In the model's answer only: it must never be sent to the page. */
@@ -115,25 +115,33 @@ async function axeViolations(frame: Frame): Promise<string[]> {
 
 function suggestedTexts(): Promise<string[]> {
   return page.evaluate(() =>
-    [...(CSS.highlights.get('curanno-suggestion') ?? [])].map((r) => (r as Range).toString()),
+    [...(CSS.highlights.get('anncur-suggestion') ?? [])].map((r) => (r as Range).toString()),
   );
 }
 
 test('suggestions from the model are posted for the group, highlighted, reviewed and saved with the model as creator', async () => {
   await sidebar.getByRole('button', { name: 'Suggest annotations…' }).click();
-  await expect(sidebar.locator('.suggest form')).toContainText('is sent to 127.0.0.1:1234');
-  await expect(sidebar.locator('.suggest form')).toContainText(`saved for ${E2E_GROUP.name}`);
+  await expect(
+    sidebar.getByRole('region', { name: 'Suggested annotations' }).locator('form'),
+  ).toContainText('is sent to 127.0.0.1:1234');
+  await expect(
+    sidebar.getByRole('region', { name: 'Suggested annotations' }).locator('form'),
+  ).toContainText(`saved for ${E2E_GROUP.name}`);
   await sidebar.getByRole('checkbox', { name: 'Evidence excerpt' }).check();
   expect(await axeViolations(sidebar), 'axe violations with the suggestion form open').toEqual([]);
   await sidebar.getByRole('button', { name: 'Suggest', exact: true }).click();
 
-  await expect(sidebar.locator('.suggest')).toContainText('2 suggestions saved for review below');
-  await expect(sidebar.locator('.suggest')).toContainText('1 set aside');
+  await expect(sidebar.getByRole('region', { name: 'Suggested annotations' })).toContainText(
+    '2 suggestions saved for review below',
+  );
+  await expect(sidebar.getByRole('region', { name: 'Suggested annotations' })).toContainText(
+    '1 set aside',
+  );
   const posted = api.calls.find(
     (c) => c.method === 'POST' && c.url.pathname === '/x/suggestion-batches',
   );
   expect(posted?.body).toMatchObject({ group: E2E_GROUP.id });
-  const cards = sidebar.locator('section.batch li.suggestion');
+  const cards = sidebar.locator('li[aria-label^="Suggestion: "]');
   await expect(cards).toHaveCount(2);
   // The model read the page's text, with its paragraphs.
   expect(modelRequests[0]?.model).toBe('test-model');
@@ -167,7 +175,7 @@ test('suggestions from the model are posted for the group, highlighted, reviewed
             purpose: 'classifying',
             creator: {
               type: 'Software',
-              name: 'curanno-extract',
+              name: 'anncur-extract',
               nickname: 'test-model / prompt 3',
             },
           },
@@ -176,7 +184,11 @@ test('suggestions from the model are posted for the group, highlighted, reviewed
     ],
   });
   // The saved annotation is now highlighted as an annotation.
-  await expect(sidebar.locator('article.card').filter({ hasText: SUMMARY })).toHaveCount(1);
+  await expect(
+    sidebar
+      .locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])')
+      .filter({ hasText: SUMMARY }),
+  ).toHaveCount(1);
 
   await cards.first().getByRole('button', { name: 'Reject' }).click();
   await expect(cards).toHaveCount(0);

@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { definePageMeta, useRoute } from '#imports';
 import { useApi } from '../../api/client';
 import AccessTokens from '../../components/AccessTokens.vue';
-import ProblemAlert from '../../components/ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import UserCard from '../../components/UserCard.vue';
 import { useAuth } from '../../composables/auth';
 import { useAction, useRequest } from '../../composables/request';
@@ -52,20 +52,27 @@ async function save(): Promise<void> {
       <UserCard :user="user.data.value" />
       <template v-if="auth.isAdmin.value">
         <h2>Edit</h2>
-        <form class="inline" @submit.prevent="save">
-          <label class="field">
+        <form class="my-3 flex flex-wrap items-end gap-2" @submit.prevent="save">
+          <label class="flex flex-col gap-1 text-sm text-muted">
             Display name
-            <input v-model="displayName" type="text" required />
+            <input v-model="displayName" class="input" type="text" required />
           </label>
-          <label v-if="!user.data.value.service" class="field">
-            <span><input v-model="isAdmin" type="checkbox" /> Platform administrator</span>
+          <label v-if="!user.data.value.service" class="flex flex-col gap-1 text-sm text-muted">
+            <span
+              ><input
+                v-model="isAdmin"
+                class="checkbox checkbox-sm checkbox-primary"
+                type="checkbox"
+              />
+              Platform administrator</span
+            >
           </label>
-          <button type="submit" class="primary" :disabled="edit.busy.value">Save</button>
+          <button type="submit" class="btn btn-primary" :disabled="edit.busy.value">Save</button>
         </form>
         <ProblemAlert :problem="edit.problem.value" />
         <AccessTokens v-if="user.data.value.service" :user-id="user.data.value.id" />
       </template>
     </template>
-    <p v-else-if="user.pending.value" class="muted">Loading…</p>
+    <p v-else-if="user.pending.value" class="text-muted">Loading…</p>
   </section>
 </template>

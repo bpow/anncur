@@ -46,8 +46,19 @@ An architecture decision record (ADR) captures one decision that shapes the syst
 | [0032](0032-suggestions-from-a-configured-endpoint.md) | Annotation suggestions come from an OpenAI-compatible endpoint the deployment configures | Accepted |
 | [0033](0033-guest-reports-document-text.md) | The guest reports its document's text when the sidebar asks | Accepted |
 | [0034](0034-provenance-of-suggested-bodies.md) | A suggested body names the model as its creator | Accepted |
-| [0035](0035-case-facts-link-to-an-individual.md) | Facts about a case individual are annotations that link to an individual annotation | Proposed |
-| [0036](0036-individual-summaries-are-computed.md) | Whole-individual summaries are computed from the facts, not stored | Proposed |
-| [0037](0037-suggestion-batches.md) | Suggestions are stored as batches that belong to a group, and their items may link to each other | Proposed |
-| [0038](0038-access-tokens-and-service-accounts.md) | The API issues scoped access tokens, and service accounts post suggestions for groups | Proposed |
-| [0039](0039-clickjacking-defences.md) | Against clickjacking, deletions can be undone and the sign-in return page is never framed | Proposed |
+| [0035](0035-case-facts-link-to-an-individual.md) | Facts about a case individual are annotations that link to an individual annotation | Accepted |
+| [0036](0036-individual-summaries-are-computed.md) | Whole-individual summaries are computed from the facts, not stored | Accepted |
+| [0037](0037-suggestion-batches.md) | Suggestions are stored as batches that belong to a group, and their items may link to each other | Accepted |
+| [0038](0038-access-tokens-and-service-accounts.md) | The API issues scoped access tokens, and service accounts post suggestions for groups | Accepted |
+| [0039](0039-variant-lookup-through-the-api.md) | Variant IDs are looked up through the API in the ClinGen Allele Registry | Accepted |
+| [0040](0040-register-documents-on-load.md) | The sidebar registers a page's identifiers when it loads, not only when annotating | Proposed |
+| [0041](0041-discarding-a-suggestion-batch.md) | Members of a group may discard a whole suggestion batch | Accepted |
+| [0042](0042-bulk-annotation-operations.md) | Bulk delete, restore and ACL changes act on a list of annotation ids | Accepted |
+| [0043](0043-bulk-terms-tags-ownership-export.md) | Bulk term replacement, tags, ownership transfer and export | Accepted |
+| [0044](0044-batch-create.md) | Annotations can be created in batches of up to 100, all or none | Accepted |
+| [0045](0045-search-grouped-by-document.md) | Search results can be grouped by document, with counts from the server | Accepted |
+| [0047](0047-daisyui-reka-and-shared-ui-package.md) | daisyUI on Reka UI and native controls, with a shared UI package, for the sidebar and the site | Accepted |
+| [0049](0049-unproxied-links-and-preferred-uri.md) | A proxied page also identifies its unproxied address, and the server names each document's preferred link | Proposed |
+| [0050](0050-evaluations.md) | Readers evaluate an annotation with an agree or disagree verdict, stored outside the annotation tables | Proposed |
+| [0051](0051-suggestion-batches-to-keep.md) | A suggestion batch may name batches it must not replace | Accepted |
+| [0056](0056-clickjacking-defences.md) | Against clickjacking, deletions can be undone and the sign-in return page is never framed | Proposed |

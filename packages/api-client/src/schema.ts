@@ -81,7 +81,7 @@ export interface paths {
         post?: never;
         /**
          * Delete an annotation
-         * @description Deletes the annotation. `If-Match` is required. Requires the `delete` permission. Later requests for the IRI answer 410 until it is restored (`restoreAnnotation`).
+         * @description Deletes the annotation. `If-Match` is required. Requires the `delete` permission. Later requests for the IRI answer 410.
          */
         delete: operations["deleteAnnotation"];
         options?: never;
@@ -98,7 +98,7 @@ export interface paths {
         };
         /**
          * Search annotations
-         * @description Searches annotations by document, text, body and anchoring properties. Results contain only annotations the caller may read.
+         * @description Searches annotations by document, text, body and anchoring properties. Results contain only annotations the caller may read. `evaluations` summarizes the evaluations of those that have any (ADR 0050).
          */
         get: operations["searchAnnotations"];
         put?: never;
@@ -109,22 +109,20 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/x/annotations/{id}/restore": {
+    "/x/search/documents": {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: components["parameters"]["annotationId"];
-            };
+            path?: never;
             cookie?: never;
         };
-        get?: never;
-        put?: never;
         /**
-         * Restore a deleted annotation
-         * @description Undoes a deletion: the annotation is served again, with a new ETag, and event streams report it as `created`. Requires the `delete` permission. Restoring an annotation that is not deleted changes nothing.
+         * Search annotations, grouped by document
+         * @description Takes the filters of `GET /x/search` and returns the documents that have matching annotations, each with how many, ordered by their latest matching annotation (ADR 0045). Annotations without a document form one item without `document`.
          */
-        post: operations["restoreAnnotation"];
+        get: operations["searchDocuments"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -176,6 +174,214 @@ export interface paths {
          * @description Removes one ACL row. Requires the `share` permission. The creator's own permissions cannot be revoked.
          */
         delete: operations["revokePermission"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/{id}/evaluations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the evaluations of an annotation
+         * @description Every evaluation of the annotation, with who made it, and their counts. Whoever may read the annotation may read these (ADR 0050).
+         */
+        get: operations["listEvaluations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/{id}/evaluations/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Evaluate an annotation, or change your evaluation
+         * @description Makes the caller's evaluation of the annotation, or replaces it: the earlier verdict and comment are not kept. It records the annotation's current version, so replacing a stale evaluation renews it. With `annotationModified`, the annotation must still be as the caller saw it, or the request fails with 409 and changes nothing. Requires the `read` permission. The annotation's creator cannot evaluate it (403). The annotation itself, its `ETag` included, does not change.
+         */
+        put: operations["putEvaluation"];
+        post?: never;
+        /**
+         * Withdraw your evaluation
+         * @description Removes the caller's evaluation of the annotation. Requires the `read` permission. Withdrawing when there is none is a no-op.
+         */
+        delete: operations["deleteEvaluation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-create": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create many annotations
+         * @description Creates up to 100 annotations in one transaction, all or none, each as `createAnnotation` would. A problem in any of them refuses the batch, with error paths starting at `/annotations/{index}`. Share the new annotations with `bulkUpdateAcl` (ADR 0044).
+         */
+        post: operations["bulkCreateAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete many annotations
+         * @description Soft-deletes each listed annotation the caller may delete. The others are skipped: `not-found` if the caller cannot read it, `forbidden` if they cannot delete it, `deleted` if it already is. Replies are not deleted with their parent.
+         */
+        post: operations["bulkDeleteAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore deleted annotations
+         * @description Undoes the deletion of each listed annotation the caller may delete. The others are skipped: `not-found` if the caller cannot read it, `forbidden` if they cannot delete it, `not-deleted` if it is not deleted. A restored annotation is reported on the event stream as `annotation.updated`.
+         */
+        post: operations["bulkRestoreAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-acl": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change the permissions of many annotations
+         * @description On each listed annotation the caller may share, removes the `revoke` rows, then adds the `grant` rows. Moving annotations from one group to another is a revoke of the first group and a grant to the second. The creator's own permissions are never revoked, and `public` and `authenticated` may only be granted `read`. Annotations are skipped as for `bulkDeleteAnnotations`, `forbidden` meaning the caller cannot share it.
+         */
+        post: operations["bulkUpdateAcl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-replace-term": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace an ontology term in many annotations
+         * @description In the structured bodies of each listed annotation the caller may update, replaces every term object (`{id, label}`) whose id is `from` with `to`. Without `to.label`, the loaded ontology's label is used. `from` and `to.id` must share a CURIE prefix. Annotations that don't name `from` are skipped as `unchanged`; others are skipped as for `bulkDeleteAnnotations`, `forbidden` meaning the caller cannot update it (ADR 0043).
+         */
+        post: operations["bulkReplaceTerm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add and remove tags on many annotations
+         * @description On each listed annotation the caller may update, removes the `remove` tags and adds the `add` tags it lacks. A tag is a `TextualBody` with purpose `tagging`. Annotations left as they were are skipped as `unchanged` (ADR 0043).
+         */
+        post: operations["bulkUpdateTags"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/bulk-transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer annotations to another user
+         * @description Administrators only. Makes the active user `to` the creator of each listed annotation, deleted ones included, whatever its ACL: they gain the creator's four permissions and the previous creator loses all of theirs. Annotations `to` already created are skipped as `unchanged`, and ids that name no annotation as `not-found` (ADR 0043).
+         */
+        post: operations["bulkTransferAnnotations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/x/annotations/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export annotations
+         * @description Returns the listed annotations the caller may read, deleted ones left out, as a W3C `AnnotationCollection` (`jsonld`) or as a table with one row per structured body (`tsv`, ADR 0043). Nothing changes; it is a POST so that 500 ids fit.
+         */
+        post: operations["exportAnnotations"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -266,6 +472,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/x/resolve/{resolver}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up the IDs of something an article names
+         * @description Reads a mention as an article gives it and asks the resolver's outside services for it.
+         *     Answers with every candidate and what the lookup had to assume or found wrong, and never
+         *     chooses for the caller. A result with no candidates and a warning is a successful lookup.
+         *     Each warning's `code` is part of this contract; its `message` is for people.
+         *
+         *     The `variant` resolver reads HGVS, a ClinVar-style name, or a cDNA or protein change on its
+         *     own, and asks the ClinGen Allele Registry, and VariantValidator when the registry does not
+         *     know the reference sequence. Its context is `gene`. Its candidates fill `caid`,
+         *     `clinVarId` (only when ClinVar has a single variation) and `gnomad`. Its warning codes
+         *     are `not-understood`, `gene-needed`, `gene-unknown`, `transcript-assumed`,
+         *     `version-assumed`, `version-needed`, `mapped`, `numbering-differs`, `not-mapped`,
+         *     `reference-mismatch`, `protein-only`, `several-candidates`, `not-registered`, `no-clinvar`,
+         *     `several-clinvar`, `gene-differs` and `protein-differs`. Results are cached for a day.
+         */
+        get: operations["resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/x/documents": {
         parameters: {
             query?: never;
@@ -321,8 +559,12 @@ export interface paths {
          * Stream annotation changes
          * @description A server-sent events stream of changes to annotations the subscriber may read,
          *     optionally limited to one document. Event names are `annotation.created`,
-         *     `annotation.updated` and `annotation.deleted`; the `data` field is a JSON object
-         *     `{ "id": "<uuid>", "annotation": <Annotation> }`, with `annotation` omitted for deletions.
+         *     `annotation.updated`, `annotation.deleted` and `annotation.evaluated`; the `data` field
+         *     is a JSON object `{ "id": "<uuid>", "annotation": <Annotation> }`, with `annotation`
+         *     omitted for deletions. `annotation.evaluated` reports an evaluation made, changed or
+         *     withdrawn (ADR 0050): the annotation is unchanged. With `annotation.evaluated` and
+         *     `annotation.updated`, `data` also has `evaluations`, an `EvaluationSummary` as the
+         *     subscriber would read it, with zero counts when nobody has evaluated the annotation.
          *     Each event carries an `id` field; send it back as `Last-Event-ID` to resume after a
          *     disconnection: every event since then that the subscriber may read is replayed, in
          *     order, before any new one. The server writes a `: keepalive` comment every 30 seconds.
@@ -628,7 +870,8 @@ export interface paths {
          * @description Members of the group only. The document is found or created from `document` as by
          *     `POST /x/documents`, without merging documents. Items may link to each other by local
          *     id in their link fields (ADR 0035, 0037). With a `key`, the pending items of earlier
-         *     batches with the same group, document, engine name and key are removed.
+         *     batches with the same group, document, engine name and key are removed, unless that would
+         *     take one named in `keep`: then nothing is stored and the answer is 409.
          */
         post: operations["createSuggestionBatch"];
         delete?: never;
@@ -781,6 +1024,80 @@ export interface components {
         SearchResults: {
             total: number;
             items: components["schemas"]["Annotation"][];
+            /** @description Summaries of the evaluations of the annotations in `items`, by annotation IRI. An annotation nobody has evaluated has no entry. */
+            evaluations?: {
+                [key: string]: components["schemas"]["EvaluationSummary"];
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        Verdict: "agree" | "disagree";
+        EvaluationInput: {
+            verdict: components["schemas"]["Verdict"];
+            /** @description Plain text. Allowed with either verdict. */
+            comment?: string;
+            /**
+             * Format: date-time
+             * @description The `modified` of the annotation as the caller saw it. When given, the evaluation is refused with 409 if the annotation has changed since, so that a verdict is never recorded against a version its evaluator did not see.
+             */
+            annotationModified?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description One person's verdict on an annotation (ADR 0050). */
+        Evaluation: {
+            evaluator: components["schemas"]["UserRef"];
+            verdict: components["schemas"]["Verdict"];
+            comment?: string;
+            /** @description The annotation's version when the verdict was given or last changed. */
+            annotationVersion: number;
+            /** @description Whether the annotation has been edited since. */
+            stale: boolean;
+            /** Format: date-time */
+            created: string;
+            /** Format: date-time */
+            modified: string;
+        } & {
+            [key: string]: unknown;
+        };
+        VerdictCounts: {
+            agree: number;
+            disagree: number;
+        } & {
+            [key: string]: unknown;
+        };
+        EvaluationSummary: {
+            /** @description Evaluations of the annotation as it is now. */
+            current: components["schemas"]["VerdictCounts"];
+            /** @description Evaluations of an earlier version. */
+            stale: components["schemas"]["VerdictCounts"];
+            /** @description The caller's own evaluation, if they made one. */
+            mine?: components["schemas"]["Evaluation"];
+        } & {
+            [key: string]: unknown;
+        };
+        EvaluationList: {
+            summary: components["schemas"]["EvaluationSummary"];
+            items: components["schemas"]["Evaluation"][];
+        } & {
+            [key: string]: unknown;
+        };
+        DocumentSearchResults: {
+            /** @description The number of items, documents and the one without a document. */
+            total: number;
+            items: ({
+                document?: components["schemas"]["Document"];
+                /** @description Matching annotations on this document. */
+                count: number;
+                /**
+                 * Format: date-time
+                 * @description Creation or modification time, as `sort` says, of the latest matching annotation.
+                 */
+                latest: string;
+            } & {
+                [key: string]: unknown;
+            })[];
         } & {
             [key: string]: unknown;
         };
@@ -798,6 +1115,104 @@ export interface components {
             /** Format: uuid */
             principal: string;
             permission: components["schemas"]["Permission"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description A CURIE naming an ontology term. */
+        TermId: string;
+        /** @description Up to 500 distinct annotation identifiers. */
+        AnnotationIds: string[];
+        BulkCreateRequest: {
+            annotations: components["schemas"]["AnnotationInput"][];
+        } & {
+            [key: string]: unknown;
+        };
+        BulkIds: {
+            ids: components["schemas"]["AnnotationIds"];
+        } & {
+            [key: string]: unknown;
+        };
+        AclRevoke: {
+            /** Format: uuid */
+            principal: string;
+            /** @description The permission to remove; without it, all of the principal's. */
+            permission?: components["schemas"]["Permission"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description At least one of `revoke` and `grant` is required. */
+        BulkAclRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            revoke?: components["schemas"]["AclRevoke"][];
+            grant?: components["schemas"]["AclGrant"][];
+        } & {
+            [key: string]: unknown;
+        };
+        BulkSkip: {
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            reason: "not-found" | "forbidden" | "deleted" | "not-deleted" | "unchanged";
+        } & {
+            [key: string]: unknown;
+        };
+        BulkResult: {
+            done: string[];
+            skipped: components["schemas"]["BulkSkip"][];
+        } & {
+            [key: string]: unknown;
+        };
+        BulkTermRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            from: components["schemas"]["TermId"];
+            to: {
+                id: components["schemas"]["TermId"];
+                label?: string;
+            } & {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description At least one of `add` and `remove` is required. */
+        BulkTagsRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            add?: components["schemas"]["TagList"];
+            remove?: components["schemas"]["TagList"];
+        } & {
+            [key: string]: unknown;
+        };
+        TagList: string[];
+        BulkTransferRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            /**
+             * Format: uuid
+             * @description The user who becomes the creator.
+             */
+            to: string;
+        } & {
+            [key: string]: unknown;
+        };
+        ExportRequest: {
+            ids: components["schemas"]["AnnotationIds"];
+            /** @enum {string} */
+            format: "jsonld" | "tsv";
+        } & {
+            [key: string]: unknown;
+        };
+        ExportCollection: {
+            "@context": string;
+            /** @constant */
+            type: "AnnotationCollection";
+            total: number;
+            first: {
+                /** @constant */
+                type: "AnnotationPage";
+                startIndex?: number;
+                items: components["schemas"]["Annotation"][];
+            } & {
+                [key: string]: unknown;
+            };
         } & {
             [key: string]: unknown;
         };
@@ -869,11 +1284,68 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        ResolutionWarning: {
+            /** @description Part of the contract. Each resolver lists its codes under `resolve`. */
+            code: string;
+            message: string;
+        } & {
+            [key: string]: unknown;
+        };
+        ResolutionCandidate: {
+            /** @description The authority's name for the candidate, for example `NM_000257.4(MYH7):c.1208G>A (p.Arg403Gln)`. */
+            label: string;
+            /** @description The values this candidate gives, under names the resolver documents. A profile's `lookup` keyword maps them to its fields. */
+            fill: {
+                [key: string]: string;
+            };
+            /** @description What an editor shows about the candidate, in order. A fact with no values reads as none. */
+            facts: ({
+                label: string;
+                values: ({
+                    text: string;
+                    /** Format: uri */
+                    url?: string;
+                } & {
+                    [key: string]: unknown;
+                })[];
+            } & {
+                [key: string]: unknown;
+            })[];
+            /**
+             * @description Present on the one candidate a program may fill without asking a curator. For `variant`: the only candidate, registered, with no warning but `no-clinvar`, and, if the lookup assumed the MANE Select transcript or its version, a protein change in the query that agrees.
+             * @enum {boolean}
+             */
+            autoFill?: true;
+            warnings: components["schemas"]["ResolutionWarning"][];
+        } & {
+            [key: string]: unknown;
+        };
+        Resolution: {
+            query: string;
+            /** @description The context as the resolver used it, for example a gene symbol in its approved case. */
+            context: {
+                [key: string]: string;
+            };
+            candidates: components["schemas"]["ResolutionCandidate"][];
+            /** @description What the lookup assumed or found about the query as a whole. */
+            warnings: components["schemas"]["ResolutionWarning"][];
+            /** @description Each request made to an outside service, in order. */
+            steps: ({
+                /** @description The service, named for people. */
+                service: string;
+                request: string;
+                outcome: string;
+            } & {
+                [key: string]: unknown;
+            })[];
+        } & {
+            [key: string]: unknown;
+        };
         /**
          * @description How a URI relates to the page that reported it (docs/document-identity.md).
          * @enum {string}
          */
-        DocumentUriRelation: "self" | "canonical" | "shortlink" | "alternate" | "og_url" | "dc_identifier" | "doi" | "pdf_fingerprint" | "pdf_url";
+        DocumentUriRelation: "self" | "canonical" | "shortlink" | "alternate" | "og_url" | "dc_identifier" | "doi" | "pdf_fingerprint" | "pdf_url" | "unproxied";
         DocumentLink: {
             /** @description The identifier exactly as the page reported it: a relative link, a bare DOI or a PDF fingerprint are all accepted and normalized by the server (docs/document-identity.md). */
             uri: string;
@@ -897,6 +1369,11 @@ export interface components {
             id: string;
             title?: string;
             uris: components["schemas"]["DocumentLink"][];
+            /**
+             * Format: uri
+             * @description The address to show for the document: an open repository's, else the publisher's, else the DOI's, and one through an institutional proxy only when there is no other (ADR 0049). Absent when none of the URIs is a web address.
+             */
+            preferred?: string;
             /** Format: date-time */
             created: string;
             /** Format: date-time */
@@ -927,6 +1404,8 @@ export interface components {
             document: components["schemas"]["DocumentMetadata"];
             engine: components["schemas"]["SuggestionEngine"];
             key?: string;
+            /** @description Batches whose pending items this one must not replace, such as those made from another copy of the article (ADR 0051). */
+            keep?: string[];
             items: components["schemas"]["SuggestionItemInput"][];
         } & {
             [key: string]: unknown;
@@ -965,7 +1444,7 @@ export interface components {
             groupName: string;
             /** Format: uuid */
             document: string;
-            /** @description A URL that opens the document, its own page's when known. */
+            /** @description The document's preferred address (as `Document.preferred`), or its oldest URI when none is a web address. */
             documentUri: string;
             documentTitle?: string;
             engine: components["schemas"]["SuggestionEngine"];
@@ -1480,6 +1959,24 @@ export interface components {
         };
     };
     responses: {
+        /** @description Which annotations were changed, and which were skipped and why */
+        BulkResult: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["BulkResult"];
+            };
+        };
+        /** @description The request body is over the server's 1 MiB limit */
+        ContentTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The request is malformed or fails schema validation */
         BadRequest: {
             headers: {
@@ -1563,6 +2060,42 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
+        searchUri: string;
+        searchDocument: string;
+        /** @description Full-text query over textual bodies and quoted text. */
+        searchText: string;
+        /** @description Full-text query over the title of the annotated document, like `text`. */
+        searchTitle: string;
+        searchMotivation: components["schemas"]["Motivation"];
+        /** @description Body purpose. */
+        searchPurpose: components["schemas"]["Motivation"];
+        /** @description Profile IRI of a `StructuredBody`. */
+        searchProfile: string;
+        /** @description User identifier. */
+        searchCreator: string;
+        /** @description Anchoring state of at least one target. */
+        searchState: components["schemas"]["AnchoringState"];
+        /** @description Replies to this annotation. */
+        searchParent: string;
+        /** @description A tag, as a `TextualBody` with purpose `tagging`. */
+        searchTag: string;
+        /** @description Match `tag` regardless of case. */
+        searchTagIgnoreCase: boolean;
+        /** @description Match tags that contain `tag` rather than equal it. */
+        searchTagSubstring: boolean;
+        /** @description An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a structured body (ADR 0043). */
+        searchTerm: components["schemas"]["TermId"];
+        /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
+        searchPrincipal: string;
+        /** @description `true` for deleted annotations instead of live ones, limited to those the caller may delete (and so restore). */
+        searchDeleted: boolean;
+        /** @description Modified at or after this time. */
+        searchSince: string;
+        /** @description Modified before this time. */
+        searchUntil: string;
+        searchSort: "created" | "modified";
+        searchOrder: "asc" | "desc";
         annotationId: string;
         userId: string;
         batchId: string;
@@ -1604,14 +2137,38 @@ export type Problem = components['schemas']['Problem'];
 export type AnnotationCollection = components['schemas']['AnnotationCollection'];
 export type AnnotationPage = components['schemas']['AnnotationPage'];
 export type SearchResults = components['schemas']['SearchResults'];
+export type Verdict = components['schemas']['Verdict'];
+export type EvaluationInput = components['schemas']['EvaluationInput'];
+export type Evaluation = components['schemas']['Evaluation'];
+export type VerdictCounts = components['schemas']['VerdictCounts'];
+export type EvaluationSummary = components['schemas']['EvaluationSummary'];
+export type EvaluationList = components['schemas']['EvaluationList'];
+export type DocumentSearchResults = components['schemas']['DocumentSearchResults'];
 export type PrincipalKind = components['schemas']['PrincipalKind'];
 export type PrincipalRef = components['schemas']['PrincipalRef'];
 export type AclGrant = components['schemas']['AclGrant'];
+export type TermId = components['schemas']['TermId'];
+export type AnnotationIds = components['schemas']['AnnotationIds'];
+export type BulkCreateRequest = components['schemas']['BulkCreateRequest'];
+export type BulkIds = components['schemas']['BulkIds'];
+export type AclRevoke = components['schemas']['AclRevoke'];
+export type BulkAclRequest = components['schemas']['BulkAclRequest'];
+export type BulkSkip = components['schemas']['BulkSkip'];
+export type BulkResult = components['schemas']['BulkResult'];
+export type BulkTermRequest = components['schemas']['BulkTermRequest'];
+export type BulkTagsRequest = components['schemas']['BulkTagsRequest'];
+export type TagList = components['schemas']['TagList'];
+export type BulkTransferRequest = components['schemas']['BulkTransferRequest'];
+export type ExportRequest = components['schemas']['ExportRequest'];
+export type ExportCollection = components['schemas']['ExportCollection'];
 export type AclEntry = components['schemas']['AclEntry'];
 export type BodyProfileInput = components['schemas']['BodyProfileInput'];
 export type BodyProfile = components['schemas']['BodyProfile'];
 export type Ontology = components['schemas']['Ontology'];
 export type OntologyTermMatch = components['schemas']['OntologyTermMatch'];
+export type ResolutionWarning = components['schemas']['ResolutionWarning'];
+export type ResolutionCandidate = components['schemas']['ResolutionCandidate'];
+export type Resolution = components['schemas']['Resolution'];
 export type DocumentUriRelation = components['schemas']['DocumentUriRelation'];
 export type DocumentLink = components['schemas']['DocumentLink'];
 export type DocumentMetadata = components['schemas']['DocumentMetadata'];
@@ -1669,6 +2226,8 @@ export type Target = components['schemas']['Target'];
 export type Permission = components['schemas']['Permission'];
 export type Annotation = components['schemas']['Annotation'];
 export type AnnotationInput = components['schemas']['AnnotationInput'];
+export type ResponseBulkResult = components['responses']['BulkResult'];
+export type ResponseContentTooLarge = components['responses']['ContentTooLarge'];
 export type ResponseBadRequest = components['responses']['BadRequest'];
 export type ResponseUnauthorized = components['responses']['Unauthorized'];
 export type ResponseForbidden = components['responses']['Forbidden'];
@@ -1678,6 +2237,26 @@ export type ResponseConflict = components['responses']['Conflict'];
 export type ResponsePreconditionFailed = components['responses']['PreconditionFailed'];
 export type ResponsePreconditionRequired = components['responses']['PreconditionRequired'];
 export type ResponseUnprocessableContent = components['responses']['UnprocessableContent'];
+export type ParameterSearchUri = components['parameters']['searchUri'];
+export type ParameterSearchDocument = components['parameters']['searchDocument'];
+export type ParameterSearchText = components['parameters']['searchText'];
+export type ParameterSearchTitle = components['parameters']['searchTitle'];
+export type ParameterSearchMotivation = components['parameters']['searchMotivation'];
+export type ParameterSearchPurpose = components['parameters']['searchPurpose'];
+export type ParameterSearchProfile = components['parameters']['searchProfile'];
+export type ParameterSearchCreator = components['parameters']['searchCreator'];
+export type ParameterSearchState = components['parameters']['searchState'];
+export type ParameterSearchParent = components['parameters']['searchParent'];
+export type ParameterSearchTag = components['parameters']['searchTag'];
+export type ParameterSearchTagIgnoreCase = components['parameters']['searchTagIgnoreCase'];
+export type ParameterSearchTagSubstring = components['parameters']['searchTagSubstring'];
+export type ParameterSearchTerm = components['parameters']['searchTerm'];
+export type ParameterSearchPrincipal = components['parameters']['searchPrincipal'];
+export type ParameterSearchDeleted = components['parameters']['searchDeleted'];
+export type ParameterSearchSince = components['parameters']['searchSince'];
+export type ParameterSearchUntil = components['parameters']['searchUntil'];
+export type ParameterSearchSort = components['parameters']['searchSort'];
+export type ParameterSearchOrder = components['parameters']['searchOrder'];
 export type ParameterAnnotationId = components['parameters']['annotationId'];
 export type ParameterUserId = components['parameters']['userId'];
 export type ParameterBatchId = components['parameters']['batchId'];
@@ -1894,27 +2473,41 @@ export interface operations {
         parameters: {
             query?: {
                 /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
-                uri?: string;
-                document?: string;
+                uri?: components["parameters"]["searchUri"];
+                document?: components["parameters"]["searchDocument"];
                 /** @description Full-text query over textual bodies and quoted text. */
-                text?: string;
-                motivation?: components["schemas"]["Motivation"];
+                text?: components["parameters"]["searchText"];
+                /** @description Full-text query over the title of the annotated document, like `text`. */
+                title?: components["parameters"]["searchTitle"];
+                motivation?: components["parameters"]["searchMotivation"];
                 /** @description Body purpose. */
-                purpose?: components["schemas"]["Motivation"];
+                purpose?: components["parameters"]["searchPurpose"];
                 /** @description Profile IRI of a `StructuredBody`. */
-                profile?: string;
+                profile?: components["parameters"]["searchProfile"];
                 /** @description User identifier. */
-                creator?: string;
+                creator?: components["parameters"]["searchCreator"];
                 /** @description Anchoring state of at least one target. */
-                state?: components["schemas"]["AnchoringState"];
+                state?: components["parameters"]["searchState"];
                 /** @description Replies to this annotation. */
-                parent?: string;
+                parent?: components["parameters"]["searchParent"];
+                /** @description A tag, as a `TextualBody` with purpose `tagging`. */
+                tag?: components["parameters"]["searchTag"];
+                /** @description Match `tag` regardless of case. */
+                tagIgnoreCase?: components["parameters"]["searchTagIgnoreCase"];
+                /** @description Match tags that contain `tag` rather than equal it. */
+                tagSubstring?: components["parameters"]["searchTagSubstring"];
+                /** @description An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a structured body (ADR 0043). */
+                term?: components["parameters"]["searchTerm"];
+                /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
+                principal?: components["parameters"]["searchPrincipal"];
+                /** @description `true` for deleted annotations instead of live ones, limited to those the caller may delete (and so restore). */
+                deleted?: components["parameters"]["searchDeleted"];
                 /** @description Modified at or after this time. */
-                since?: string;
+                since?: components["parameters"]["searchSince"];
                 /** @description Modified before this time. */
-                until?: string;
-                sort?: "created" | "modified";
-                order?: "asc" | "desc";
+                until?: components["parameters"]["searchUntil"];
+                sort?: components["parameters"]["searchSort"];
+                order?: components["parameters"]["searchOrder"];
                 limit?: components["parameters"]["limit"];
                 offset?: components["parameters"]["offset"];
             };
@@ -1935,33 +2528,69 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
         };
     };
-    restoreAnnotation: {
+    searchDocuments: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                id: components["parameters"]["annotationId"];
+            query?: {
+                /** @description Any URI of a document. Matches annotations on the document that URI identifies, including through its equivalent URIs (docs/document-identity.md). */
+                uri?: components["parameters"]["searchUri"];
+                document?: components["parameters"]["searchDocument"];
+                /** @description Full-text query over textual bodies and quoted text. */
+                text?: components["parameters"]["searchText"];
+                /** @description Full-text query over the title of the annotated document, like `text`. */
+                title?: components["parameters"]["searchTitle"];
+                motivation?: components["parameters"]["searchMotivation"];
+                /** @description Body purpose. */
+                purpose?: components["parameters"]["searchPurpose"];
+                /** @description Profile IRI of a `StructuredBody`. */
+                profile?: components["parameters"]["searchProfile"];
+                /** @description User identifier. */
+                creator?: components["parameters"]["searchCreator"];
+                /** @description Anchoring state of at least one target. */
+                state?: components["parameters"]["searchState"];
+                /** @description Replies to this annotation. */
+                parent?: components["parameters"]["searchParent"];
+                /** @description A tag, as a `TextualBody` with purpose `tagging`. */
+                tag?: components["parameters"]["searchTag"];
+                /** @description Match `tag` regardless of case. */
+                tagIgnoreCase?: components["parameters"]["searchTagIgnoreCase"];
+                /** @description Match tags that contain `tag` rather than equal it. */
+                tagSubstring?: components["parameters"]["searchTagSubstring"];
+                /** @description An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a structured body (ADR 0043). */
+                term?: components["parameters"]["searchTerm"];
+                /** @description Annotations this principal may read. Only the caller's own principals are accepted: the caller, their groups, `authenticated` and `public`; any other is 403. */
+                principal?: components["parameters"]["searchPrincipal"];
+                /** @description `true` for deleted annotations instead of live ones, limited to those the caller may delete (and so restore). */
+                deleted?: components["parameters"]["searchDeleted"];
+                /** @description Modified at or after this time. */
+                since?: components["parameters"]["searchSince"];
+                /** @description Modified before this time. */
+                until?: components["parameters"]["searchUntil"];
+                sort?: components["parameters"]["searchSort"];
+                order?: components["parameters"]["searchOrder"];
+                limit?: components["parameters"]["limit"];
+                offset?: components["parameters"]["offset"];
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description The restored annotation */
+            /** @description Documents with matching annotations */
             200: {
                 headers: {
-                    ETag: components["headers"]["ETag"];
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/ld+json": components["schemas"]["Annotation"];
-                    "application/json": components["schemas"]["Annotation"];
+                    "application/json": components["schemas"]["DocumentSearchResults"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
         };
     };
     getAcl: {
@@ -2072,6 +2701,254 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    listEvaluations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The evaluations, latest change first */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    putEvaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvaluationInput"];
+            };
+        };
+        responses: {
+            /** @description The caller's evaluation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Evaluation"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+        };
+    };
+    deleteEvaluation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["annotationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    bulkCreateAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description The new annotations' ids, in the order they were sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        ids: string[];
+                    } & {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            413: components["responses"]["ContentTooLarge"];
+            422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    bulkDeleteAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkIds"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    bulkRestoreAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkIds"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    bulkUpdateAcl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkAclRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    bulkReplaceTerm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTermRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["UnprocessableContent"];
+        };
+    };
+    bulkUpdateTags: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTagsRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+        };
+    };
+    bulkTransferAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkTransferRequest"];
+            };
+        };
+        responses: {
+            200: components["responses"]["BulkResult"];
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    exportAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExportRequest"];
+            };
+        };
+        responses: {
+            /** @description The export, offered as a download */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/ld+json": components["schemas"]["ExportCollection"];
+                    "text/tab-separated-values": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
         };
     };
     listProfiles: {
@@ -2234,6 +3111,54 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    resolve: {
+        parameters: {
+            query: {
+                /** @description The mention, for example the variant `NM_000257.4:c.1208G>A` or `p.R403Q`. */
+                q: string;
+                /** @description Context for `variant`: the HGNC symbol of the gene of interest. A cDNA or protein change on its own is looked up on its MANE Select transcript, and candidates in other genes are flagged. */
+                gene?: string;
+            };
+            header?: never;
+            path: {
+                /** @description The resolver, for example `variant`. */
+                resolver: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The candidates, with warnings and the requests made */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resolution"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            /** @description There is no such resolver, or it is turned off on this server (`VARIANT_LOOKUP=off`) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description An outside service is unavailable, is throttling requests, or gave an answer that cannot be read */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
         };
     };
     lookupDocument: {
@@ -2940,6 +3865,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             422: components["responses"]["UnprocessableContent"];
         };
     };

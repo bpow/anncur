@@ -1,14 +1,14 @@
-import type { Annotation, SuggestionBatch } from '@curanno/api-client';
+import type { Annotation, SuggestionBatch } from '@anncur/api-client';
 import {
   caseFamilyProfile,
   individualProfile,
   pageFragmentSelector,
   type Selector,
-} from '@curanno/model';
+} from '@anncur/model';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { TooltipProvider } from 'reka-ui';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { h } from 'vue';
 import { forgetCurrentUser } from '../current-user';
 import { GUEST_KEY } from '../guest';
@@ -48,7 +48,7 @@ function batchOf(statuses: Record<string, string> = {}): SuggestionBatch {
     group: GROUP,
     groupName: 'Curators',
     document: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
-    engine: { name: 'curanno-extract', version: '0.3.0', nickname: 'qwen / prompt 3' },
+    engine: { name: 'anncur-extract', version: '0.3.0', nickname: 'qwen / prompt 3' },
     creator: GROUP,
     created: '2026-11-15T10:00:00Z',
     counts: { pending, accepted: items.length - pending, rejected: 0 },
@@ -116,13 +116,16 @@ const mountReview = () =>
   });
 
 describe('BatchReview', () => {
+  // The editor loads when first shown; loaded ahead, it appears within a flush.
+  beforeAll(() => import('./AnnotationEditor.vue'));
+
   it("shows a group's pending batch on the page, a fact under its individual", async () => {
     const wrapper = mountReview();
     await flushPromises();
     expect(api.calls.find((c) => c.url.pathname === '/x/suggestion-batches')?.url.search).toContain(
       `uri=${encodeURIComponent(PAGE)}`,
     );
-    const section = wrapper.find('section.batch');
+    const section = wrapper.find('section[aria-label^="Suggestions from"]');
     expect(section.text()).toContain('qwen / prompt 3');
     expect(section.text()).toContain('for Curators');
     expect(section.find('.members').text()).toContain('His parents are cousins.');
@@ -137,7 +140,7 @@ describe('BatchReview', () => {
     const details = wrapper.find('details');
     expect(details.find('summary').text()).toBe('Suggestions (2 pending)');
     expect(details.attributes('open')).toBeDefined();
-    expect(details.find('section.batch').exists()).toBe(true);
+    expect(details.find('section[aria-label^="Suggestions from"]').exists()).toBe(true);
 
     (details.element as HTMLDetailsElement).open = false;
     await details.trigger('toggle');
@@ -165,6 +168,7 @@ describe('BatchReview', () => {
       .findAll('button')
       .find((b) => b.text() === 'Review and save')!
       .trigger('click');
+    await flushPromises();
     expect(fact.find('.chip').attributes('title')).toBe('II-1, a boy of 12');
   });
 
@@ -193,7 +197,7 @@ describe('BatchReview', () => {
       body: {
         profile: caseFamilyProfile.iri,
         value: { individuals: ['_:i1'], familyInfo: 'Parents are cousins.' },
-        creator: { type: 'Software', name: 'curanno-extract', nickname: 'qwen / prompt 3' },
+        creator: { type: 'Software', name: 'anncur-extract', nickname: 'qwen / prompt 3' },
       },
     });
     const shares = api.calls.filter((c) => c.method === 'PUT' && c.url.pathname.endsWith('/acl'));
@@ -202,7 +206,7 @@ describe('BatchReview', () => {
       [{ principal: GROUP, permission: 'read' }],
     ]);
     expect(useAnnotationsStore().rootsOf(PAGE)).toHaveLength(2);
-    expect(wrapper.find('section.batch').exists()).toBe(false);
+    expect(wrapper.find('section[aria-label^="Suggestions from"]').exists()).toBe(false);
     expect(guest.anchoring.value.size).toBe(0);
   });
 
@@ -214,7 +218,8 @@ describe('BatchReview', () => {
       .findAll('button')
       .find((b) => b.text() === 'Review and save')!
       .trigger('click');
-    await fact.find('form.editor').trigger('submit');
+    await flushPromises();
+    await fact.find('form').trigger('submit');
     await flushPromises();
     const accept = api.calls.find((c) => c.url.pathname.endsWith('/accept'));
     const items = (accept?.body as { items: { id: string }[] }).items;
@@ -251,9 +256,10 @@ describe('BatchReview', () => {
       .findAll('button')
       .find((b) => b.text() === 'Review and save')!
       .trigger('click');
+    await flushPromises();
     await fact.find('button.remove').trigger('click');
     await fact.find('select[name="individuals"]').setValue('_:i2');
-    await fact.find('form.editor').trigger('submit');
+    await fact.find('form').trigger('submit');
     await flushPromises();
     const accept = api.calls.find((c) => c.url.pathname.endsWith('/accept'));
     const items = (accept?.body as { items: { id: string }[] }).items;
@@ -282,9 +288,10 @@ describe('BatchReview', () => {
       .findAll('button')
       .find((b) => b.text() === 'Review and save')!
       .trigger('click');
+    await flushPromises();
     await fact.find('button.remove').trigger('click');
     await fact.find('select[name="individuals"]').setValue(saved);
-    await fact.find('form.editor').trigger('submit');
+    await fact.find('form').trigger('submit');
     await flushPromises();
     const accept = api.calls.find((c) => c.url.pathname.endsWith('/accept'));
     const items = (accept?.body as { items: { id: string }[] }).items;
@@ -304,7 +311,10 @@ describe('BatchReview', () => {
     );
     const wrapper = mountReview();
     await flushPromises();
-    await wrapper.find('label.same select').setValue(saved);
+    await wrapper
+      .findAll('select')
+      .find((s) => s.text().includes('an annotation on this page'))!
+      .setValue(saved);
     await flushPromises();
     const accept = api.calls.find((c) => c.url.pathname.endsWith('/accept'));
     expect(accept?.body).toEqual({ items: [{ id: '_:i1', existing: saved }] });
@@ -322,7 +332,7 @@ describe('BatchReview', () => {
         .find((b) => b.text().startsWith('Save with its'))!
         .trigger('click');
       await flushPromises();
-      expect(wrapper.find('section.batch').exists()).toBe(false);
+      expect(wrapper.find('section[aria-label^="Suggestions from"]').exists()).toBe(false);
       expect(guest.anchoring.value.size).toBe(0);
       // The second saved annotation is shared even when finishing the first one failed.
       expect(
@@ -364,6 +374,6 @@ describe('BatchReview', () => {
     expect(api.calls.find((c) => c.url.pathname.endsWith('/reject'))?.body).toEqual({
       items: ['_:i1'],
     });
-    expect(wrapper.find('section.batch').exists()).toBe(false);
+    expect(wrapper.find('section[aria-label^="Suggestions from"]').exists()).toBe(false);
   });
 });

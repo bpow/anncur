@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import type { InjectOptions, LightMyRequestResponse } from 'fastify';
 import { parse } from 'yaml';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PROFILE_BASE } from '@curanno/model';
+import { PROFILE_BASE } from '@anncur/model';
 import { createStrictAjv } from './ajv.js';
 import { PUBLIC_PRINCIPAL_ID } from './db/index.js';
 import { parseOboGraph } from './ontologies/obographs.js';
@@ -41,7 +41,7 @@ interface Operation {
 
 const METHODS = new Set(['get', 'put', 'post', 'delete', 'patch']);
 
-const DOCUMENT_ID = 'https://curanno.example/openapi.yaml';
+const DOCUMENT_ID = 'https://anncur.example/openapi.yaml';
 const SCHEMA_PREFIX = '#/components/schemas/';
 
 /** Follow `$ref` to responses, parameters and request bodies; point schema refs at the Ajv copy of the components. */
@@ -180,7 +180,7 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
       const schema = content?.schema;
       if (!schema) return;
       const validate = ajv.compile(schema);
-      const ok = validate(res.json());
+      const ok = validate(mediaType.startsWith('text/') ? res.body : res.json());
       expect(
         ok,
         `${operation.operationId} ${res.statusCode}: ${JSON.stringify(validate.errors)}`,
@@ -218,7 +218,7 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
         then: (res) => {
           expect(res.headers['content-type']).toMatch(/^application\/ld\+json/);
           const context = res.json<{ '@context': Record<string, unknown> }>()['@context'];
-          expect(context['StructuredBody']).toBe('https://curanno.example/ns/anno#StructuredBody');
+          expect(context['StructuredBody']).toBe('https://anncur.example/ns/anno#StructuredBody');
           expect(context['permissions']).toMatchObject({ '@container': '@set' });
         },
       },
@@ -461,6 +461,118 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
         }),
       },
     ]);
+    // The annotation is readable by the public from here to `replaceAcl`.
+    run('putEvaluation', [
+      {
+        name: 'evaluates',
+        as: bob,
+        status: 200,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'disagree', comment: 'The quote says otherwise.' },
+        }),
+        then: (res) => expect(res.json()).toMatchObject({ verdict: 'disagree', stale: false }),
+      },
+      {
+        name: '403 for the creator',
+        as: alice,
+        status: 403,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'agree' },
+        }),
+      },
+      {
+        name: '400 on an unknown verdict',
+        as: bob,
+        status: 400,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'maybe' },
+        }),
+      },
+      {
+        name: '401 anonymously',
+        as: null,
+        status: 401,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'agree' },
+        }),
+      },
+      {
+        name: '409 when the annotation changed since the caller saw it',
+        as: bob,
+        status: 409,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+          payload: { verdict: 'agree', annotationModified: '2000-01-01T00:00:00.000Z' },
+        }),
+      },
+      {
+        name: '404',
+        as: bob,
+        status: 404,
+        request: () => ({
+          method: 'PUT',
+          url: `/x/annotations/${NIL}/evaluations/mine`,
+          payload: { verdict: 'agree' },
+        }),
+      },
+    ]);
+    run('listEvaluations', [
+      {
+        name: 'lists, anonymously too',
+        as: null,
+        status: 200,
+        request: () => ({
+          method: 'GET',
+          url: `/x/annotations/${state['annotationId']}/evaluations`,
+        }),
+        then: (res) =>
+          expect(res.json()).toMatchObject({
+            summary: { current: { agree: 0, disagree: 1 }, stale: { agree: 0, disagree: 0 } },
+            items: [{ verdict: 'disagree', comment: 'The quote says otherwise.' }],
+          }),
+      },
+      {
+        name: '404',
+        as: alice,
+        status: 404,
+        request: () => ({ method: 'GET', url: `/x/annotations/${NIL}/evaluations` }),
+      },
+    ]);
+    run('deleteEvaluation', [
+      {
+        name: 'withdraws',
+        as: bob,
+        status: 204,
+        request: () => ({
+          method: 'DELETE',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+        }),
+      },
+      {
+        name: '401 anonymously',
+        as: null,
+        status: 401,
+        request: () => ({
+          method: 'DELETE',
+          url: `/x/annotations/${state['annotationId']}/evaluations/mine`,
+        }),
+      },
+      {
+        name: '404',
+        as: bob,
+        status: 404,
+        request: () => ({ method: 'DELETE', url: `/x/annotations/${NIL}/evaluations/mine` }),
+      },
+    ]);
     run('updateAnnotation', [
       {
         name: '428 without If-Match',
@@ -586,6 +698,194 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
       },
     ]);
 
+    run('bulkCreateAnnotations', [
+      {
+        name: 'creates',
+        as: alice,
+        status: 201,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-create',
+          payload: { annotations: [annotationOn(PAGE, 'batched')] },
+        }),
+      },
+      {
+        name: '422 naming the annotation at fault',
+        as: alice,
+        status: 422,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-create',
+          payload: {
+            annotations: [
+              { ...annotationOn(PAGE), generator: { '@context': 'https://example.org/ctx' } },
+            ],
+          },
+        }),
+      },
+    ]);
+    run('bulkDeleteAnnotations', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-delete',
+          payload: { ids: [NIL] },
+        }),
+        then: (res) =>
+          expect(res.json()).toEqual({ done: [], skipped: [{ id: NIL, reason: 'not-found' }] }),
+      },
+      {
+        name: '400 without ids',
+        as: alice,
+        status: 400,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-delete',
+          payload: { ids: [] },
+        }),
+      },
+      {
+        name: '401 anonymously',
+        as: null,
+        status: 401,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-delete',
+          payload: { ids: [NIL] },
+        }),
+      },
+    ]);
+    run('bulkRestoreAnnotations', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-restore',
+          payload: { ids: [NIL] },
+        }),
+      },
+    ]);
+    run('bulkUpdateAcl', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-acl',
+          payload: { ids: [NIL], revoke: [{ principal: state['bobId'] }] },
+        }),
+      },
+      {
+        name: '400 without a change',
+        as: alice,
+        status: 400,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-acl',
+          payload: { ids: [NIL] },
+        }),
+      },
+      {
+        name: '422 for more than read to everyone',
+        as: alice,
+        status: 422,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-acl',
+          payload: {
+            ids: [NIL],
+            grant: [{ principal: PUBLIC_PRINCIPAL_ID, permission: 'update' }],
+          },
+        }),
+      },
+    ]);
+
+    run('bulkReplaceTerm', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-replace-term',
+          payload: { ids: [NIL], from: 'HP:0001638', to: { id: 'HP:0001639' } },
+        }),
+      },
+      {
+        name: '400 across ontologies',
+        as: alice,
+        status: 400,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-replace-term',
+          payload: { ids: [NIL], from: 'HP:0001638', to: { id: 'GO:0007507', label: 'x' } },
+        }),
+      },
+    ]);
+    run('bulkUpdateTags', [
+      {
+        name: 'reports what it skipped',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-tags',
+          payload: { ids: [NIL], add: ['review'] },
+        }),
+      },
+    ]);
+    run('bulkTransferAnnotations', [
+      {
+        name: 'reports what it skipped',
+        as: root,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-transfer',
+          payload: { ids: [NIL], to: state['aliceId'] },
+        }),
+      },
+      {
+        name: '403 for others',
+        as: alice,
+        status: 403,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/bulk-transfer',
+          payload: { ids: [NIL], to: state['aliceId'] },
+        }),
+      },
+    ]);
+    run('exportAnnotations', [
+      {
+        name: 'as JSON-LD',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/export',
+          payload: { ids: [state['annotationId']], format: 'jsonld' },
+        }),
+        then: (res) => expect(res.json<{ total: number }>().total).toBe(1),
+      },
+      {
+        name: 'as TSV',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'POST',
+          url: '/x/annotations/export',
+          payload: { ids: [state['annotationId']], format: 'tsv' },
+        }),
+      },
+    ]);
+
     run('searchAnnotations', [
       {
         name: 'by uri and text',
@@ -608,6 +908,26 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
         as: alice,
         status: 400,
         request: () => ({ method: 'GET', url: '/x/search?state=lost' }),
+      },
+    ]);
+
+    run('searchDocuments', [
+      {
+        name: 'by text',
+        as: alice,
+        status: 200,
+        request: () => ({ method: 'GET', url: '/x/search/documents?text=v2' }),
+        then: (res) => {
+          const body = res.json<{ total: number; items: { count: number }[] }>();
+          expect(body.total).toBe(1);
+          expect(body.items[0]?.count).toBe(1);
+        },
+      },
+      {
+        name: '401 anonymous',
+        as: null,
+        status: 401,
+        request: () => ({ method: 'GET', url: '/x/search/documents' }),
       },
     ]);
 
@@ -806,6 +1126,52 @@ export function describeContract(name: string, open: () => Promise<TestContext>)
         as: null,
         status: 404,
         request: () => ({ method: 'GET', url: '/x/ontologies/mondo/terms?q=x' }),
+      },
+    ]);
+
+    run('resolve', [
+      {
+        name: 'finds candidates',
+        as: alice,
+        status: 200,
+        request: () => ({
+          method: 'GET',
+          url: `/x/resolve/variant?q=${encodeURIComponent('c.1208G>A')}&gene=MYH7`,
+        }),
+        then: (res) =>
+          expect(
+            res.json<{ candidates: { fill: Record<string, string> }[] }>().candidates[0]?.fill,
+          ).toMatchObject({ caid: 'CA010365' }),
+      },
+      {
+        name: 'answers text it cannot read with a warning',
+        as: alice,
+        status: 200,
+        request: () => ({ method: 'GET', url: '/x/resolve/variant?q=IVS4%2B1G%3EA' }),
+      },
+      {
+        name: '400 without a query',
+        as: alice,
+        status: 400,
+        request: () => ({ method: 'GET', url: '/x/resolve/variant' }),
+      },
+      {
+        name: '404 for a resolver there is not',
+        as: alice,
+        status: 404,
+        request: () => ({ method: 'GET', url: '/x/resolve/chemical?q=aspirin' }),
+      },
+      {
+        name: '401 for anonymous callers',
+        as: null,
+        status: 401,
+        request: () => ({ method: 'GET', url: '/x/resolve/variant?q=c.1A%3EG' }),
+      },
+      {
+        name: '502 when the registry cannot be reached',
+        as: alice,
+        status: 502,
+        request: () => ({ method: 'GET', url: '/x/resolve/variant?q=NM_999999.1%3Ac.1A%3EG' }),
       },
     ]);
 

@@ -73,7 +73,7 @@ test('tags are added with Enter, a comma and on leaving, and removed from the ke
 }) => {
   const page = await openComposer(context);
   const input = page.getByLabel('Add tag');
-  const tags = page.locator('.tags .tag');
+  const tags = page.locator('.tag');
 
   await input.fill('  segregation ');
   await input.press('Enter');
@@ -106,8 +106,8 @@ test('Enter takes the highlighted term, and typed text is kept once the list is 
   const page = await openComposer(context);
   await page.getByLabel('Structured data').selectOption({ label: 'Phenotypes' });
   const input = page.getByLabel('Phenotypes present');
-  const options = page.locator('.suggestions [role="option"]');
-  const terms = page.locator('.terms .term');
+  const options = page.getByRole('listbox').getByRole('option');
+  const terms = page.locator('.term');
   const active = () => input.getAttribute('aria-activedescendant');
 
   await expect(input).toHaveAttribute('aria-expanded', 'false');
@@ -118,7 +118,7 @@ test('Enter takes the highlighted term, and typed text is kept once the list is 
   ]);
   await expect(input).toHaveAttribute('aria-expanded', 'true');
   expect(await input.getAttribute('aria-controls')).toBe(
-    await page.locator('.suggestions').getAttribute('id'),
+    await page.getByRole('listbox').getAttribute('id'),
   );
 
   // The first suggestion is highlighted as soon as the list arrives.
@@ -154,7 +154,7 @@ test('Enter takes the highlighted term, and typed text is kept once the list is 
   await expect(options).toHaveCount(0);
   await input.press('Enter');
   await expect(terms).toHaveCount(3);
-  await expect(terms.nth(2)).toHaveClass(/text/);
+  await expect(terms.nth(2)).toHaveAttribute('title', /^Not an ontology term/);
   await expect(terms.nth(2)).toHaveText('cardiac flutter×');
 
   // Enter before the list for newer text arrives keeps the text, not an earlier suggestion.
@@ -209,7 +209,7 @@ test('the principal search picks with Enter and does not post the form', async (
   await context.route(`${SIDEBAR_ORIGIN}/x/principals*`, (route) => route.fulfill(json(people)));
   await page.getByText('Sharing').click();
   const input = page.getByLabel('Share with');
-  const options = page.locator('.candidates [role="option"]');
+  const options = page.getByRole('listbox').getByRole('option');
 
   // Enter before the matches for newer text arrive picks nothing.
   await input.pressSequentially('re');
@@ -237,4 +237,21 @@ test('the principal search picks with Enter and does not post the form', async (
   expect(
     results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target).join(', ')}`),
   ).toEqual([]);
+});
+
+test('offers a reload when part of the sidebar is gone after an update', async ({ context }) => {
+  // A redeployed server no longer has the files the open sidebar was built with.
+  const editor = /\/sidebar\/assets\/AnnotationEditor-[^/]*\.js$/;
+  await context.route(editor, (route) => route.fulfill({ status: 404 }));
+  const page = await openComposer(context);
+  const notice = page
+    .getByRole('alert')
+    .filter({ hasText: 'Part of the sidebar could not be loaded' });
+  await expect(notice).toBeVisible();
+
+  await context.unroute(editor);
+  await notice.getByRole('button', { name: 'Reload' }).click();
+  await expect(notice).toHaveCount(0);
+  await page.getByRole('button', { name: 'New page note' }).click();
+  await expect(page.getByLabel('Comment')).toBeVisible();
 });

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useUndoStore } from '../stores/undo';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const undo = useUndoStore();
 </script>

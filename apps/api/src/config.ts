@@ -3,7 +3,7 @@
  * the same image runs everywhere (plan, section 9). `.env.example` lists them.
  */
 /** The client id of the embedded issuer's one client: the sidebar and the site (ADR 0028). */
-export const EMBEDDED_CLIENT_ID = 'curanno';
+export const EMBEDDED_CLIENT_ID = 'anncur';
 
 /** An upstream sign-in provider the operator configured (ADR 0028). */
 export interface UpstreamProvider {
@@ -83,6 +83,52 @@ export interface Config {
   metricsEnabled: boolean;
   /** Endpoints for annotation suggestions; none turns the feature off (ADR 0032). */
   extractEndpoints: ExtractEndpoint[];
+  /** Variant ID lookup in the ClinGen Allele Registry (ADR 0039); `enabled: false` turns it off. */
+  variantLookup: VariantLookupConfig;
+  /** Hosts of institutional proxies serving other sites under `<encoded host>.<this>` (ADR 0049). */
+  proxySuffixes: string[];
+}
+
+/**
+ * Proxies known without being configured (ADR 0049): OCLC's hosted EZproxy,
+ * which every subscribing institution is served under, and the institutions'
+ * own proxies seen in curated data so far.
+ */
+export const KNOWN_PROXY_SUFFIXES: readonly string[] = [
+  '*.idm.oclc.org',
+  'libproxy.lib.unc.edu',
+  'proxy1.lib.uwo.ca',
+  'proxy.insermbiblio.inist.fr',
+  'myaccess.library.utoronto.ca',
+  'ezproxy.lib.ryerson.ca',
+  'ezproxy.bu.edu',
+  'proxy.library.vanderbilt.edu',
+  'libaccess.lib.mcmaster.ca',
+  'proxy.lib.umich.edu',
+];
+
+/**
+ * The known proxies and those of `PROXY_SUFFIXES`: host names separated by
+ * spaces or commas, `*.` before one allowing a further label.
+ */
+export function proxySuffixes(value: string | undefined): string[] {
+  const listed = (value || '')
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .map((host) => {
+      if (!/^(\*\.)?[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(host)) {
+        throw new Error(`PROXY_SUFFIXES must list host names, not "${host}"`);
+      }
+      return host.toLowerCase();
+    });
+  return [...new Set([...KNOWN_PROXY_SUFFIXES, ...listed])];
+}
+
+export interface VariantLookupConfig {
+  enabled: boolean;
+  registryUrl: string;
+  variantValidatorUrl: string;
+  timeoutMs: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -139,6 +185,29 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       : undefined,
     metricsEnabled: env['METRICS_ENABLED'] !== 'false',
     extractEndpoints: extractEndpoints(env['EXTRACT_ENDPOINTS'], env['EXTRACT_LOCAL_ONLY']),
+    variantLookup: variantLookup(env),
+    proxySuffixes: proxySuffixes(env['PROXY_SUFFIXES']),
+  };
+}
+
+function variantLookup(env: NodeJS.ProcessEnv): VariantLookupConfig {
+  const value = env['VARIANT_LOOKUP'] || 'on';
+  if (value !== 'on' && value !== 'off') {
+    throw new Error(`VARIANT_LOOKUP must be "on" or "off", not "${value}"`);
+  }
+  const url = (name: string, fallback: string): string => {
+    const raw = env[name] || fallback;
+    try {
+      return new URL(raw).href.replace(/\/$/, '');
+    } catch {
+      throw new Error(`${name} must be a URL, not "${raw}"`);
+    }
+  };
+  return {
+    enabled: value === 'on',
+    registryUrl: url('VARIANT_REGISTRY_URL', 'https://reg.genome.network'),
+    variantValidatorUrl: url('VARIANT_VALIDATOR_URL', 'https://rest.variantvalidator.org'),
+    timeoutMs: positive(env['VARIANT_LOOKUP_TIMEOUT_MS'], 20_000, 'VARIANT_LOOKUP_TIMEOUT_MS'),
   };
 }
 

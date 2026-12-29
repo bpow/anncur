@@ -95,6 +95,14 @@ describe.skipIf(!databaseUrl)('merging accounts', () => {
       ids['a1'] = await create(bob, annotationOn('https://example.org/page-1', 'by the loser'));
     },
     'annotation_events.actor_id': () => Promise.resolve(), // made by creating annotations
+    'annotation_events.transferred_from': async () => {
+      await sql`insert into annotation_events (annotation_id, kind, transferred_from, transferred_to)
+        values (gen_random_uuid(), 'updated', ${loser}, ${survivor})`.execute(ctx.db);
+    },
+    'annotation_events.transferred_to': async () => {
+      await sql`insert into annotation_events (annotation_id, kind, transferred_from, transferred_to)
+        values (gen_random_uuid(), 'updated', ${survivor}, ${loser})`.execute(ctx.db);
+    },
     'acl.principal_id': async () => {
       ids['a2'] = await create(
         alice,
@@ -104,6 +112,20 @@ describe.skipIf(!databaseUrl)('merging accounts', () => {
       await sql`insert into acl (annotation_id, principal_id, permission) values
         (${ids['a2']}, ${loser}, 'read'), (${ids['a3']}, ${loser}, 'read'), (${ids['a3']}, ${survivor}, 'read')
         on conflict do nothing`.execute(ctx.db);
+    },
+    'evaluations.user_id': async () => {
+      for (const key of ['e1', 'e2']) {
+        const row = await ctx.db
+          .insertInto('annotations')
+          .values({ created_by: third, data: '{}' })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        ids[key] = row.id;
+      }
+      await sql`insert into evaluations (annotation_id, user_id, verdict, annotation_version) values
+        (${ids['e1']}, ${loser}, 'disagree', 1), (${ids['e2']}, ${loser}, 'disagree', 1), (${ids['e2']}, ${survivor}, 'agree', 1)`.execute(
+        ctx.db,
+      );
     },
     'acl.granted_by': async () => {
       await sql`update acl set granted_by = ${loser} where annotation_id = ${ids['a2']} and principal_id = ${loser}`.execute(
@@ -319,6 +341,32 @@ describe.skipIf(!databaseUrl)('merging accounts', () => {
       .where('permission', '=', 'read')
       .execute();
     expect(acl).toHaveLength(1);
+    const verdicts = await ctx.db
+      .selectFrom('evaluations')
+      .select(['annotation_id', 'user_id', 'verdict'])
+      .where('annotation_id', 'in', [ids['e1'] as string, ids['e2'] as string])
+      .execute();
+    expect(verdicts).toHaveLength(2);
+    expect(verdicts).toContainEqual({
+      annotation_id: ids['e1'],
+      user_id: survivor,
+      verdict: 'disagree',
+    });
+    expect(verdicts).toContainEqual({
+      annotation_id: ids['e2'],
+      user_id: survivor,
+      verdict: 'agree',
+    });
+    // Both annotations' evaluations changed, the clash included, so both are reported.
+    const reported = await ctx.db
+      .selectFrom('annotation_events')
+      .select('annotation_id')
+      .where('kind', '=', 'evaluated')
+      .where('annotation_id', 'in', [ids['e1'] as string, ids['e2'] as string])
+      .execute();
+    expect(reported.map((r) => r.annotation_id).sort()).toEqual(
+      [ids['e1'] as string, ids['e2'] as string].sort(),
+    );
     const emails = await ctx.db
       .selectFrom('user_emails')
       .select(['email', 'verified_at', 'is_primary'])

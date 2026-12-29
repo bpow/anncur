@@ -1,5 +1,15 @@
 <script setup lang="ts">
-import { linkedIris, type JsonValue, type ValidationError } from '@curanno/model';
+import type { components } from '@anncur/api-client';
+import {
+  idFieldsOf,
+  linkedIris,
+  lookupContext,
+  withLookedUp,
+  withUnresolvable,
+  type FieldLookup,
+  type JsonValue,
+  type ValidationError,
+} from '@anncur/model';
 import { computed, inject } from 'vue';
 import {
   EXTRA_LINKS,
@@ -7,12 +17,16 @@ import {
   linkCandidates,
   type LinkCandidate,
 } from '../profiles/links';
-import type { SchemaField, Term } from '../profiles/schema';
+import type { SchemaField } from '@anncur/ui/fields';
+import type { Term } from '../profiles/schema';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 import LinkInput from './LinkInput.vue';
 import TagInput from './TagInput.vue';
 import TermListInput from './TermListInput.vue';
+import LookupPanel from './LookupPanel.vue';
+
+type Candidate = components['schemas']['ResolutionCandidate'];
 
 const props = defineProps<{
   fields: SchemaField[];
@@ -61,7 +75,44 @@ function set(name: string, next: JsonValue | undefined): void {
   const copy: Record<string, JsonValue> = { ...value.value };
   if (next === undefined || next === '') delete copy[name];
   else copy[name] = next;
+  keepIdSourceTrue(copy, name);
   emit('update:modelValue', copy);
+}
+
+// Looked-up IDs belong to the text and context they were looked up for. Changing
+// either, or typing an ID, also makes an unresolvable marker obsolete.
+function keepIdSourceTrue(copy: Record<string, JsonValue>, edited: string): void {
+  for (const field of props.fields) {
+    const source = field.lookup?.source;
+    if (!field.lookup || !source) continue;
+    const queryChanged =
+      edited === field.name || Object.values(field.lookup.context ?? {}).includes(edited);
+    if (queryChanged && copy[source] === 'looked up') {
+      for (const name of [...Object.values(field.lookup.fill), source]) delete copy[name];
+    } else if (
+      copy[source] === 'unresolvable' &&
+      (queryChanged || idFieldsOf(field.lookup).includes(edited))
+    ) {
+      delete copy[source];
+    }
+  }
+}
+
+function text(name: string): string | undefined {
+  const current = value.value[name];
+  return typeof current === 'string' ? current : undefined;
+}
+
+function isUnresolvable(lookup: FieldLookup): boolean {
+  return !!lookup.source && value.value[lookup.source] === 'unresolvable';
+}
+
+function useCandidate(lookup: FieldLookup, candidate: Candidate): void {
+  emit('update:modelValue', withLookedUp(value.value, lookup, candidate.fill));
+}
+
+function markUnresolvable(lookup: FieldLookup): void {
+  emit('update:modelValue', withUnresolvable(value.value, lookup));
 }
 
 function strings(name: string): string[] {
@@ -141,12 +192,21 @@ function removeItem(name: string, index: number): void {
 </script>
 
 <template>
-  <div v-for="field in fields" :key="field.name" class="field">
-    <fieldset v-if="field.kind === 'object-list'" class="list">
-      <legend>{{ field.title }}<span v-if="field.required" aria-hidden="true"> *</span></legend>
-      <p v-if="field.description" class="hint muted">{{ field.description }}</p>
-      <fieldset v-for="(item, i) in items(field.name)" :key="i" class="item">
-        <legend>{{ field.itemTitle }} {{ i + 1 }}</legend>
+  <div v-for="field in fields" :key="field.name" class="grid gap-1">
+    <fieldset
+      v-if="field.kind === 'object-list'"
+      class="grid gap-2 rounded-box border border-base-300 px-2.5 py-1.5 [&>button]:justify-self-start"
+    >
+      <legend class="px-1">
+        {{ field.title }}<span v-if="field.required" aria-hidden="true"> *</span>
+      </legend>
+      <p v-if="field.description" class="m-0 text-[0.85em] text-muted">{{ field.description }}</p>
+      <fieldset
+        v-for="(item, i) in items(field.name)"
+        :key="i"
+        class="grid gap-2 rounded-box border border-base-300 px-2.5 py-1.5 [&>button]:justify-self-start"
+      >
+        <legend class="px-1">{{ field.itemTitle }} {{ i + 1 }}</legend>
         <SchemaFields
           :fields="field.fields ?? []"
           :model-value="item"
@@ -155,12 +215,19 @@ function removeItem(name: string, index: number): void {
           :errors="itemErrors(field, i)"
           @update:model-value="setItem(field.name, i, $event)"
         />
-        <button type="button" class="link" @click="removeItem(field.name, i)">
+        <button type="button" class="link link-primary" @click="removeItem(field.name, i)">
           Remove {{ field.itemTitle }} {{ i + 1 }}
         </button>
       </fieldset>
-      <button type="button" @click="addItem(field.name)">Add {{ field.itemTitle }}</button>
-      <p v-for="(message, i) in errorsFor(field)" :key="i" class="error" role="alert">
+      <button class="btn" type="button" @click="addItem(field.name)">
+        Add {{ field.itemTitle }}
+      </button>
+      <p
+        v-for="(message, i) in errorsFor(field)"
+        :key="i"
+        class="m-0 text-[0.9em] text-error"
+        role="alert"
+      >
         {{ message }}
       </p>
     </fieldset>
@@ -182,6 +249,7 @@ function removeItem(name: string, index: number): void {
       <select
         v-else-if="field.kind === 'select'"
         :id="`field-${nameOf(field)}`"
+        class="select w-full"
         :name="nameOf(field)"
         :required="field.required"
         :value="value[field.name] ?? ''"
@@ -195,6 +263,7 @@ function removeItem(name: string, index: number): void {
       <input
         v-else-if="field.kind === 'boolean'"
         :id="`field-${nameOf(field)}`"
+        class="checkbox checkbox-sm checkbox-primary justify-self-start"
         type="checkbox"
         :name="nameOf(field)"
         :checked="value[field.name] === true"
@@ -203,6 +272,7 @@ function removeItem(name: string, index: number): void {
       <input
         v-else-if="field.kind === 'number'"
         :id="`field-${nameOf(field)}`"
+        class="input w-full"
         type="number"
         :name="nameOf(field)"
         :required="field.required"
@@ -228,6 +298,7 @@ function removeItem(name: string, index: number): void {
       <textarea
         v-else-if="field.kind === 'textarea'"
         :id="`field-${nameOf(field)}`"
+        class="textarea w-full"
         :name="nameOf(field)"
         :required="field.required"
         :value="(value[field.name] as string | undefined) ?? ''"
@@ -236,54 +307,39 @@ function removeItem(name: string, index: number): void {
       <input
         v-else
         :id="`field-${nameOf(field)}`"
+        class="input w-full"
         type="text"
         :name="nameOf(field)"
         :required="field.required"
         :value="(value[field.name] as string | undefined) ?? ''"
         @input="set(field.name, ($event.target as HTMLInputElement).value)"
       />
-      <p v-if="field.description" class="hint muted">{{ field.description }}</p>
-      <p v-for="(message, i) in errorsFor(field)" :key="i" class="error" role="alert">
+      <p v-if="field.description" class="m-0 text-[0.85em] text-muted">{{ field.description }}</p>
+      <p
+        v-for="(message, i) in errorsFor(field)"
+        :key="i"
+        class="m-0 text-[0.9em] text-error"
+        role="alert"
+      >
         {{ message }}
       </p>
+      <LookupPanel
+        v-if="field.lookup"
+        :lookup="field.lookup"
+        :text="text(field.name)"
+        :context="lookupContext(value, field.lookup)"
+        :unresolvable="isUnresolvable(field.lookup)"
+        @use="useCandidate(field.lookup, $event)"
+        @unresolvable="markUnresolvable(field.lookup)"
+      />
     </template>
   </div>
-  <p v-for="(message, i) in generalErrors" :key="i" class="error" role="alert">{{ message }}</p>
+  <p
+    v-for="(message, i) in generalErrors"
+    :key="i"
+    class="m-0 text-[0.9em] text-error"
+    role="alert"
+  >
+    {{ message }}
+  </p>
 </template>
-
-<style scoped>
-.field {
-  display: grid;
-  gap: 0.2rem;
-}
-
-.list,
-.item {
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 0.4rem 0.6rem;
-  display: grid;
-  gap: 0.5rem;
-}
-
-.list > button,
-.item > button {
-  justify-self: start;
-}
-
-.hint {
-  margin: 0;
-  font-size: 0.85em;
-}
-
-.error {
-  margin: 0;
-  color: var(--danger);
-  font-size: 0.9em;
-}
-
-input[type='checkbox'] {
-  width: auto;
-  justify-self: start;
-}
-</style>

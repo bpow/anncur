@@ -3,7 +3,7 @@
  * or dismissed rather than timing out: a click forced while the page hid the
  * sidebar (clickjacking) is only noticed when the sidebar is next seen.
  */
-import { toProblem, type Problem } from '@curanno/api-client';
+import { toProblem, type Problem } from '@anncur/api-client';
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
 

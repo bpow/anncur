@@ -2,7 +2,7 @@
  * Access tokens, service accounts and the suggester role (ADR 0038).
  */
 import type { InjectOptions, LightMyRequestResponse } from 'fastify';
-import { individualProfile } from '@curanno/model';
+import { individualProfile } from '@anncur/model';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   alice,
@@ -94,6 +94,9 @@ describe.skipIf(!databaseUrl)('access tokens', () => {
     expect((await bearer(token, { method: 'GET', url: '/x/groups' })).statusCode).toBe(403);
     expect((await bearer(token, { method: 'GET', url: '/x/profiles' })).statusCode).toBe(200);
     expect(
+      (await bearer(token, { method: 'GET', url: '/x/resolve/variant?q=c.1A%3EG' })).statusCode,
+    ).toBe(200);
+    expect(
       (await bearer(token, { method: 'POST', url: '/annotations/', payload: annotationOn(PAGE) }))
         .statusCode,
     ).toBe(403);
@@ -146,6 +149,33 @@ describe.skipIf(!databaseUrl)('access tokens', () => {
       ).statusCode,
     ).toBe(403);
     expect((await bearer(reader.token, batch())).statusCode).toBe(403);
+    const bulkShare = {
+      method: 'POST' as const,
+      url: '/x/annotations/bulk-acl',
+      payload: { ids: [id], grant: [{ principal: group, permission: 'read' }] },
+    };
+    expect((await bearer(write.token, bulkShare)).statusCode).toBe(200);
+    expect((await bearer(reader.token, bulkShare)).statusCode).toBe(403);
+    const exported = await bearer(reader.token, {
+      method: 'POST',
+      url: '/x/annotations/export',
+      payload: { ids: [id], format: 'tsv' },
+    });
+    expect(exported.statusCode, exported.body).toBe(200);
+    const tagged = {
+      method: 'POST' as const,
+      url: '/x/annotations/bulk-tags',
+      payload: { ids: [id], add: ['migrated'] },
+    };
+    expect((await bearer(write.token, tagged)).statusCode).toBe(200);
+    expect((await bearer(reader.token, tagged)).statusCode).toBe(403);
+    const created = {
+      method: 'POST' as const,
+      url: '/x/annotations/bulk-create',
+      payload: { annotations: [annotationOn(PAGE, 'Batched')] },
+    };
+    expect((await bearer(write.token, created)).statusCode).toBe(201);
+    expect((await bearer(reader.token, created)).statusCode).toBe(403);
     expect((await bearer(write.token, { method: 'GET', url: '/x/groups' })).statusCode).toBe(403);
   });
 

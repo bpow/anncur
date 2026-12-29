@@ -5,14 +5,14 @@
  * `body_profiles` at start so that the API lists one registry.
  */
 import type { Kysely } from 'kysely';
-import type { components } from '@curanno/api-client';
+import type { components } from '@anncur/api-client';
 import {
   ProfileRegistry,
   builtinProfiles,
   type Body,
   type BodyProfile,
   type SchemaCompiler,
-} from '@curanno/model';
+} from '@anncur/model';
 import type { Database } from '../db/index.js';
 import { isoDate } from '../annotations/serialize.js';
 import { badRequest, unprocessable, type ValidationIssue } from '../problems.js';
@@ -88,10 +88,12 @@ export class ProfileService {
 
   /**
    * Validate every body of an annotation, the items of a `Choice` included;
-   * throws 422 naming each failing body.
+   * throws 422 naming each failing body. Inside a transaction, pass a
+   * registry loaded before it began: loading one takes a second pool
+   * connection, and transactions waiting on that can exhaust the pool.
    */
-  async validateBodies(bodies: Body[]): Promise<void> {
-    const registry = await this.registry();
+  async validateBodies(bodies: Body[], registry?: ProfileRegistry): Promise<void> {
+    registry ??= await this.registry();
     const errors: ValidationIssue[] = [];
     const check = (body: Body, path: string): void => {
       if (typeof body === 'object' && 'items' in body) {

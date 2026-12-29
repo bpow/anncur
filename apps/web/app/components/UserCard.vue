@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { User } from '@curanno/api-client';
+import type { User } from '@anncur/api-client';
 import { NuxtLink } from '#components';
 import { formatDate } from '../util/time';
 
@@ -7,7 +7,7 @@ defineProps<{ user: User }>();
 </script>
 
 <template>
-  <dl class="props">
+  <dl class="my-2 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 [&_dt]:text-muted">
     <dt>Name</dt>
     <dd>{{ user.displayName ?? '—' }}</dd>
     <dt>Email</dt>
@@ -26,7 +26,7 @@ defineProps<{ user: User }>();
           <NuxtLink :to="`/groups/${group.id}`">{{ group.name }}</NuxtLink>
         </template>
       </template>
-      <span v-else class="muted">none</span>
+      <span v-else class="text-muted">none</span>
     </dd>
     <dt>Annotations</dt>
     <dd><NuxtLink :to="{ path: '/browse', query: { creator: user.id } }">Browse</NuxtLink></dd>

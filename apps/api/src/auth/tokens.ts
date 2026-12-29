@@ -23,8 +23,12 @@ const ANNOTATIONS_READ = [
   'GET /annotations/',
   'GET /annotations/:id',
   'GET /x/search',
+  'GET /x/search/documents',
   'GET /x/annotations/:id/acl',
+  'GET /x/annotations/:id/evaluations',
   'GET /x/events',
+  // Reads only; a POST so that the ids fit (ADR 0043).
+  'POST /x/annotations/export',
 ];
 
 /** The operations each scope allows, as `METHOD route`, in Fastify's route syntax. */
@@ -34,6 +38,8 @@ export const SCOPES: Record<string, readonly string[]> = {
     // Public reads an engine needs: the profiles to fill, and ontology terms to resolve labels.
     'GET /x/profiles',
     'GET /x/ontologies/:name/terms',
+    // IDs for suggestions, such as a case variant's (ADR 0039).
+    'GET /x/resolve/:resolver',
     'POST /x/suggestion-batches',
     'GET /x/suggestion-batches',
     'GET /x/suggestion-batches/:id',
@@ -50,6 +56,12 @@ export const SCOPES: Record<string, readonly string[]> = {
     'PUT /x/annotations/:id/acl',
     'POST /x/annotations/:id/acl',
     'DELETE /x/annotations/:id/acl/:principalId/:permission',
+    'POST /x/annotations/bulk-create',
+    'POST /x/annotations/bulk-delete',
+    'POST /x/annotations/bulk-restore',
+    'POST /x/annotations/bulk-acl',
+    'POST /x/annotations/bulk-replace-term',
+    'POST /x/annotations/bulk-tags',
   ],
 };
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { deriveDocumentUris, rankDocumentUris, resolveLink } from './identity.js';
+import { deriveDocumentUris, rankDocumentUris, resolveLink, preferredAddress } from './identity.js';
 
 describe('deriveDocumentUris', () => {
   it('collects every identifier a page reports, normalized, in precedence order', () => {
@@ -94,5 +94,117 @@ describe('rankDocumentUris', () => {
       { uri: 'https://a.test/x/', normalized: 'https://a.test/x', relation: 'canonical' },
     ]);
     expect(ranked.map((u) => u.relation)).toEqual(['canonical', 'shortlink']);
+  });
+});
+
+describe('preferredAddress', () => {
+  const proxied = 'https://www-nature-com.libproxy.lib.unc.edu/articles/s41431-020-0571-6';
+  const direct = 'https://www.nature.com/articles/s41431-020-0571-6';
+  const pmc = 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7253452/';
+
+  it('prefers an open repository to the publisher, whichever was recorded first', () => {
+    expect(
+      preferredAddress([
+        { uri: proxied, relation: 'self' },
+        { uri: direct, relation: 'unproxied' },
+        { uri: '10.1038/s41431-020-0571-6', relation: 'doi' },
+        { uri: pmc, relation: 'self' },
+      ]),
+    ).toBe(pmc);
+    expect(
+      preferredAddress([
+        { uri: 'https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7253452/', relation: 'self' },
+      ]),
+    ).toBe('https://www.ncbi.nlm.nih.gov/pmc/articles/PMC7253452/');
+  });
+
+  it('prefers the unproxied address to the proxied one it came from', () => {
+    expect(
+      preferredAddress([
+        { uri: proxied, relation: 'self' },
+        { uri: direct, relation: 'unproxied' },
+      ]),
+    ).toBe(direct);
+  });
+
+  it('prefers the DOI to a proxied address, and the publisher to the DOI', () => {
+    const doi = { uri: '10.1038/S41431-020-0571-6', relation: 'doi' } as const;
+    expect(
+      preferredAddress([
+        { uri: proxied, relation: 'self' },
+        { uri: 'https://www.nature.com/other', relation: 'unproxied' },
+        doi,
+      ]),
+    ).toBe('https://www.nature.com/other');
+    expect(preferredAddress([{ uri: direct + '?x', relation: 'self' }, doi])).toBe(direct + '?x');
+    expect(preferredAddress([doi])).toBe('https://doi.org/10.1038/s41431-020-0571-6');
+    expect(preferredAddress([{ uri: '10.1002/(SICI)1097?a#b<1::AID>3.0', relation: 'doi' }])).toBe(
+      'https://doi.org/10.1002/(sici)1097%3Fa%23b%3C1%3A%3Aaid%3E3.0',
+    );
+  });
+
+  it('knows a proxied address by any link on the host it encodes', () => {
+    expect(
+      preferredAddress([
+        { uri: proxied, relation: 'self' },
+        { uri: 'https://www.nature.com/articles/s41431-020-0571-6.pdf', relation: 'pdf_url' },
+      ]),
+    ).toBe('https://www.nature.com/articles/s41431-020-0571-6.pdf');
+  });
+
+  it('knows a proxied address whose host keeps a hyphen, and one in the dotted form', () => {
+    expect(
+      preferredAddress([
+        { uri: 'https://www-thieme-connect-de.libproxy.lib.unc.edu/a', relation: 'self' },
+        { uri: 'https://www.jbc.org.libproxy.lib.unc.edu/b', relation: 'self' },
+        { uri: 'https://www.thieme-connect.de/a', relation: 'og_url' },
+        { uri: 'https://www.jbc.org/b', relation: 'og_url' },
+      ]),
+    ).toBe('https://www.thieme-connect.de/a');
+  });
+
+  it('prefers the DOI to an address under a listed proxy, whatever else is held', () => {
+    const links = [
+      { uri: proxied, relation: 'self' },
+      { uri: '10.1038/s41431-020-0571-6', relation: 'doi' },
+    ] as const;
+    expect(preferredAddress(links)).toBe(proxied);
+    expect(preferredAddress(links, ['libproxy.lib.unc.edu'])).toBe(
+      'https://doi.org/10.1038/s41431-020-0571-6',
+    );
+    expect(preferredAddress([links[0]], ['libproxy.lib.unc.edu'])).toBe(proxied);
+  });
+
+  it('falls back to the proxied address when it is the only one', () => {
+    expect(preferredAddress([{ uri: proxied, relation: 'self' }])).toBe(proxied);
+  });
+
+  it('prefers the canonical link to the page URL, then the oldest', () => {
+    expect(
+      preferredAddress([
+        { uri: 'http://journal.example/42?a', relation: 'self' },
+        { uri: 'https://journal.example/42?b', relation: 'self' },
+        { uri: 'https://journal.example/42', relation: 'canonical' },
+      ]),
+    ).toBe('https://journal.example/42');
+    expect(
+      preferredAddress([
+        { uri: 'https://journal.example/42.pdf', relation: 'pdf_url' },
+        { uri: 'http://journal.example/42?a', relation: 'self' },
+        { uri: 'https://journal.example/42?b', relation: 'self' },
+      ]),
+    ).toBe('http://journal.example/42?a');
+  });
+
+  it('finds none among identifiers that are not web addresses', () => {
+    expect(
+      preferredAddress([
+        { uri: '/article/42', relation: 'canonical' },
+        { uri: 'urn:x-pdf:abc', relation: 'pdf_fingerprint' },
+        { uri: 'javascript:alert(1)', relation: 'self' },
+        { uri: '//journal.example/42', relation: 'og_url' },
+        { uri: 'not a doi', relation: 'doi' },
+      ]),
+    ).toBe(undefined);
   });
 });

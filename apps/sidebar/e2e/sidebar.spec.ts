@@ -69,21 +69,27 @@ test('alice annotates, shares with bob, and bob follows the changes live', async
   await alice.locator('input[name="kind"]').fill('segregation');
   await alice.getByRole('button', { name: 'Post' }).click();
 
-  const aliceCard = alice.locator('article.card').first();
+  const aliceCard = alice
+    .locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])')
+    .first();
   await expect(aliceCard).toContainText('Segregation evidence from the family study');
   await expect(aliceCard).toContainText('the variant segregated with disease');
   await expect(aliceCard).toContainText('kind');
 
   // Bob cannot see it: not shared yet.
   await bob.waitForTimeout(1500);
-  await expect(bob.locator('article.card')).toHaveCount(0);
+  await expect(
+    bob.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(0);
 
   // Alice grants bob read; bob's sidebar learns about it over the event stream.
   await aliceCard.getByRole('button', { name: 'Share' }).click();
   await alice.getByLabel('Share with').fill('bob');
   await alice.getByRole('option', { name: 'Bob Reviewer' }).click();
   await expect(alice.getByLabel('read for Bob Reviewer')).toBeChecked();
-  const bobCard = bob.locator('article.card').first();
+  const bobCard = bob
+    .locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])')
+    .first();
   await expect(bobCard).toContainText('Segregation evidence from the family study');
   await expect(bobCard.getByRole('button', { name: 'Edit' })).toHaveCount(0);
   // Bob's guest was asked to anchor it, so a real page would show the highlight.
@@ -91,27 +97,51 @@ test('alice annotates, shares with bob, and bob follows the changes live', async
   const bobGuestCalls = bob.getByRole('list', { name: 'Guest calls' });
   await expect(bobGuestCalls).toContainText('anchor 1');
 
+  // Bob disagrees and says why (ADR 0050). Alice, who cannot evaluate her own annotation,
+  // sees the count and who said what without reloading.
+  await bobCard.getByRole('button', { name: 'Disagree', exact: true }).click();
+  await bobCard
+    .getByRole('textbox', { name: 'Why you disagree (optional)', exact: true })
+    .fill('Which family is this?');
+  await bobCard.getByRole('button', { name: 'Save comment', exact: true }).click();
+  await expect(bobCard.getByRole('button', { name: 'Disagree', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(aliceCard.getByRole('button', { name: 'Disagree', exact: true })).toHaveCount(0);
+  await aliceCard.getByRole('button', { name: '1 evaluation', exact: true }).click();
+  const whoEvaluated = aliceCard.getByRole('list', { name: 'Who evaluated', exact: true });
+  await expect(whoEvaluated).toContainText('Bob Reviewer disagrees');
+  await expect(whoEvaluated).toContainText('Which family is this?');
+
   // Alice edits; bob sees the new text without reloading.
-  await aliceCard.getByRole('button', { name: 'Edit' }).click();
+  await aliceCard.getByRole('button', { name: 'Edit', exact: true }).click();
   await aliceCard.getByLabel('Comment').fill('Segregation evidence, revised');
   await aliceCard.getByRole('button', { name: 'Save' }).click();
   await expect(aliceCard).toContainText('(edited)');
   await expect(bobCard).toContainText('Segregation evidence, revised');
+  // The edit makes bob's verdict one of an earlier version, for both of them.
+  await expect(aliceCard).toContainText('1 disagreed with an earlier version');
+  await expect(bobCard).toContainText('You disagreed before the last edit');
+  await expect(bobCard.getByRole('button', { name: 'Disagree', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
 
   // Bob replies. The reply is bob's own annotation with its own ACL (ADR
   // 0006), so alice does not see it until bob shares it.
   await bobCard.getByRole('button', { name: 'Reply' }).click();
   await bob.getByLabel('Comment').fill('Agreed.');
   await bob.getByRole('button', { name: 'Reply', exact: true }).last().click();
-  await expect(bob.locator('article.card.reply')).toContainText('Agreed.');
+  await expect(bob.locator('article[aria-label^="Reply by "]')).toContainText('Agreed.');
   await alice.waitForTimeout(1000);
-  await expect(alice.locator('article.card.reply')).toHaveCount(0);
+  await expect(alice.locator('article[aria-label^="Reply by "]')).toHaveCount(0);
 
   // Alice deletes; bob's copy disappears.
   await aliceCard.getByRole('button', { name: 'Delete' }).click();
   await alice.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
-  await expect(alice.locator('article.card:not(.reply)')).toHaveCount(0);
-  await expect(bob.locator('article.card:not(.reply)')).toHaveCount(0);
+  await expect(alice.locator('article[aria-label^="Annotation by "]')).toHaveCount(0);
+  await expect(bob.locator('article[aria-label^="Annotation by "]')).toHaveCount(0);
   await expect(bobGuestCalls).toContainText('unanchor 1');
 
   await aliceContext.close();
@@ -136,10 +166,14 @@ test('alice and bob share annotations and replies as they post them', async ({ b
   await expect(alice.getByLabel('read for Bob Reviewer')).toBeChecked();
   await alice.getByRole('button', { name: 'Post' }).click();
 
-  const aliceCard = alice.locator('article.card').first();
+  const aliceCard = alice
+    .locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])')
+    .first();
   await expect(aliceCard).toContainText('Shared from the start');
   await expect(alice.getByRole('alert')).toHaveCount(0);
-  const bobCard = bob.locator('article.card').first();
+  const bobCard = bob
+    .locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])')
+    .first();
   await expect(bobCard).toContainText('Shared from the start');
 
   // The grant is the one the composer staged.
@@ -154,8 +188,8 @@ test('alice and bob share annotations and replies as they post them', async ({ b
   await bob.getByLabel('Share with').fill('alice');
   await bob.getByRole('option', { name: /^Alice/ }).click();
   await bob.getByRole('button', { name: 'Reply', exact: true }).last().click();
-  await expect(bob.locator('article.card.reply')).toContainText('Seen, thanks.');
-  await expect(alice.locator('article.card.reply')).toContainText('Seen, thanks.');
+  await expect(bob.locator('article[aria-label^="Reply by "]')).toContainText('Seen, thanks.');
+  await expect(alice.locator('article[aria-label^="Reply by "]')).toContainText('Seen, thanks.');
 
   await aliceContext.close();
   await bobContext.close();

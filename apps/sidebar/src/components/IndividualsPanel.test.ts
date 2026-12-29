@@ -1,11 +1,11 @@
-import type { Annotation } from '@curanno/api-client';
+import type { Annotation } from '@anncur/api-client';
 import {
   caseFamilyProfile,
   caseIndividualProfile,
   caseVariantProfile,
   individualProfile,
   type JsonValue,
-} from '@curanno/model';
+} from '@anncur/model';
 import { mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -63,7 +63,7 @@ describe('IndividualsPanel', () => {
     store.upsert(annotation(3, caseFamilyProfile.iri, { individuals: [iri(9)], familyInfo: 'x' }));
     const wrapper = mountPanel();
     expect(wrapper.find('summary').text()).toBe('Individuals (1)');
-    const card = wrapper.find('article.individual');
+    const card = wrapper.find('article');
     expect(card.find('h2').text()).toContain('II-1');
     expect(card.text()).toContain('FamilyInfo');
     expect(card.text()).toContain('Father affected.');
@@ -86,7 +86,7 @@ describe('IndividualsPanel', () => {
     store.upsert(annotation(2, individualProfile.iri, { case: 'II-2' }));
     const wrapper = mountPanel();
     const current = useCurrentLinksStore();
-    const boxes = wrapper.findAll('label.current input');
+    const boxes = wrapper.findAll('input[type="checkbox"]');
     await boxes[1]!.setValue(true);
     expect(current.of(individualProfile.iri)).toEqual([iri(2)]);
     expect(current.initialValue(caseFamilyProfile)).toEqual({ individuals: [iri(2)] });

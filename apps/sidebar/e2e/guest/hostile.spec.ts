@@ -8,7 +8,7 @@
  * embedding policy the sidebar is served with (ADR 0007, ADR 0019).
  */
 import { expect, test, type Response } from '@playwright/test';
-import { RPC_PROTOCOL, RPC_PROTOCOL_VERSION } from '@curanno/model';
+import { RPC_PROTOCOL, RPC_PROTOCOL_VERSION } from '@anncur/model';
 import {
   HOST_ORIGIN,
   PAGE_PATH,
@@ -95,17 +95,24 @@ test('a hostile page observes the traffic but never a token, body, tag or creato
   const sidebar = await injectGuest(page);
 
   // Exercise every direction of the protocol while the hooks are listening.
-  const card = sidebar.locator('article.card');
+  const card = sidebar.locator(
+    'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])',
+  );
   await expect(card).toContainText(SECRETS.body);
   await expect.poll(() => highlightedTexts(page)).toHaveLength(1);
   await selectText(page, 'Two members supported it');
   await sidebar.getByRole('button', { name: 'Annotate selection' }).click();
   await sidebar.getByLabel('Comment').fill(COMMENT);
   await sidebar.getByRole('button', { name: 'Post' }).click();
-  await expect(sidebar.locator('article.card')).toHaveCount(2);
+  await expect(
+    sidebar.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(2);
   await expect.poll(() => highlightedTexts(page)).toHaveLength(2);
   await card.first().hover();
-  await sidebar.locator('article.card blockquote').first().click();
+  await sidebar
+    .locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "]) blockquote')
+    .first()
+    .click();
   const at = await highlightCentre(page);
   await page.mouse.move(at.x, at.y);
   await page.mouse.click(at.x, at.y);
@@ -133,7 +140,7 @@ test('a hostile page observes the traffic but never a token, body, tag or creato
       highlights: [...CSS.highlights.values()].flatMap((hl) => [...hl].map(String)).join('\n'),
       storage,
       iframes: document.querySelectorAll('iframe').length,
-      shadow: document.querySelector('[data-curanno-guest="sidebar"]')?.shadowRoot ?? null,
+      shadow: document.querySelector('[data-anncur-guest="sidebar"]')?.shadowRoot ?? null,
     };
   });
 

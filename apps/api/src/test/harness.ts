@@ -13,9 +13,10 @@ import type { Config } from '../config.js';
 import { createDb, migrate, type Database } from '../db/index.js';
 import type { Kysely } from 'kysely';
 import { buildServer } from '../server.js';
+import { fixtureFetch } from '../variants/fixture-fetch.js';
 
 export const ISSUER = 'https://idp.test';
-export const CLIENT_ID = 'curanno-sidebar';
+export const CLIENT_ID = 'anncur-sidebar';
 export const PUBLIC_URL = 'https://annotations.test';
 
 export interface TestUser {
@@ -74,7 +75,13 @@ export interface TestContextOptions {
   config?: Partial<
     Pick<
       Config,
-      'staticRoot' | 'frameAncestors' | 'pdfViewerOrigin' | 'metricsEnabled' | 'extractEndpoints'
+      | 'staticRoot'
+      | 'frameAncestors'
+      | 'pdfViewerOrigin'
+      | 'metricsEnabled'
+      | 'extractEndpoints'
+      | 'variantLookup'
+      | 'proxySuffixes'
     >
   >;
   /**
@@ -86,7 +93,7 @@ export interface TestContextOptions {
 
 export async function createTestContext(options: TestContextOptions = {}): Promise<TestContext> {
   if (!databaseUrl) throw new Error('DATABASE_URL is not set');
-  const dbName = `curanno_test_${randomBytes(6).toString('hex')}`;
+  const dbName = `anncur_test_${randomBytes(6).toString('hex')}`;
   const admin = new pg.Client({ connectionString: databaseUrl });
   await admin.connect();
   let testUrl: string;
@@ -125,6 +132,13 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     pdfViewerOrigin: undefined,
     metricsEnabled: true,
     extractEndpoints: [],
+    variantLookup: {
+      enabled: true,
+      registryUrl: 'https://reg.genome.network',
+      variantValidatorUrl: 'https://rest.variantvalidator.org',
+      timeoutMs: 1000,
+    },
+    proxySuffixes: [],
     ...options.config,
   };
   const db = createDb(testUrl);
@@ -135,6 +149,8 @@ export async function createTestContext(options: TestContextOptions = {}): Promi
     keepaliveMs: options.keepaliveMs ?? 30_000,
     ...(options.replayPageSize !== undefined ? { replayPageSize: options.replayPageSize } : {}),
     authCacheMs: 0,
+    // Variant lookup answers from recordings, never from the real services.
+    variantFetch: fixtureFetch(),
   });
   await app.ready();
 

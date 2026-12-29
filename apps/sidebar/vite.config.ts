@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseEnv } from 'node:util';
+import tailwindcss from '@tailwindcss/vite';
 import vue from '@vitejs/plugin-vue';
 import { defineConfig, loadEnv, type PreviewServer, type ViteDevServer } from 'vite';
 import { devPort } from '../../dev-ports.ts';
@@ -50,7 +51,7 @@ export default defineConfig(({ mode }) => {
         ? (repo['PUBLIC_URL'] ?? `http://localhost:${devPort('WEB_PORT')}`).replace(/\/$/, '')
         : repo['OIDC_ISSUER'],
     ],
-    ['VITE_OIDC_CLIENT_ID', embedded ? 'curanno' : repo['OIDC_CLIENT_ID']],
+    ['VITE_OIDC_CLIENT_ID', embedded ? 'anncur' : repo['OIDC_CLIENT_ID']],
     ['VITE_PDF_VIEWER_ORIGIN', `http://localhost:${devPort('PDF_VIEWER_PORT')}`],
     ['VITE_EXTRACT_ENDPOINTS', repo['EXTRACT_ENDPOINTS']],
   ] as const) {
@@ -86,12 +87,17 @@ export default defineConfig(({ mode }) => {
     base: '/sidebar/',
     plugins: [
       vue(),
+      // Tailwind and daisyUI (ADR 0047).
+      tailwindcss(),
       {
         name: 'frame-policy',
         configureServer: sendFramePolicy,
         configurePreviewServer: sendFramePolicy,
       },
     ],
+    // `@anncur/ui` is linked from the workspace: resolve what it shares with the app from the app,
+    // so that both use one copy.
+    resolve: { dedupe: ['vue', 'reka-ui'] },
     server: { port: devPort('SIDEBAR_PORT'), strictPort: true, proxy },
     preview: { port: 4173, strictPort: true, proxy },
     build: {

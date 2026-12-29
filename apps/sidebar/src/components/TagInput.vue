@@ -32,19 +32,25 @@ function update(tags: string[]): void {
 <template>
   <TagsInputRoot
     :id="id"
-    class="tags"
+    class="input h-auto min-h-(--size) w-full flex-wrap gap-1 py-1"
     :model-value="modelValue"
     :convert-value="trimmed"
     add-on-blur
     add-on-paste
     @update:model-value="update"
   >
-    <TagsInputItem v-for="tag in modelValue" :key="tag" :value="tag" class="tag">
+    <TagsInputItem
+      v-for="tag in modelValue"
+      :key="tag"
+      :value="tag"
+      class="tag badge badge-soft badge-primary gap-0.5 pr-1 data-[state=active]:outline-2 data-[state=active]:outline-offset-1 data-[state=active]:outline-primary"
+    >
       <TagsInputItemText />
-      <TagsInputItemDelete class="remove">×</TagsInputItemDelete>
+      <TagsInputItemDelete class="cursor-pointer px-0.5">×</TagsInputItemDelete>
     </TagsInputItem>
     <!-- The input empties as each tag is added, so only an empty list leaves it unanswered. -->
     <TagsInputInput
+      class="min-w-24 flex-1"
       :name="name"
       :placeholder="placeholder ?? ''"
       :aria-label="label"
@@ -53,39 +59,3 @@ function update(tags: string[]): void {
     />
   </TagsInputRoot>
 </template>
-
-<style scoped>
-.tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-  align-items: center;
-}
-
-.tag {
-  background: var(--tag-bg);
-  color: var(--tag-text);
-  border: 1px solid var(--tag-border);
-  border-radius: 999px;
-  padding: 0 0.3rem 0 0.6rem;
-  font-size: 0.9em;
-}
-
-.tag[data-state='active'] {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.remove {
-  border: 0;
-  background: none;
-  padding: 0 0.2rem;
-  color: inherit;
-}
-
-input {
-  width: auto;
-  flex: 1;
-  min-width: 6rem;
-}
-</style>

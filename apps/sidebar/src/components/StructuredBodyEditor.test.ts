@@ -5,8 +5,8 @@ import {
   individualProfile,
   type BodyProfile,
   type JsonValue,
-} from '@curanno/model';
-import type { Annotation } from '@curanno/api-client';
+} from '@anncur/model';
+import type { Annotation } from '@anncur/api-client';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { describe, expect, it } from 'vitest';
@@ -88,17 +88,15 @@ describe('StructuredBodyEditor', () => {
         ],
       },
     });
-    const errors = wrapper.findAll('.error').map((e) => e.text());
+    const errors = wrapper.findAll('[role="alert"]').map((e) => e.text());
     expect(errors).toEqual(['must match pattern', 'must have required property kind']);
-    const identifiers = wrapper
-      .findAll('.field')
-      .find((f) => f.find('[name="identifiers"]').exists());
+    const identifiers = wrapper.findAll('div').find((f) => f.find('[name="identifiers"]').exists());
     expect(identifiers?.text()).toContain('must match pattern');
   });
 
   describe('object lists', () => {
     const profile: BodyProfile = {
-      iri: 'https://curanno.example/profiles/test-list/1',
+      iri: 'https://anncur.example/profiles/test-list/1',
       title: 'List test',
       schema: {
         type: 'object',
@@ -152,12 +150,14 @@ describe('StructuredBodyEditor', () => {
           ],
         },
       });
-      expect(wrapper.find('fieldset.item').text()).toContain('must have required property variant');
-      const list = wrapper.find('fieldset.list');
-      expect(list.findAll(':scope > .error').map((e) => e.text())).toEqual([
+      expect(wrapper.findAll('fieldset')[2]!.text()).toContain(
+        'must have required property variant',
+      );
+      const list = wrapper.findAll('fieldset')[1]!;
+      expect(list.findAll(':scope > [role="alert"]').map((e) => e.text())).toEqual([
         'must NOT have fewer than 1 items',
       ]);
-      expect(wrapper.findAll('.error')).toHaveLength(2);
+      expect(wrapper.findAll('[role="alert"]')).toHaveLength(2);
     });
   });
 

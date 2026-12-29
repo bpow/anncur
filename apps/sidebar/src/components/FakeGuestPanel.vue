@@ -30,65 +30,38 @@ function select(): void {
 
 <template>
   <aside aria-label="Development tools">
-    <details class="fake-guest">
-      <summary>Development guest</summary>
-      <p class="muted">
+    <details class="border-b border-dashed border-base-300 bg-base-200 px-3 py-1.5">
+      <summary class="cursor-pointer text-muted">Development guest</summary>
+      <p class="text-muted">
         No page is attached. Pick the document to annotate and type a selection to annotate it.
       </p>
-      <form class="row" @submit.prevent="applyDocument">
-        <label>
+      <form class="my-1.5 flex items-end gap-2" @submit.prevent="applyDocument">
+        <label class="block flex-1 text-[0.85em] text-muted">
           Document URI
-          <input v-model="uri" name="uri" type="url" required />
+          <input v-model="uri" class="input w-full" name="uri" type="url" required />
         </label>
-        <button type="submit">Open</button>
+        <button class="btn" type="submit">Open</button>
       </form>
-      <form class="row" @submit.prevent="select">
-        <label>
+      <form class="my-1.5 flex items-end gap-2" @submit.prevent="select">
+        <label class="block flex-1 text-[0.85em] text-muted">
           Selected text
-          <input v-model="quote" name="quote" type="text" placeholder="Text selected in the page" />
+          <input
+            v-model="quote"
+            class="input w-full"
+            name="quote"
+            type="text"
+            placeholder="Text selected in the page"
+          />
         </label>
-        <button type="submit">Select</button>
+        <button class="btn" type="submit">Select</button>
       </form>
-      <ul class="log" aria-label="Guest calls" tabindex="0">
+      <ul
+        class="mt-1 mb-0 h-16 overflow-auto pl-4 font-mono text-[0.8em] text-muted"
+        aria-label="Guest calls"
+        tabindex="0"
+      >
         <li v-for="(line, i) in guest.log.value" :key="i">{{ line }}</li>
       </ul>
     </details>
   </aside>
 </template>
-
-<style scoped>
-.fake-guest {
-  border-bottom: 1px dashed var(--border);
-  padding: 0.4rem 0.75rem;
-  background: var(--surface-2);
-}
-
-summary {
-  cursor: pointer;
-  color: var(--muted);
-}
-
-.row {
-  display: flex;
-  gap: 0.5rem;
-  align-items: flex-end;
-  margin: 0.4rem 0;
-}
-
-label {
-  flex: 1;
-  display: block;
-  font-size: 0.85em;
-  color: var(--muted);
-}
-
-.log {
-  margin: 0.3rem 0 0;
-  padding-left: 1rem;
-  font-family: monospace;
-  font-size: 0.8em;
-  color: var(--muted);
-  height: 4rem;
-  overflow: auto;
-}
-</style>

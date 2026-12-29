@@ -4,7 +4,7 @@ import { useGuest } from '../guest';
 import { useAnnotationsStore } from '../stores/annotations';
 import AnnotationThread from './AnnotationThread.vue';
 import DisclosurePrompt from './DisclosurePrompt.vue';
-import ProblemAlert from './ProblemAlert.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 
 const store = useAnnotationsStore();
 const guest = useGuest();
@@ -20,34 +20,22 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <section class="list" aria-label="Annotations" aria-live="polite">
+  <section class="grid gap-2" aria-label="Annotations" aria-live="polite">
     <ProblemAlert :problem="store.problem" />
     <DisclosurePrompt />
-    <p v-if="store.loading" class="muted">Loading annotations…</p>
-    <p v-else-if="!store.roots.length && !store.problem" class="muted empty">
+    <p v-if="store.loading" class="text-muted">Loading annotations…</p>
+    <p v-else-if="!store.roots.length && !store.problem" class="text-muted">
       No annotations on this document yet.
     </p>
     <template v-for="group in groups" :key="group.document?.uri ?? ''">
-      <h2 v-if="group.document" class="document-heading muted" :title="group.document.uri">
+      <h2
+        v-if="group.document"
+        class="mt-2 truncate text-[0.85em] font-semibold text-muted"
+        :title="group.document.uri"
+      >
         {{ group.document.title ?? group.document.uri }}
       </h2>
       <AnnotationThread v-for="root in group.roots" :key="root.id" :annotation="root" />
     </template>
   </section>
 </template>
-
-<style scoped>
-.list {
-  display: grid;
-  gap: 0.5rem;
-}
-
-.document-heading {
-  font-size: 0.85em;
-  font-weight: 600;
-  margin: 0.5rem 0 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>

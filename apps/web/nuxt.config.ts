@@ -1,6 +1,6 @@
 /**
  * The management site is an ordinary client of the public API (ADR 0009):
- * every request leaves the browser through `@curanno/api-client` with the
+ * every request leaves the browser through `@anncur/api-client` with the
  * user's own token. Nothing runs in Nuxt's server layer; a lint rule in the
  * root ESLint config fails on any file under apps/web/server.
  *
@@ -10,7 +10,9 @@
  * setting, not an application route.
  */
 import { readFileSync } from 'node:fs';
+import { colorSchemeScript } from '@anncur/ui/color-scheme';
 import { parseEnv } from 'node:util';
+import tailwindcss from '@tailwindcss/vite';
 import { devPort } from '../../dev-ports.ts';
 
 const dev = process.env['NODE_ENV'] !== 'production';
@@ -46,7 +48,7 @@ const oidcDefaults = embedded
         /\/$/,
         '',
       ),
-      clientId: 'curanno',
+      clientId: 'anncur',
     }
   : {
       issuer: repoEnv['OIDC_ISSUER'] ?? 'http://localhost:8080',
@@ -105,7 +107,9 @@ export default defineNuxtConfig({
   app: {
     head: {
       htmlAttrs: { lang: 'en' },
-      title: 'CurAnno',
+      title: 'AnnCur',
+      // The reader's colour scheme, before the first paint of the server-rendered landing page.
+      script: [{ innerHTML: colorSchemeScript }],
     },
   },
   runtimeConfig: {
@@ -124,6 +128,25 @@ export default defineNuxtConfig({
   routeRules: {
     '/': { ssr: true, headers: securityHeaders },
     '/**': { ssr: false, headers: securityHeaders },
+  },
+  vite: {
+    // Tailwind and daisyUI (ADR 0047). The cast: Nuxt's config types read Vite's from the
+    // workspace root, where the sidebar's Vite 7 is, while the plugin is for the Vite 8 Nuxt runs.
+    plugins: [tailwindcss() as never],
+    // `@anncur/ui` is linked from the workspace: resolve what it shares with the site from here,
+    // so that both use one copy.
+    resolve: { dedupe: ['vue', 'reka-ui'] },
+    // Pages load lazily, so Vite finds these only on first visit, re-bundles and reloads the page
+    // mid-session (which broke e2e tests in CI). Bundle them at startup instead.
+    optimizeDeps: {
+      include: [
+        '@anncur/api-client > openapi-fetch',
+        '@anncur/guest > approx-string-match',
+        '@vueuse/core',
+        'oidc-client-ts',
+        'reka-ui',
+      ],
+    },
   },
   nitro: {
     // Fills in the issuer in the security headers at startup (see above).

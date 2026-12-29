@@ -1,5 +1,5 @@
-import type { Annotation } from '@curanno/api-client';
-import { caseFamilyProfile, individualProfile } from '@curanno/model';
+import type { Annotation } from '@anncur/api-client';
+import { caseFamilyProfile, individualProfile } from '@anncur/model';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { TooltipProvider } from 'reka-ui';
@@ -9,6 +9,7 @@ import { setUserManagerFactory, useAuthStore } from '../auth/store';
 import { forgetCurrentUser } from '../current-user';
 import { GUEST_KEY } from '../guest';
 import { createFakeGuest } from '../guest/fake';
+import { markdownLoaded } from '@anncur/ui/lazy-markdown';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 import { useUndoStore } from '../stores/undo';
@@ -20,7 +21,7 @@ const PAGE = 'https://example.org/article';
 const BASE = 'https://annotations.test/annotations/';
 const iri = (n: number) => `${BASE}0000000${n}-0000-4000-8000-000000000000`;
 const ME = 'https://annotations.test/x/users/7';
-const model = { type: 'Software' as const, name: 'curanno-extract' };
+const model = { type: 'Software' as const, name: 'anncur-extract' };
 
 function annotation(
   n: number,
@@ -108,13 +109,14 @@ describe('AnnotationCard', () => {
     store.upsert(fact, PAGE);
   });
 
-  it('renders the comment as Markdown, escaping raw HTML', () => {
+  it('renders the comment as Markdown, escaping raw HTML', async () => {
+    await markdownLoaded;
     const note = annotation(7, {
       type: 'TextualBody',
       value: '**Proband** has <b>no</b> [notes](https://example.org/n)',
       purpose: 'commenting',
     });
-    const comment = mountCard({ annotation: note }).find('.comment');
+    const comment = mountCard({ annotation: note }).find('.markdown');
     expect(comment.find('strong').text()).toBe('Proband');
     expect(comment.find('b').exists()).toBe(false);
     expect(comment.text()).toContain('<b>no</b>');
@@ -126,16 +128,15 @@ describe('AnnotationCard', () => {
 
   it('shows the linked individuals by their labels', () => {
     const wrapper = mountCard();
-    expect(wrapper.find('.structured-view').text()).toContain('II-1, II-2');
+    expect(wrapper.get('dl').text()).toContain('II-1, II-2');
   });
 
   it('splits one individual off into a copy shared like the original', async () => {
     const wrapper = mountCard({ attachTo: document.body });
-    const trigger = wrapper.find('button.link');
-    expect(trigger.text()).toBe('Split…');
+    const trigger = wrapper.findAll('button').find((b) => b.text() === 'Split…')!;
     await trigger.trigger('keydown', { key: 'Enter' });
     await flushPromises();
-    const items = [...document.querySelectorAll('.dropdown-menu-item')] as HTMLElement[];
+    const items = [...document.querySelectorAll('[role="menuitem"]')] as HTMLElement[];
     expect(items.map((i) => i.textContent?.trim())).toEqual(['Split off II-1', 'Split off II-2']);
     items[1]!.click();
     await flushPromises();

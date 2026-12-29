@@ -9,6 +9,8 @@ import { readFile, rename, writeFile } from 'node:fs/promises';
 interface Entry {
   run: string;
   batch?: string;
+  /** The batches of another copy for whose sake the server refused this run's. */
+  refused?: string[];
   at: string;
 }
 
@@ -33,11 +35,34 @@ export class State {
   }
 
   isDone(id: string, run: string): boolean {
-    return this.done[id]?.run === run;
+    return this.done[id]?.run === run && !this.done[id].refused;
   }
 
-  async record(id: string, run: string, batch: string | undefined): Promise<void> {
-    this.done[id] = { run, ...(batch ? { batch } : {}), at: new Date().toISOString() };
+  /** What a batch was posted for, if a run recorded here posted it. */
+  sourceOf(batch: string): string | undefined {
+    return Object.keys(this.done).find((id) => this.done[id]?.batch === batch);
+  }
+
+  /** Whether this run's batch was refused for the sake of batches all still in `keep`. */
+  wasRefused(id: string, run: string, keep: readonly string[]): boolean {
+    const entry = this.done[id];
+    return entry?.run === run && !!entry.refused?.every((batch) => keep.includes(batch));
+  }
+
+  async record(
+    id: string,
+    run: string,
+    posted: string | undefined,
+    refused?: string[],
+  ): Promise<void> {
+    // A run with nothing to post leaves the earlier batch in place on the server.
+    const batch = posted ?? this.done[id]?.batch;
+    this.done[id] = {
+      run,
+      ...(batch ? { batch } : {}),
+      ...(refused ? { refused } : {}),
+      at: new Date().toISOString(),
+    };
     if (!this.path) return;
     // Written aside and moved into place, so a run stopped mid-write leaves the last good file.
     const next = `${this.path}.tmp`;

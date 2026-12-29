@@ -105,7 +105,7 @@ describe.skipIf(!databaseUrl)('access control', () => {
     }
   });
 
-  it('filters the container listing and search the same way', async () => {
+  it('filters the container listing, search and grouping the same way', async () => {
     const readable = (names: string[]) => names.map((n) => (anns[n] as Created).iri).sort();
     const cases: [TestUser | null, string[]][] = [
       [null, ['public']],
@@ -128,7 +128,25 @@ describe.skipIf(!databaseUrl)('access control', () => {
       expect(search.json<{ total: number }>().total, `text search for ${label}`).toBe(
         names.filter((n) => n === 'private' || n === 'bobs').length,
       );
+      if (user !== null) {
+        const groups = await ctx.as(user, { method: 'GET', url: '/x/search/documents' });
+        const counts = groups.json<{ items: { count: number }[] }>().items.map((g) => g.count);
+        expect(
+          counts.reduce((a, b) => a + b, 0),
+          `grouped by document for ${label}`,
+        ).toBe(names.length);
+      }
     }
+  });
+
+  it("searches by one of the caller's own principals and refuses any other", async () => {
+    const byCurators = `/x/search?principal=${curators}`;
+    expect(await searchIds(carol, byCurators)).toEqual([(anns['curators'] as Created).iri]);
+    const refused = await ctx.as(bob, { method: 'GET', url: byCurators });
+    expect(refused.statusCode).toBe(403);
+    expect(await searchIds(bob, `/x/search?principal=${PUBLIC_PRINCIPAL_ID}`)).toEqual([
+      (anns['public'] as Created).iri,
+    ]);
   });
 
   it('reports the permissions each caller holds', async () => {
@@ -286,6 +304,20 @@ describe.skipIf(!databaseUrl)('access control', () => {
       url: `/x/annotations/${pub.id}/acl/${aliceId}/read`,
     });
     expect(revokeSelf.statusCode).toBe(403);
+    const revokeSelfUpper = await ctx.as(alice, {
+      method: 'DELETE',
+      url: `/x/annotations/${pub.id}/acl/${aliceId.toUpperCase()}/read`,
+    });
+    expect(revokeSelfUpper.statusCode).toBe(403);
+    const replaceUpper = await ctx.as(alice, {
+      method: 'PUT',
+      url: `/x/annotations/${pub.id}/acl`,
+      payload: [
+        { principal: aliceId.toUpperCase(), permission: 'read' },
+        { principal: bobId.toUpperCase(), permission: 'read' },
+      ],
+    });
+    expect(replaceUpper.statusCode).toBe(200);
     const revoke = await ctx.as(alice, {
       method: 'DELETE',
       url: `/x/annotations/${pub.id}/acl/${bobId}/read`,
@@ -314,5 +346,12 @@ describe.skipIf(!databaseUrl)('access control', () => {
     expect(await searchIds(bob, `/x/search?uri=${encodeURIComponent(PAGE)}`)).not.toContain(
       shared.iri,
     );
+  });
+
+  it('lists deleted annotations only to those who may delete them', async () => {
+    const shared = anns['authenticated'] as Created;
+    expect(await searchIds(alice, '/x/search?deleted=true')).toContain(shared.iri);
+    expect(await searchIds(alice, '/x/search')).not.toContain(shared.iri);
+    expect(await searchIds(bob, '/x/search?deleted=true')).toEqual([]);
   });
 });

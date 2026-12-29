@@ -4,7 +4,7 @@
  * totals. Permission filtering is covered in acl.test.ts.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { PROFILE_BASE } from '@curanno/model';
+import { PROFILE_BASE } from '@anncur/model';
 import {
   alice,
   annotationOn,
@@ -118,6 +118,17 @@ describe.skipIf(!databaseUrl)('search', () => {
     expect(phrase.total).toBe(1);
   });
 
+  it("searches the annotated document's title", async () => {
+    const onPage = (await search(`document=${documentId}`)).total;
+    expect((await search('title=article')).total).toBe(onPage);
+    expect((await search('title=ARTICLE')).total).toBe(onPage);
+    expect((await search('title=articles')).total).toBe(onPage);
+    expect((await search('title=elsewhere')).total).toBe(0);
+    const combined = await search('title=article&text=powerhouse');
+    expect(combined.total).toBe(1);
+    expect(combined.items[0]?.body?.value).toMatch(/mitochondria/);
+  });
+
   it('applies the documented filters', async () => {
     expect((await search('motivation=tagging')).total).toBe(1);
     expect((await search('purpose=classifying')).total).toBe(1);
@@ -130,6 +141,41 @@ describe.skipIf(!databaseUrl)('search', () => {
     const future = new Date(Date.now() + 60_000).toISOString();
     expect((await search(`since=${encodeURIComponent(future)}`)).total).toBe(0);
     expect((await search(`until=${encodeURIComponent(future)}`)).total).toBe(5);
+    expect((await search('tag=review')).total).toBe(1);
+    expect((await search('tag=powerhouse')).total).toBe(0);
+    expect((await search('tag=Review')).total).toBe(0);
+    expect((await search('tag=Review&tagIgnoreCase=true')).total).toBe(1);
+    expect((await search('tag=evi&tagSubstring=true')).total).toBe(1);
+    expect((await search('tag=EVI&tagSubstring=true')).total).toBe(0);
+    expect((await search('tag=EVI&tagSubstring=true&tagIgnoreCase=true')).total).toBe(1);
+    expect((await search('tag=r_view&tagSubstring=true')).total).toBe(0);
+    expect((await search('tag=%25&tagSubstring=true')).total).toBe(0);
+  });
+
+  it('groups matching annotations by document', async () => {
+    const groups = async (query: string) => {
+      const res = await ctx.as(alice, { method: 'GET', url: `/x/search/documents?${query}` });
+      expect(res.statusCode).toBe(200);
+      return res.json<{
+        total: number;
+        items: { document?: { id: string; title?: string }; count: number; latest: string }[];
+      }>();
+    };
+    const all = await groups('');
+    expect(all.total).toBe(2);
+    expect(all.items.map((g) => g.count)).toEqual([4, 1]);
+    expect(all.items[0]?.document).toMatchObject({ id: documentId, title: 'Article 42' });
+    expect(all.items.map((g) => g.latest)).toEqual(
+      [...all.items.map((g) => g.latest)].sort().reverse(),
+    );
+    const oldest = await groups('order=asc');
+    expect(oldest.items.map((g) => g.count)).toEqual([1, 4]);
+    const powerhouse = await groups('text=powerhouse');
+    expect(powerhouse.items.map((g) => g.count)).toEqual([1, 1]);
+    const paged = await groups('limit=1&offset=1');
+    expect(paged.total).toBe(2);
+    expect(paged.items.map((g) => g.count)).toEqual([1]);
+    expect((await groups(`uri=${encodeURIComponent('https://nowhere.example/')}`)).total).toBe(0);
   });
 
   it('pages with offset and a total, in either order', async () => {
@@ -139,6 +185,34 @@ describe.skipIf(!databaseUrl)('search', () => {
     const desc = await search('limit=1');
     expect(desc.items[0]?.id).toBe(ids[4]);
     const bad = await ctx.as(alice, { method: 'GET', url: '/x/search?limit=0' });
+    expect(bad.statusCode).toBe(400);
+  });
+
+  it('finds structured bodies by an ontology term they name', async () => {
+    const res = await ctx.as(alice, {
+      method: 'POST',
+      url: '/annotations/',
+      headers: LD_JSON,
+      payload: annotationOn('https://elsewhere.example/terms', 'Patient 3', {
+        motivation: 'describing',
+        body: {
+          type: 'StructuredBody',
+          profile: `${PROFILE_BASE}case-individual/1`,
+          purpose: 'describing',
+          value: {
+            case: 'Patient 3',
+            casePresentingHpos: [{ id: 'HP:0001639', label: 'Hypertrophic cardiomyopathy' }],
+            variants: [{ geneName: 'MYH7', variant: 'c.1208G>A' }],
+          },
+        },
+      }),
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    expect((await search('term=HP:0001639')).items.map((i) => i.id)).toEqual([
+      res.json<{ id: string }>().id,
+    ]);
+    expect((await search('term=HP:0000001')).total).toBe(0);
+    const bad = await ctx.as(alice, { method: 'GET', url: '/x/search?term=not a curie' });
     expect(bad.statusCode).toBe(400);
   });
 });

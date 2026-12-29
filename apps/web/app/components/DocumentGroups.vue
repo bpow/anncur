@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from 'reka-ui';
+import { computed, reactive, watch } from 'vue';
+import { searchParams } from '../annotations/search';
+import { useApi } from '../api/client';
+import { useRequest } from '../composables/request';
+import { formatDate } from '../util/time';
+import AnnotationList from './AnnotationList.vue';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
+import ResultPager from './ResultPager.vue';
+import StaleRegion from './StaleRegion.vue';
+
+/**
+ * `GET /x/search/documents`: the documents with matching annotations and how
+ * many, each opening into its annotations (ADR 0045).
+ */
+const props = defineProps<{
+  query: Record<string, string>;
+  offset: number;
+  limit: number;
+  selected: Set<string>;
+  /** Ids of the open documents; kept by the page so that a refresh keeps them open. */
+  open: Set<string>;
+}>();
+const emit = defineEmits<{
+  page: [offset: number];
+  select: [ids: string[], on: boolean];
+  open: [id: string, on: boolean];
+}>();
+
+const api = useApi();
+const params = computed(() => searchParams(props.query, props.limit, props.offset));
+const groups = useRequest(
+  () => api.GET('/x/search/documents', { params: { query: params.value } }),
+  // A string, so that a parent's re-render, which rebuilds equal parameters, doesn't refetch.
+  [() => JSON.stringify(params.value)],
+);
+
+/** Each open document's page of annotations, back to the first when the search changes. */
+const offsets = reactive(new Map<string, number>());
+watch(
+  () => JSON.stringify(props.query),
+  () => offsets.clear(),
+);
+
+function within(id: string): Record<string, string> {
+  const rest = Object.entries(props.query).filter(([key]) => key !== 'uri');
+  return { ...Object.fromEntries(rest), document: id };
+}
+</script>
+
+<template>
+  <div>
+    <ProblemAlert :problem="groups.problem.value" />
+    <StaleRegion v-if="groups.data.value" :stale="groups.stale.value">
+      <ResultPager
+        :total="groups.data.value.total"
+        :offset="offset"
+        :limit="limit"
+        @change="emit('page', $event)"
+      />
+      <CollapsibleRoot
+        v-for="group in groups.data.value.items"
+        :key="group.document?.id ?? 'none'"
+        as="section"
+        class="my-3 rounded-box border border-base-300 px-4 py-3.5"
+        :open="!!group.document && open.has(group.document.id)"
+        :disabled="!group.document"
+        @update:open="(on: boolean) => group.document && emit('open', group.document.id, on)"
+      >
+        <header class="flex flex-wrap items-baseline gap-2">
+          <CollapsibleTrigger
+            v-if="group.document"
+            class="cursor-pointer text-left font-semibold wrap-anywhere"
+          >
+            {{ open.has(group.document.id) ? '▾' : '▸' }}
+            {{
+              group.document.title ||
+              group.document.preferred ||
+              group.document.uris[0]?.uri ||
+              group.document.id
+            }}
+          </CollapsibleTrigger>
+          <span v-else class="text-muted">Without a document</span>
+          <span class="badge badge-sm badge-ghost">
+            {{ group.count }} annotation{{ group.count === 1 ? '' : 's' }}
+          </span>
+          <span class="ml-auto text-sm text-muted">{{ formatDate(group.latest) }}</span>
+        </header>
+        <p
+          v-if="group.document?.title && group.document.preferred"
+          class="mt-1 mb-0 text-sm wrap-anywhere"
+        >
+          <a :href="group.document.preferred" rel="noopener" target="_blank">{{
+            group.document.preferred
+          }}</a>
+        </p>
+        <CollapsibleContent v-if="group.document">
+          <AnnotationList
+            :query="within(group.document.id)"
+            :offset="offsets.get(group.document.id) ?? 0"
+            :limit="limit"
+            :selected="selected"
+            in-document
+            @page="offsets.set(group.document.id, $event)"
+            @select="(ids, on) => emit('select', ids, on)"
+          />
+        </CollapsibleContent>
+      </CollapsibleRoot>
+      <p v-if="groups.data.value.items.length === 0" class="text-muted">No annotations match.</p>
+      <ResultPager
+        v-if="groups.data.value.total > limit"
+        :total="groups.data.value.total"
+        :offset="offset"
+        :limit="limit"
+        @change="emit('page', $event)"
+      />
+    </StaleRegion>
+    <p v-else-if="groups.pending.value" class="text-muted">Searching…</p>
+  </div>
+</template>

@@ -68,6 +68,7 @@ describe('canonicalizeDoi', () => {
   it('rejects strings that are not DOIs', () => {
     expect(canonicalizeDoi('10.1/x')).toBeNull();
     expect(canonicalizeDoi('PMID:123')).toBeNull();
+    expect(canonicalizeDoi('https://doi.org/10.1000/50%off')).toBeNull();
   });
 });
 

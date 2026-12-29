@@ -81,16 +81,20 @@ test('the viewer identifies the PDF by its fingerprint and anchors in the text l
         ?.url.searchParams.get('uri'),
     )
     .toBe(PDF_URL);
-  const cards = sidebar.locator('article.card');
+  const cards = sidebar.locator(
+    'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])',
+  );
   await expect(cards).toHaveCount(2);
   // The document shown is the PDF (its metadata title, the publisher's "pcbi.1003285 1..4"), under its URL.
-  await expect(sidebar.locator('.document')).toHaveAttribute('title', PDF_URL);
-  await expect(sidebar.locator('.document')).toContainText('pcbi.1003285');
+  await expect(sidebar.locator(`p[title="${PDF_URL}"]`)).toHaveAttribute('title', PDF_URL);
+  await expect(sidebar.locator(`p[title="${PDF_URL}"]`)).toContainText('pcbi.1003285');
 
   // Page 1 is rendered: its annotation is highlighted in the text layer.
   await expect.poll(() => highlightedTexts(page)).toEqual([PAGE_ONE_QUOTE]);
   // Page 4 is not rendered yet, but the annotation is anchored in its text, not an orphan.
-  await expect(cards.filter({ hasText: BODY_FOUR }).locator('.badge')).toHaveCount(0);
+  await expect(
+    cards.filter({ hasText: BODY_FOUR }).getByText(/^(orphaned|ambiguous|repaired)$/i),
+  ).toHaveCount(0);
   expect(
     await page.evaluate(() => document.querySelector('.page[data-page-number="4"] .textLayer')),
   ).toBeNull();
@@ -122,7 +126,9 @@ test('a selection in the text layer becomes an annotation naming the page', asyn
   await sidebar.getByRole('button', { name: 'Annotate selection' }).click();
   await sidebar.getByLabel('Comment').fill('A note on the title');
   await sidebar.getByRole('button', { name: 'Post' }).click();
-  await expect(sidebar.locator('article.card')).toHaveCount(3);
+  await expect(
+    sidebar.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(3);
 
   const registered = api.calls.find((c) => c.url.pathname === '/x/documents')?.body as {
     uri: string;
@@ -154,7 +160,9 @@ test('a selection in the text layer becomes an annotation naming the page', asyn
 });
 
 test('the pages make room for the sidebar as it closes and resizes', async () => {
-  await expect(sidebar.locator('article.card')).toHaveCount(2);
+  await expect(
+    sidebar.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(2);
   const width = await page.evaluate(() => window.innerWidth);
   const containerRight = () =>
     page.evaluate(() => document.querySelector('.viewerContainer')!.getBoundingClientRect().right);

@@ -50,7 +50,7 @@ export const badRequest = (detail: string, errors?: ValidationIssue[]): Problem 
   new Problem(400, 'Bad Request', detail, errors);
 export const unauthorized = (detail: string): Problem =>
   new Problem(401, 'Unauthorized', detail, undefined, {
-    'www-authenticate': 'Bearer realm="curanno"',
+    'www-authenticate': 'Bearer realm="anncur"',
   });
 export const forbidden = (detail: string): Problem => new Problem(403, 'Forbidden', detail);
 export const accountWithheld = (status: string): Problem =>
@@ -74,6 +74,7 @@ export const unprocessable = (detail: string, errors?: ValidationIssue[]): Probl
   new Problem(422, 'Unprocessable Content', detail, errors);
 export const serviceUnavailable = (detail: string): Problem =>
   new Problem(503, 'Service Unavailable', detail);
+export const badGateway = (detail: string): Problem => new Problem(502, 'Bad Gateway', detail);
 
 const TITLES: Record<number, string> = {
   400: 'Bad Request',

@@ -2,10 +2,11 @@
  * Annotations a link field may name (ADR 0035): those with a structured body
  * of the field's profile, labelled by the body's `label` field.
  */
-import type { Annotation } from '@curanno/api-client';
+import type { Annotation } from '@anncur/api-client';
 import type { InjectionKey, Ref } from 'vue';
-import { quoteOf, structuredBodies, type AnnotationLink, type BodyProfile } from '@curanno/model';
-import { fieldsOf, type SchemaField } from './schema';
+import { quoteOf, structuredBodies, type AnnotationLink, type BodyProfile } from '@anncur/model';
+import { labelOf } from '@anncur/ui/entries';
+import { fieldsOf, type SchemaField } from '@anncur/ui/fields';
 
 /** Annotations a link may name besides those saved: a batch's items, by local id (ADR 0037). */
 export interface ExtraLink {
@@ -34,12 +35,6 @@ export interface LinkCandidate {
   id: string;
   label: string;
   quote: string;
-}
-
-export function labelOf(value: unknown, field: string | undefined): string | undefined {
-  if (!field || typeof value !== 'object' || value === null || Array.isArray(value)) return;
-  const label = (value as Record<string, unknown>)[field];
-  return typeof label === 'string' ? label : undefined;
 }
 
 export function linkCandidates(

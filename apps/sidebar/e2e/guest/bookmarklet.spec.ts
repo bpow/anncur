@@ -28,7 +28,7 @@ function sidebarOpen(page: Page): Promise<boolean | null> {
   return page.evaluate(
     () =>
       document
-        .querySelector<HTMLElement>('[data-curanno-guest="sidebar"]')
+        .querySelector<HTMLElement>('[data-anncur-guest="sidebar"]')
         ?.hasAttribute('data-open') ?? null,
   );
 }
@@ -47,13 +47,17 @@ test.beforeEach(async ({ context }) => {
 
 test('the sidebar takes the document from the guest and anchors its annotations', async () => {
   // The document identity comes from the guest's report of the page, not from the URL.
-  await expect(sidebar.locator('.document')).toContainText('Minutes of the review board');
+  await expect(sidebar.locator(`p[title="${PAGE_URL}"]`)).toContainText(
+    'Minutes of the review board',
+  );
   const search = api.calls.find((c) => c.method === 'GET' && c.url.pathname === '/x/search');
   expect(search?.url.searchParams.get('uri')).toBe(PAGE_URL);
   expect(search?.authorization).toBe(`Bearer ${SECRETS.token}`);
   expect(sidebar.url()).toBe('http://localhost:4173/sidebar/');
 
-  const card = sidebar.locator('article.card');
+  const card = sidebar.locator(
+    'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])',
+  );
   await expect(card).toHaveCount(1);
   await expect(card).toContainText(SECRETS.body);
   await expect(card).toContainText(PUBLIC_QUOTE);
@@ -61,7 +65,7 @@ test('the sidebar takes the document from the guest and anchors its annotations'
 
   // The anchor request round-tripped: the page shows the highlight, carrying no annotation data.
   await expect.poll(() => highlightedTexts(page)).toEqual([PUBLIC_QUOTE]);
-  await expect(card.locator('.badge')).toHaveCount(0);
+  await expect(card.getByText(/^(orphaned|ambiguous|repaired)$/i)).toHaveCount(0);
   const pageHtml = await page.content();
   expect(pageHtml).not.toContain(SECRETS.body);
   expect(pageHtml).not.toContain(PUBLIC_ANNOTATION_ID);
@@ -72,14 +76,12 @@ test('the sidebar takes the document from the guest and anchors its annotations'
   await page.mouse.move(at.x, at.y);
   await expect(card).toHaveClass(/hovered/);
   await page.mouse.click(at.x, at.y);
-  await expect
-    .poll(() => sidebar.evaluate(() => document.activeElement?.className ?? ''))
-    .toMatch(/card/);
+  await expect(card).toBeFocused();
 
   // Hovering the card focuses the highlight in the page.
   await card.hover();
   await expect
-    .poll(() => page.evaluate(() => CSS.highlights.get('curanno-annotation-focus')?.size ?? 0))
+    .poll(() => page.evaluate(() => CSS.highlights.get('anncur-annotation-focus')?.size ?? 0))
     .toBe(1);
 
   // A second click on the bookmarklet toggles the sidebar instead of loading again.
@@ -109,9 +111,7 @@ test('the sidebar takes the document from the guest and anchors its annotations'
 
   // The highlights can be hidden and shown again from the sidebar.
   await sidebar.getByRole('button', { name: 'Hide highlights' }).click();
-  await expect
-    .poll(() => page.evaluate(() => CSS.highlights.has('curanno-annotation')))
-    .toBe(false);
+  await expect.poll(() => page.evaluate(() => CSS.highlights.has('anncur-annotation'))).toBe(false);
   await sidebar.getByRole('button', { name: 'Hide highlights' }).click();
   await expect.poll(() => highlightedTexts(page)).toEqual([PUBLIC_QUOTE]);
 });
@@ -124,7 +124,9 @@ test('a selection in the page becomes an annotation through the sidebar', async 
   await sidebar.getByLabel('Comment').fill('A note on the fallback');
   await sidebar.getByRole('button', { name: 'Post' }).click();
 
-  const cards = sidebar.locator('article.card');
+  const cards = sidebar.locator(
+    'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])',
+  );
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toContainText('A note on the fallback');
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EMBEDDED_CLIENT_ID, loadConfig } from './config.js';
+import { EMBEDDED_CLIENT_ID, KNOWN_PROXY_SUFFIXES, loadConfig } from './config.js';
 
 const base = { DATABASE_URL: 'postgres://db/x' };
 const secret = 's'.repeat(32);
@@ -28,7 +28,7 @@ describe('loadConfig', () => {
       ...base,
       AUTH_MODE: 'embedded',
       AUTH_SECRET: secret,
-      PUBLIC_URL: 'https://curanno.example/',
+      PUBLIC_URL: 'https://anncur.example/',
       AUTH_EXTRA_ORIGINS: 'http://localhost:5173 http://localhost:3001/some/path',
       AUTH_EXTENSION_IDS: 'dmlkjhnoiinndnkboiknehimngilddpp',
       // Left over from an external provider's setup; the embedded client keeps its name.
@@ -47,9 +47,9 @@ describe('loadConfig', () => {
       autolink: [],
     });
     expect(config.oidc).toEqual({
-      issuer: 'https://curanno.example',
+      issuer: 'https://anncur.example',
       clientId: EMBEDDED_CLIENT_ID,
-      audience: 'https://curanno.example',
+      audience: 'https://anncur.example',
     });
   });
 
@@ -154,6 +154,58 @@ describe('loadConfig', () => {
       expect(() => loadConfig(env('http://localhost.evil.example'))).toThrow(/only loopback/);
       expect(() => loadConfig({ ...external, EXTRACT_LOCAL_ONLY: 'yes' })).toThrow(
         /EXTRACT_LOCAL_ONLY/,
+      );
+    });
+  });
+  describe('proxy hosts', () => {
+    const external = { ...base, OIDC_ISSUER: 'https://idp.example', OIDC_CLIENT_ID: 'sidebar' };
+
+    it('lists the known ones, and adds those given, in lower case and once each', () => {
+      expect(loadConfig(external).proxySuffixes).toEqual(KNOWN_PROXY_SUFFIXES);
+      expect(
+        loadConfig({
+          ...external,
+          PROXY_SUFFIXES: 'LibProxy.lib.unc.edu, ezproxy.example.org *.proxy.example.net',
+        }).proxySuffixes,
+      ).toEqual([...KNOWN_PROXY_SUFFIXES, 'ezproxy.example.org', '*.proxy.example.net']);
+    });
+
+    it('refuses what is not a host name', () => {
+      expect(() =>
+        loadConfig({ ...external, PROXY_SUFFIXES: 'https://libproxy.lib.unc.edu' }),
+      ).toThrow(/PROXY_SUFFIXES/);
+    });
+  });
+  describe('variant lookup', () => {
+    const external = { ...base, OIDC_ISSUER: 'https://idp.example', OIDC_CLIENT_ID: 'sidebar' };
+
+    it('is on by default, against the public services', () => {
+      expect(loadConfig(external).variantLookup).toEqual({
+        enabled: true,
+        registryUrl: 'https://reg.genome.network',
+        variantValidatorUrl: 'https://rest.variantvalidator.org',
+        timeoutMs: 20_000,
+      });
+    });
+
+    it('can be turned off or pointed elsewhere', () => {
+      const config = loadConfig({
+        ...external,
+        VARIANT_LOOKUP: 'off',
+        VARIANT_REGISTRY_URL: 'https://registry.lab.example/',
+        VARIANT_LOOKUP_TIMEOUT_MS: '5000',
+      });
+      expect(config.variantLookup).toMatchObject({
+        enabled: false,
+        registryUrl: 'https://registry.lab.example',
+        timeoutMs: 5000,
+      });
+    });
+
+    it('refuses values it cannot read', () => {
+      expect(() => loadConfig({ ...external, VARIANT_LOOKUP: 'yes' })).toThrow(/VARIANT_LOOKUP/);
+      expect(() => loadConfig({ ...external, VARIANT_REGISTRY_URL: 'nowhere' })).toThrow(
+        /VARIANT_REGISTRY_URL/,
       );
     });
   });

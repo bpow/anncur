@@ -42,7 +42,9 @@ test('the sidebar has no axe violations in any of its states', async ({ context 
   await stubApi(context, PAGE_URL);
   const page = await context.newPage();
   await page.goto(`${SIDEBAR_URL}?uri=${encodeURIComponent(PAGE_URL)}`);
-  await expect(page.locator('article.card')).toHaveCount(1);
+  await expect(
+    page.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(1);
   await expectNoViolations(page, 'the list');
 
   await page.getByText('Development guest').click();
@@ -58,7 +60,9 @@ test('the sidebar has no axe violations in any of its states', async ({ context 
   await page.getByRole('button', { name: 'Post' }).click();
 
   // The user's own annotation (newest first) has every action.
-  const card = page.locator('article.card').first();
+  const card = page
+    .locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])')
+    .first();
   await expect(card).toContainText('A note of my own');
   await card.getByRole('button', { name: 'Edit' }).click();
   await expect(card.getByLabel('Comment')).toBeVisible();
@@ -81,7 +85,10 @@ test('deleting asks first in a dialog that keeps focus and can be cancelled', as
   await page.getByRole('button', { name: 'New page note' }).click();
   await page.getByLabel('Comment').fill('A note to delete');
   await page.getByRole('button', { name: 'Post' }).click();
-  const card = page.locator('article.card', { hasText: 'A note to delete' });
+  const card = page.locator(
+    'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])',
+    { hasText: 'A note to delete' },
+  );
   const remove = card.getByRole('button', { name: 'Delete' });
   const dialog = page.getByRole('alertdialog', { name: 'Delete this annotation?' });
 
@@ -123,10 +130,12 @@ test('the sidebar has no axe violations with annotations from another site', asy
   });
   const page = await context.newPage();
   await page.goto(`${SIDEBAR_URL}?uri=${encodeURIComponent(PAGE_URL)}`);
-  await expect(page.locator('article.card')).toHaveCount(2);
+  await expect(
+    page.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(2);
   const prompt = page.getByRole('region', { name: 'Annotations made on publisher.test' });
   await expect(prompt).toBeVisible();
-  await expect(page.locator('.badge.elsewhere')).toHaveText('from publisher.test');
+  await expect(page.getByText('from publisher.test', { exact: true })).toBeVisible();
   await expectNoViolations(page, "the list with another site's annotations");
   await prompt.getByRole('button', { name: 'Highlight on 127.0.0.1:4180' }).click();
   await expect(prompt).toHaveCount(0);
@@ -137,8 +146,40 @@ test('the sidebar has no axe violations when signed out', async ({ context }) =>
   const page = await context.newPage();
   await page.goto(`${SIDEBAR_URL}?uri=${encodeURIComponent(PAGE_URL)}`);
   await expect(page.getByRole('button', { name: 'Log in' })).toBeVisible();
-  await expect(page.locator('article.card')).toHaveCount(1);
+  await expect(
+    page.locator('article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])'),
+  ).toHaveCount(1);
   await expectNoViolations(page, 'the signed-out sidebar');
+});
+
+test('the colour scheme menu is one of the display tools, and fits the sidebar', async ({
+  context,
+}) => {
+  await stubApi(context, PAGE_URL);
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 360, height: 640 });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto(`${SIDEBAR_URL}?uri=${encodeURIComponent(PAGE_URL)}`);
+  // Arrow keys move along the toolbar to it.
+  await page.getByRole('button', { name: 'Larger text', exact: true }).focus();
+  await page.keyboard.press('ArrowRight');
+  const menu = page.getByRole('button', { name: 'Colour scheme', exact: true });
+  await expect(menu).toBeFocused();
+  await page.keyboard.press('Enter');
+  const dark = page.getByRole('menuitemradio', { name: 'Dark', exact: true });
+  await expect(dark).toBeVisible();
+  const box = await page.getByRole('menu').boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(360);
+  await expectNoViolations(page, 'the colour scheme menu');
+  await dark.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'anncur-dark');
+  // Tooltips open on hover and on focus: park the pointer and move focus on from the menu's button.
+  await page.getByRole('heading', { name: 'AnnCur', exact: true }).hover();
+  await page.keyboard.press('Tab');
+  await expectNoViolations(page, 'the sidebar, dark over a light system');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'anncur-dark');
 });
 
 test('the PDF viewer has no axe violations', async ({ context }) => {
@@ -179,14 +220,14 @@ test('the sidebar is operable from the keyboard and focus follows the highlight'
   }
   await expect(quoteButton).toBeFocused();
   await expect
-    .poll(() => page.evaluate(() => CSS.highlights.get('curanno-annotation-focus')?.size ?? 0))
+    .poll(() => page.evaluate(() => CSS.highlights.get('anncur-annotation-focus')?.size ?? 0))
     .toBe(1);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.keyboard.press('Enter');
   await expect
     .poll(() =>
       page.evaluate(() => {
-        const range = [...(CSS.highlights.get('curanno-annotation') ?? [])][0] as Range | undefined;
+        const range = [...(CSS.highlights.get('anncur-annotation') ?? [])][0] as Range | undefined;
         const rect = range?.getBoundingClientRect();
         return rect ? rect.top >= 0 && rect.bottom <= window.innerHeight : false;
       }),
@@ -197,11 +238,15 @@ test('the sidebar is operable from the keyboard and focus follows the highlight'
   // alone), and every action of a card is a native button.
   await page.keyboard.press('Tab');
   await expect(sidebar.getByRole('button', { name: 'Reply' })).toBeFocused();
-  expect(
-    await sidebar.evaluate(() =>
-      [...document.querySelectorAll('.card .actions > *')].every((el) => el.tagName === 'BUTTON'),
-    ),
-  ).toBe(true);
+  const actions = await sidebar.evaluate(() =>
+    [
+      ...document.querySelectorAll(
+        'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "]) [role="toolbar"][aria-label="Actions"] > *',
+      ),
+    ].map((el) => el.tagName),
+  );
+  expect(actions.length).toBeGreaterThan(0);
+  expect(actions.every((tag) => tag === 'BUTTON')).toBe(true);
 });
 
 test('highlights stay visible in forced-colors mode', async ({ context }) => {
@@ -214,7 +259,7 @@ test('highlights stay visible in forced-colors mode', async ({ context }) => {
   await expect.poll(() => highlightedTexts(page)).toEqual([PUBLIC_QUOTE]);
   // The highlighted text's pixels differ from the page background next to it.
   const box = await page.evaluate(() => {
-    const range = [...(CSS.highlights.get('curanno-annotation') ?? [])][0] as Range;
+    const range = [...(CSS.highlights.get('anncur-annotation') ?? [])][0] as Range;
     const r = range.getBoundingClientRect();
     return { x: r.left, y: r.top, width: r.width, height: r.height };
   });

@@ -2,15 +2,13 @@
 
 ## Setup
 
-The project is a pnpm workspace written in TypeScript. You need Node 24 or later, pnpm and podman (or docker) with the compose plugin.
+The [development guide](docs/development.md) explains how to run AnnCur on your own computer, with or without the Zitadel sign-in service, and how to run each kind of test.
+
+Before you push, run the checks CI runs. The server's tests skip themselves unless `DATABASE_URL` is set in the environment (they do not read `.env`):
 
 ```bash
-pnpm install
-podman compose up -d --wait
-pnpm test
+DATABASE_URL=postgres://anncur:anncur@localhost/anncur pnpm check
 ```
-
-`podman compose up` starts Postgres and a Zitadel instance and provisions its development client and users (`deploy/zitadel/provision.ts`). `pnpm test` runs every package's tests. To work without Zitadel, set `AUTH_MODE=embedded` as `.env.example` describes (Postgres is enough) and create a user with `pnpm --filter @curanno/api account create`; the browser tests run in that mode with `E2E_AUTH=embedded`. `pnpm lint` and `pnpm typecheck` run the checks CI runs.
 
 ## Branches and commits
 
@@ -43,3 +41,7 @@ Code copied from another project must keep that project's license notice in the 
 ## Tests
 
 Changes to the server come with contract tests or ACL tests as appropriate. Changes to anchoring come with cases added to the regression corpus. Changes to the text model come with fixture vectors.
+
+## Documentation
+
+A change that people will notice updates the document they would look in: the [user guide](docs/user-guide.md), the [operator guide](docs/operator-guide.md) or the [development guide](docs/development.md). The README is for people seeing the project for the first time, so keep it short, readable as plain text, and free of internal terms; detail belongs in `docs`. `AGENTS.md` holds instructions for coding agents.

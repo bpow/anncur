@@ -11,3 +11,4 @@ export * from './profiles/index.js';
 export * from './rpc/index.js';
 export * from './extension-bridge/index.js';
 export { stableStringify } from './json.js';
+export * from './export/index.js';

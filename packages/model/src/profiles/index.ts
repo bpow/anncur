@@ -19,10 +19,19 @@ export {
   isDerived,
   linkedIris,
   linkFieldsOf,
+  givesIds,
+  idFieldsOf,
+  lookupContext,
+  lookupFieldsOf,
+  needsLookup,
+  withLookedUp,
+  withUnresolvable,
   type AnnotationLink,
   type SchemaLink,
   type KeywordRegistry,
   type OntologyLookup,
+  type FieldLookup,
+  type LookupField,
 } from './keywords.js';
 export {
   ProfileRegistry,
@@ -41,3 +50,4 @@ export {
   type ItemInput,
 } from './batch-items.js';
 export { summarizeIndividuals, type IndividualSummary, type Summaries } from './summary.js';
+export { isTerm, replaceTerm, termPrefix, type Term } from './terms.js';

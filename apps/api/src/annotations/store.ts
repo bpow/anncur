@@ -12,7 +12,7 @@ import {
   type UpdateResult,
 } from 'kysely';
 import { jsonArrayFrom } from 'kysely/helpers/postgres';
-import { stableStringify, type AnchoringState, type Permission } from '@curanno/model';
+import { stableStringify, type AnchoringState, type Permission } from '@anncur/model';
 import type { Caller, UserCaller } from '../auth/caller.js';
 import { PUBLIC_PRINCIPAL_ID, type Database } from '../db/index.js';
 import { documentForSource } from '../documents/service.js';
@@ -23,21 +23,35 @@ import { annotationIdFromIri, type AnnotationRecord } from './serialize.js';
 export interface SearchFilters {
   documentId?: string | undefined;
   text?: string | undefined;
+  title?: string | undefined;
   motivation?: string | undefined;
   purpose?: string | undefined;
   profile?: string | undefined;
   creator?: string | undefined;
   state?: AnchoringState | undefined;
   parent?: string | undefined;
+  /** Readable by this principal; the route only accepts the caller's own. */
+  principal?: string | undefined;
+  tag?: string | undefined;
+  tagIgnoreCase?: boolean | undefined;
+  tagSubstring?: boolean | undefined;
+  term?: string | undefined;
   since?: string | undefined;
   until?: string | undefined;
 }
 
 export interface ListOptions extends SearchFilters {
+  /** Deleted annotations the caller may delete, instead of live ones. */
+  deleted?: boolean | undefined;
   sort?: 'created' | 'modified' | undefined;
   order?: 'asc' | 'desc' | undefined;
   limit: number;
   offset: number;
+}
+
+export interface DocumentGroups {
+  total: number;
+  items: { documentId: string | null; count: number; latest: Date }[];
 }
 
 export interface ListResult {
@@ -69,10 +83,19 @@ function hasHeldPermission(ids: string[], permission: Permission, asOf: string) 
   return sql<boolean>`exists (select 1 from acl where acl.annotation_id = annotations.id and acl.permission = ${permission} and acl.principal_id = any(${principalArray(ids)}) and acl.granted_at <= ${asOf}::timestamptz)`;
 }
 
+/**
+ * The `updated_at` of an annotation being written: now, or a millisecond past
+ * the last one when that is no earlier. Clients hold `modified` at
+ * millisecond precision and send it back as the version they saw (ADR 0050),
+ * so no two writes may leave an annotation with the same one.
+ */
+export const nextModified = sql<Date>`greatest(now(), date_trunc('milliseconds', annotations.updated_at) + interval '1 millisecond')`;
+
 export class AnnotationStore {
   constructor(
     private readonly db: Kysely<Database>,
     private readonly publicUrl: string,
+    private readonly proxySuffixes: readonly string[] = [],
   ) {}
 
   /** Annotations the caller may read, deleted ones included; callers decide how to answer for those. */
@@ -124,6 +147,9 @@ export class AnnotationStore {
         sql<boolean>`exists (select 1 from acl where acl.annotation_id = annotations.id and acl.principal_id = ${PUBLIC_PRINCIPAL_ID} and acl.permission = 'read')`.as(
           'public',
         ),
+        sql<boolean>`exists (select 1 from evaluations where evaluations.annotation_id = annotations.id)`.as(
+          'evaluated',
+        ),
       ]);
   }
 
@@ -143,16 +169,12 @@ export class AnnotationStore {
    * (docs/performance.md).
    */
   listQueries(caller: Caller, options: ListOptions) {
-    const matched = applyFilters(
-      this.visible(this.db, caller).where('annotations.deleted_at', 'is', null),
-      options,
-    ).select(['annotations.id', 'annotations.created_at', 'annotations.updated_at']);
     const column = options.sort === 'modified' ? 'updated_at' : 'created_at';
     const order = options.order ?? 'desc';
     const page = this.db
       .with(
         (cte) => cte('matched').materialized(),
-        () => matched,
+        () => this.matched(caller, options),
       )
       .selectNoFrom((eb) => [
         eb
@@ -174,8 +196,76 @@ export class AnnotationStore {
         ).as('ids'),
       ]);
     const records = (ids: string[]) =>
-      this.byIds(ids, caller).where('annotations.deleted_at', 'is', null);
+      this.byIds(ids, caller).where(
+        'annotations.deleted_at',
+        options.deleted ? 'is not' : 'is',
+        null,
+      );
     return { page, records };
+  }
+
+  /** The annotations a listing or grouping covers: the caller's, filtered. */
+  private matched(caller: Caller, options: ListOptions) {
+    const base = options.deleted
+      ? this.visible(this.db, caller)
+          .where('annotations.deleted_at', 'is not', null)
+          .where(hasPermission(caller.principalIds, 'delete'))
+      : this.visible(this.db, caller).where('annotations.deleted_at', 'is', null);
+    return applyFilters(base, options).select([
+      'annotations.id',
+      'annotations.document_id',
+      'annotations.created_at',
+      'annotations.updated_at',
+    ]);
+  }
+
+  /**
+   * The matching annotations grouped by document (ADR 0045): the number of
+   * groups and a page of them, each with its count and latest annotation,
+   * ordered by that. Annotations without a document form one group.
+   */
+  async groupByDocument(caller: Caller, options: ListOptions): Promise<DocumentGroups> {
+    const column = options.sort === 'modified' ? 'updated_at' : 'created_at';
+    const order = options.order ?? 'desc';
+    const row = await this.db
+      .with(
+        (cte) => cte('matched').materialized(),
+        () => this.matched(caller, options),
+      )
+      .with('groups', (db) =>
+        db
+          .selectFrom('matched')
+          .select((e) => [
+            'matched.document_id',
+            e.fn.countAll<string>().as('count'),
+            e.fn.max(`matched.${column}`).as('latest'),
+          ])
+          .groupBy('matched.document_id'),
+      )
+      .selectNoFrom((eb) => [
+        eb
+          .selectFrom('groups')
+          .select((e) => e.fn.countAll<string>().as('total'))
+          .as('total'),
+        jsonArrayFrom(
+          eb
+            .selectFrom('groups')
+            .selectAll()
+            .orderBy('latest', order)
+            .orderBy(sql`document_id ${sql.raw(order)} nulls last`)
+            .limit(options.limit)
+            .offset(options.offset),
+        ).as('groups'),
+      ])
+      .executeTakeFirstOrThrow();
+    return {
+      total: Number(row.total ?? 0),
+      items: row.groups.map((g) => ({
+        documentId: g.document_id,
+        count: Number(g.count),
+        latest: new Date(g.latest),
+      })),
+    };
   }
 
   /** The annotations among `ids` the caller may read, deleted ones included, by id. */
@@ -298,7 +388,7 @@ export class AnnotationStore {
             motivation: parsed.motivation,
             data: JSON.stringify(parsed.data),
             version: sql`version + 1`,
-            updated_at: sql`now()`,
+            updated_at: nextModified,
           })
           .where('id', '=', current.id),
         expected,
@@ -328,8 +418,7 @@ export class AnnotationStore {
       await this.claimVersion(
         trx
           .updateTable('annotations')
-          // `updated_at` is the body's and target's (`modified`), so a restore brings it back as it was.
-          .set({ deleted_at: sql`now()`, version: sql`version + 1` })
+          .set({ deleted_at: sql`now()`, updated_at: nextModified, version: sql`version + 1` })
           .where('id', '=', current.id),
         expected,
       );
@@ -423,7 +512,9 @@ export class AnnotationStore {
         parentId ??= annotationId;
         documentIds.push(undefined);
       } else {
-        documentIds.push(await documentForSource(trx, target.source, caller.userId));
+        documentIds.push(
+          await documentForSource(trx, target.source, caller.userId, this.proxySuffixes),
+        );
       }
     }
     return { parentId, documentIds };
@@ -472,6 +563,44 @@ function applyFilters(query: AnnotationQuery, f: SearchFilters): AnnotationQuery
   if (f.documentId !== undefined) q = q.where('annotations.document_id', '=', f.documentId);
   if (f.creator !== undefined) q = q.where('annotations.created_by', '=', f.creator);
   if (f.parent !== undefined) q = q.where('annotations.parent_id', '=', f.parent);
+  if (f.principal !== undefined) q = q.where(hasPermission([f.principal], 'read'));
+  if (f.tag !== undefined) {
+    const tag = f.tag;
+    const pattern = f.tagSubstring ? `%${tag.replace(/[\\%_]/g, '\\$&')}%` : undefined;
+    const match =
+      pattern !== undefined
+        ? f.tagIgnoreCase
+          ? sql<boolean>`bodies.text_value ilike ${pattern}`
+          : sql<boolean>`bodies.text_value like ${pattern}`
+        : f.tagIgnoreCase
+          ? sql<boolean>`lower(bodies.text_value) = lower(${tag})`
+          : sql<boolean>`bodies.text_value = ${tag}`;
+    q = q.where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('bodies')
+          .select('bodies.id')
+          .whereRef('bodies.annotation_id', '=', 'annotations.id')
+          .where(match)
+          .where(sql<boolean>`bodies.body -> 'purpose' @> '"tagging"'::jsonb`),
+      ),
+    );
+  }
+  if (f.term !== undefined) {
+    const term = f.term;
+    q = q.where((eb) =>
+      eb.exists(
+        eb
+          .selectFrom('bodies')
+          .select('bodies.id')
+          .whereRef('bodies.annotation_id', '=', 'annotations.id')
+          .where('bodies.body_type', '=', 'StructuredBody')
+          .where(
+            sql<boolean>`jsonb_path_exists(bodies.body, '$.value.** ? (@.id == $term)', jsonb_build_object('term', ${term}::text))`,
+          ),
+      ),
+    );
+  }
   if (f.motivation !== undefined) {
     q = q.where(sql<boolean>`${f.motivation} = any(annotations.motivation)`);
   }
@@ -519,6 +648,15 @@ function applyFilters(query: AnnotationQuery, f: SearchFilters): AnnotationQuery
             .select('targets.annotation_id')
             .where(sql<boolean>`targets.quote_search @@ ${tsquery}`),
         ),
+    );
+  }
+  if (f.title !== undefined && f.title.trim() !== '') {
+    const tsquery = sql`websearch_to_tsquery('english', ${f.title})`;
+    q = q.where('annotations.document_id', 'in', (eb) =>
+      eb
+        .selectFrom('documents')
+        .select('documents.id')
+        .where(sql<boolean>`documents.title_search @@ ${tsquery}`),
     );
   }
   return q;

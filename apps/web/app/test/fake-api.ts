@@ -1,4 +1,4 @@
-import { createApiClient, type ApiClient } from '@curanno/api-client';
+import { createApiClient, type ApiClient } from '@anncur/api-client';
 
 export interface Call {
   method: string;
@@ -6,7 +6,7 @@ export interface Call {
   body: unknown;
 }
 
-export type Route = (call: Call) => Response | undefined;
+export type Route = (call: Call) => Response | undefined | Promise<Response | undefined>;
 
 export interface FakeApi {
   client: ApiClient;
@@ -48,8 +48,29 @@ export function fakeApi(route: Route): FakeApi {
         body: text ? (JSON.parse(text) as unknown) : undefined,
       };
       calls.push(call);
-      return route(call) ?? problem(404, 'Not Found', `${call.method} ${call.url.pathname}`);
+      return (
+        (await route(call)) ?? problem(404, 'Not Found', `${call.method} ${call.url.pathname}`)
+      );
     },
   });
   return { client, calls };
+}
+
+/**
+ * Holds responses the way a slow server would: a route that awaits `wait()`
+ * answers only after `open()` once `close()` has been called. Use it to test
+ * what a component shows, and lets people do, while a request is in flight.
+ */
+export function gate() {
+  let held = Promise.resolve();
+  let release = () => {};
+  return {
+    wait: () => held,
+    close(): void {
+      held = new Promise((resolve) => (release = resolve));
+    },
+    open(): void {
+      release();
+    },
+  };
 }

@@ -40,7 +40,7 @@ function frameOn(url: string): Frame {
 
 async function highlightsIn(frame: Frame): Promise<string[]> {
   return frame.evaluate(() =>
-    [...(CSS.highlights.get('curanno-annotation') ?? [])].map((r) => (r as Range).toString()),
+    [...(CSS.highlights.get('anncur-annotation') ?? [])].map((r) => (r as Range).toString()),
   );
 }
 
@@ -83,13 +83,17 @@ test('one sidebar serves the page and both of its frames', async () => {
       ].sort(),
     )
     .toEqual([SAME_URL, CROSS_URL, PAGE_URL].sort());
-  await expect(sidebar.locator('.document')).toContainText('A page with frames');
-  await expect(sidebar.locator('.document .frames')).toContainText('2 framed documents');
+  await expect(sidebar.locator(`p[title="${PAGE_URL}"]`)).toContainText('A page with frames');
+  await expect(sidebar.locator(`p[title="${PAGE_URL}"]`)).toContainText('2 framed documents');
 
   // Annotations of every document, grouped under their document.
-  const cards = sidebar.locator('article.card');
+  const cards = sidebar.locator(
+    'article:is([aria-label^="Annotation by "], [aria-label^="Reply by "])',
+  );
   await expect(cards).toHaveCount(2);
-  await expect(sidebar.locator('.document-heading')).toHaveCount(2);
+  await expect(
+    sidebar.getByRole('region', { name: 'Annotations' }).getByRole('heading'),
+  ).toHaveCount(2);
   await expect(cards.filter({ hasText: SECRETS.body })).toHaveCount(1);
   await expect(cards.filter({ hasText: CROSS_BODY })).toHaveCount(1);
 
@@ -98,11 +102,11 @@ test('one sidebar serves the page and both of its frames', async () => {
   await expect.poll(() => highlightsIn(frameOn(CROSS_URL))).toEqual([CROSS_QUOTE]);
   expect(await highlightedTexts(page)).toEqual([]);
   expect(
-    await page.evaluate(() => document.querySelectorAll('[data-curanno-guest="sidebar"]').length),
+    await page.evaluate(() => document.querySelectorAll('[data-anncur-guest="sidebar"]').length),
   ).toBe(1);
   expect(
     await frameOn(SAME_URL).evaluate(
-      () => document.querySelectorAll('[data-curanno-guest="sidebar"]').length,
+      () => document.querySelectorAll('[data-anncur-guest="sidebar"]').length,
     ),
   ).toBe(0);
 
@@ -110,7 +114,7 @@ test('one sidebar serves the page and both of its frames', async () => {
   await cards.filter({ hasText: CROSS_BODY }).hover();
   await expect
     .poll(() =>
-      frameOn(CROSS_URL).evaluate(() => CSS.highlights.get('curanno-annotation-focus')?.size ?? 0),
+      frameOn(CROSS_URL).evaluate(() => CSS.highlights.get('anncur-annotation-focus')?.size ?? 0),
     )
     .toBe(1);
 
@@ -136,6 +140,8 @@ test('one sidebar serves the page and both of its frames', async () => {
   // The cross-origin frame is removed: its guest goes, and so do its annotations in the sidebar.
   await page.evaluate(() => document.getElementById('cross')?.remove());
   await expect(cards).toHaveCount(1);
-  await expect(sidebar.locator('.document .frames')).toContainText('1 framed document');
-  await expect(sidebar.locator('.document-heading')).toHaveCount(1);
+  await expect(sidebar.locator(`p[title="${PAGE_URL}"]`)).toContainText('1 framed document');
+  await expect(
+    sidebar.getByRole('region', { name: 'Annotations' }).getByRole('heading'),
+  ).toHaveCount(1);
 });

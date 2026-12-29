@@ -2,7 +2,7 @@
  * Suggestion batches through the API (ADR 0037): who may see and decide on
  * them, links between items, and reruns.
  */
-import { caseFamilyProfile, individualProfile, type JsonValue } from '@curanno/model';
+import { caseFamilyProfile, individualProfile, type JsonValue } from '@anncur/model';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   alice,
@@ -75,7 +75,7 @@ describe.skipIf(!databaseUrl)('suggestion batches', () => {
       payload: {
         group,
         document: { uri: PAGE, title: 'A case report', links: [] },
-        engine: { name: 'curanno-extract', version: '0.3.0', nickname: 'qwen / prompt 3' },
+        engine: { name: 'anncur-extract', version: '0.3.0', nickname: 'qwen / prompt 3' },
         items,
         ...extra,
       },
@@ -120,6 +120,17 @@ describe.skipIf(!databaseUrl)('suggestion batches', () => {
       (await list(carol)).json<{ items: { id: string }[] }>().items.map((b) => b.id),
     ).toContain(batch.id);
     expect((await list(bob)).json()).toEqual({ total: 0, items: [] });
+  });
+
+  it('lists a batch whose document has lost its URIs', async () => {
+    const batch = await batchOf(alice, [individual('_:i1', 'II-1')], {
+      document: { uri: 'https://journal.example/raced', links: [] },
+    });
+    await ctx.db.deleteFrom('document_uris').where('document_id', '=', batch.document).execute();
+    const list = await ctx.as(alice, { method: 'GET', url: '/x/suggestion-batches' });
+    expect(list.statusCode, list.body).toBe(200);
+    const listed = list.json<{ items: Batch[] }>().items.find((b) => b.id === batch.id);
+    expect(listed).toMatchObject({ documentUri: '' });
   });
 
   it('refuses items that link wrongly or fail their profile', async () => {
@@ -268,6 +279,43 @@ describe.skipIf(!databaseUrl)('suggestion batches', () => {
     const third = await batchOf(alice, [individual('_:i3', 'II-3')], key);
     expect((await get(second.id)).statusCode).toBe(404);
     expect((await get(third.id)).statusCode).toBe(200);
+  });
+
+  it('refuses to replace a batch it is told to keep, on the document its own URI names', async () => {
+    const doi = { uri: 'https://doi.org/10.1000/a%5Bb%5D', relation: 'doi' };
+    const article = 'https://journal.example/kept';
+    const supplement = 'https://journal.example/kept/supplement';
+    const run = (uri: string, links: unknown[], extra = {}) => ({
+      key: 'kept',
+      document: { uri, links },
+      ...extra,
+    });
+    const items = [individual('_:i1', 'II-1')];
+    const other = await batchOf(alice, items, run(supplement, []));
+    const first = await batchOf(alice, items, run(article, [doi]));
+
+    const copy = 'https://pmc.example/kept';
+    const refused = await post(alice, items, run(copy, [doi], { keep: [first.id] }));
+    expect(refused.statusCode, refused.body).toBe(409);
+    const found = async (uri: string) =>
+      (
+        await ctx.as(alice, {
+          method: 'GET',
+          url: `/x/suggestion-batches?pending=true&uri=${encodeURIComponent(uri)}`,
+        })
+      ).json<{ items: Batch[] }>().items;
+    // Nothing was stored, the copy's own address included.
+    expect(await found(copy)).toEqual([]);
+    // The form the suggester asks by, for a DOI that is no valid URI as it stands.
+    expect(await found(`doi:${doi.uri}`)).toMatchObject([{ id: first.id }]);
+
+    // The supplement shares the DOI, but its own address leads to another document.
+    const again = await batchOf(alice, items, run(supplement, [doi], { keep: [first.id] }));
+    expect(again.document).toBe(other.document);
+
+    await decide(alice, first.id, 'reject', ['_:i1']);
+    const second = await batchOf(alice, items, run(copy, [doi], { keep: [first.id] }));
+    expect(second.document).toBe(first.document);
   });
 
   it('lets a member delete a batch', async () => {

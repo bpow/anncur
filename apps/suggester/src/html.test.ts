@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { articleFromHtml } from './html.ts';
+import { articleFromHtml, decodeHtml } from './html.ts';
 
 const page = (head: string) =>
   `<!doctype html><html><head><title>A case</title>${head}</head><body><p>Patient 1 presented with syncope.</p></body></html>`;
@@ -21,5 +21,44 @@ describe('articleFromHtml', () => {
     expect(articleFromHtml(page(''), 'https://journal.example/article/123').id).toBe(
       'https://journal.example/article/123',
     );
+  });
+});
+
+describe('decodeHtml', () => {
+  const latin = (html: string) => Uint8Array.from(html, (c) => c.charCodeAt(0));
+
+  it('reads the encoding the page declares, else UTF-8', () => {
+    const declared = (meta: string) => decodeHtml(latin(`${meta}<p>proband\x92s M\xfcller`));
+    expect(declared('<meta charset="windows-1252">')).toContain('proband’s Müller');
+    expect(
+      declared('<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1">'),
+    ).toContain('proband’s Müller');
+    expect(declared('<meta charset=windows-1252/>')).toContain('proband’s Müller');
+    expect(decodeHtml(new TextEncoder().encode('<p>Müller'))).toBe('<p>Müller');
+  });
+
+  it.each([
+    '<!-- <meta charset="windows-1252"> -->',
+    '<meta name="description" content="Pages with charset=windows-1252 > others">',
+    '<meta name="x" data-charset="windows-1252">',
+    `<html data-template='<meta charset=windows-1252>'>`,
+    `<html data-start="<!--"><body title=don't>`,
+  ])('passes over what only looks like a declaration: %s', (before) => {
+    const text = `${before}<META CHARSET=utf-8><p>Müller`;
+    expect(decodeHtml(new TextEncoder().encode(text))).toBe(text);
+  });
+
+  it('puts a byte order mark before what the page declares', () => {
+    const text = '<meta charset="windows-1252"><p>Müller';
+    expect(decodeHtml(new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(text)]))).toBe(
+      text,
+    );
+    expect(decodeHtml(new Uint8Array(Buffer.from(`\ufeff${text}`, 'utf16le')))).toBe(text);
+  });
+
+  it('refuses a page it would corrupt', () => {
+    expect(() => decodeHtml(latin('<p>M\xfcller'))).toThrow(/declares no encoding/);
+    expect(() => decodeHtml(latin('<meta charset="utf-8"><p>M\xfcller'))).toThrow(/utf-8/);
+    expect(() => decodeHtml(latin('<meta charset="nonsense"><p>x'))).toThrow(/nonsense/);
   });
 });

@@ -2,7 +2,7 @@
  * The extension in Chromium against the guest's fake sidebar: pages with
  * strict CSPs, a cross-origin frame, navigation in a tab where the guest
  * is on, the PDF redirect, both badge counts, the sidebar's sign-in bridge
- * and the options page. The
+ * the options page and switching servers. The
  * toolbar button is pressed by dispatching its click event in the worker.
  */
 import { readFile } from 'node:fs/promises';
@@ -11,12 +11,12 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { chromium, type BrowserContext, type Frame, type Page, type Worker } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { EXTENSION_BRIDGE, type BridgeMessage, type GuestMessage } from '@curanno/model';
+import { EXTENSION_BRIDGE, type BridgeMessage, type GuestMessage } from '@anncur/model';
 import type { FakeSidebar } from '../../../../packages/guest/src/rpc/fake-sidebar.ts';
 import { buildGuest } from '../../../../packages/guest/scripts/bundle.ts';
 import { serve, type StaticServer } from '../../../../packages/guest/scripts/serve.ts';
 import { buildExtension } from '../../scripts/build.ts';
-import type { Settings } from '../../src/settings.ts';
+import type { Settings, StoredSettings } from '../../src/settings.ts';
 
 declare global {
   interface Window {
@@ -89,7 +89,8 @@ let context: BrowserContext;
 let worker: Worker;
 let extensionId: string;
 
-async function configure(settings: Partial<Settings>): Promise<void> {
+// Flat settings are the form from before servers, which the extension still reads.
+async function configure(settings: Partial<Settings> | Partial<StoredSettings>): Promise<void> {
   await worker.evaluate(async (s) => {
     await chrome.storage.sync.clear();
     await chrome.storage.sync.set(s);
@@ -211,7 +212,7 @@ describe('the toolbar button', () => {
     await press(url);
     const frame = await sidebarFrame(p);
     await expect.poll(() => reported(frame)).toContain(url);
-    expect(await worker.evaluate(() => chrome.action.getTitle({}))).toBe('CurAnno: off');
+    expect(await worker.evaluate(() => chrome.action.getTitle({}))).toBe('AnnCur: off');
 
     await press(url);
     await expect.poll(() => p.frames().some((f) => f.url().startsWith(sidebar.origin))).toBe(false);
@@ -395,19 +396,83 @@ describe('the options page', () => {
   it('refuses unusable values and saves good ones', async () => {
     await configure({});
     const p = await open(`chrome-extension://${extensionId}/options.html`);
-    await expect.poll(() => p.inputValue('#sidebarUrl')).toBe('http://localhost:3001/sidebar/');
-    await p.fill('#sidebarUrl', 'javascript:alert(1)');
+    await expect
+      .poll(() => p.inputValue('#siteUrl-0'))
+      .toBe('https://anncur.apps.cloudapps.unc.edu');
+    await p.fill('#siteUrl-0', 'javascript:alert(1)');
     await p.click('button[type=submit]');
-    await expect.poll(() => p.textContent('#sidebarUrl-error')).toMatch(/http/);
-    expect(await worker.evaluate(() => chrome.storage.sync.get('sidebarUrl'))).toEqual({});
+    await expect.poll(() => p.textContent('#siteUrl-0-error')).toMatch(/http/);
+    expect(await worker.evaluate(() => chrome.storage.sync.get('servers'))).toEqual({});
 
-    await p.fill('#sidebarUrl', 'https://curanno.example/sidebar/');
+    await p.fill('#siteUrl-0', 'http://localhost:3001');
+    await p.click('#add');
+    await p.fill('#name-1', 'Production');
+    await p.fill('#siteUrl-1', 'https://anncur.example');
+    await p.check('#active-1');
     await p.check('#publicCounts');
     await p.click('button[type=submit]');
     await expect.poll(() => p.textContent('#status')).toMatch(/Saved/);
     expect(await worker.evaluate(() => chrome.storage.sync.get(null))).toMatchObject({
-      sidebarUrl: 'https://curanno.example/sidebar/',
+      servers: [
+        { name: 'AnnCur', siteUrl: 'http://localhost:3001', sidebarUrl: '' },
+        { name: 'Production', siteUrl: 'https://anncur.example', sidebarUrl: '' },
+      ],
+      activeServer: 'Production',
       publicCounts: true,
+    });
+    await p.close();
+  });
+});
+
+describe('finding the viewer', () => {
+  it('asks the server on save and sends PDFs there', async () => {
+    const deployment = await site(() => ({
+      '/sidebar/config.json': {
+        body: JSON.stringify({ pdfViewerOrigin: viewer.origin }),
+        type: 'application/json',
+      },
+    }));
+    await configure({});
+    const p = await open(`chrome-extension://${extensionId}/options.html`);
+    await p.fill('#siteUrl-0', deployment.origin);
+    await p.click('button[type=submit]');
+    await expect.poll(() => p.textContent('#status')).toMatch(/Saved/);
+    expect(await p.textContent('[data-viewer]')).toContain(`${viewer.origin}/pdf/`);
+    expect(await worker.evaluate(() => chrome.storage.sync.get('servers'))).toMatchObject({
+      servers: [{ pdfViewerUrl: '', foundViewerUrl: `${viewer.origin}/pdf/` }],
+    });
+    await p.close();
+    await deployment.close();
+  });
+});
+
+describe('switching servers', () => {
+  it('turns the guest off and names the new server', async () => {
+    const blank = { siteUrl: sidebar.origin, apiUrl: '', pdfViewerUrl: '', foundViewerUrl: '' };
+    const other = `${sidebar.origin}/nested-sidebar.html`;
+    await configure({
+      servers: [
+        { ...blank, name: 'One', sidebarUrl: `${sidebar.origin}/sidebar.html` },
+        { ...blank, name: 'Two', sidebarUrl: other },
+      ],
+      activeServer: 'One',
+    });
+    const url = `${pages.origin}/second.html`;
+    const p = await open(url);
+    await press(url);
+    await sidebarFrame(p);
+    const id = await tabId(url);
+    await worker.evaluate(() => {
+      const clicked = chrome.contextMenus.onClicked as unknown as {
+        dispatch(info: Partial<chrome.contextMenus.OnClickData>): void;
+      };
+      clicked.dispatch({ menuItemId: 'server:Two' });
+    });
+    await expect
+      .poll(() => worker.evaluate((i) => chrome.action.getTitle({ tabId: i }), id))
+      .toBe('AnnCur: off (Two)');
+    expect(await worker.evaluate(() => chrome.storage.sync.get('activeServer'))).toEqual({
+      activeServer: 'Two',
     });
     await p.close();
   });

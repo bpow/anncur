@@ -1,8 +1,9 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import App from './App.vue';
 import { setUserManagerFactory, useAuthStore } from './auth/store';
+import { partFailed, watchForFailedParts } from './failed-parts';
 import { installFakeApi, json, type FakeApi } from './test/fake-api';
 import { fakeUser, stubUserManager } from './test/stub-user-manager';
 
@@ -14,6 +15,18 @@ function eventStream(): Response {
 }
 
 describe('App', () => {
+  // The panels load when first shown: loaded ahead, none is still loading when a test ends.
+  beforeAll(() =>
+    Promise.all([
+      import('./components/SuggestPanel.vue'),
+      import('./components/BatchReview.vue'),
+      import('./components/IndividualsPanel.vue'),
+      import('./components/FakeGuestPanel.vue'),
+      import('./components/AnnotationEditor.vue'),
+      import('./components/SharingPanel.vue'),
+    ]),
+  );
+
   let api: FakeApi;
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -30,8 +43,8 @@ describe('App', () => {
     await useAuthStore().init();
     const wrapper = mount(App);
     await flushPromises();
-    expect(wrapper.find('h1').text()).toBe('CurAnno');
-    expect(wrapper.find('.user-menu button').text()).toBe('Log in');
+    expect(wrapper.find('h1').text()).toBe('AnnCur');
+    expect(wrapper.findAll('header button').some((b) => b.text() === 'Log in')).toBe(true);
     expect(wrapper.text()).toContain('Log in to annotate');
     expect(wrapper.text()).toContain('No annotations on this document yet');
   });
@@ -53,5 +66,20 @@ describe('App', () => {
     expect(of('/x/search')).toHaveLength(2);
     expect(of('/x/events')).toHaveLength(2);
     expect(of('/x/events')[1]?.signal.aborted).toBe(false);
+  });
+
+  it('offers a reload when part of the sidebar fails to load', async () => {
+    await useAuthStore().init();
+    const wrapper = mount(App);
+    await flushPromises();
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false);
+
+    watchForFailedParts();
+    window.dispatchEvent(new Event('vite:preloadError'));
+    await flushPromises();
+    const alert = wrapper.get('[role="alert"]');
+    expect(alert.text()).toContain('Part of the sidebar could not be loaded');
+    expect(alert.findAll('button').map((b) => b.text())).toEqual(['Reload']);
+    partFailed.value = false;
   });
 });

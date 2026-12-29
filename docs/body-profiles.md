@@ -9,7 +9,7 @@ The W3C model allows a body to be any resource. For data our tools produce and c
 ```json
 {
   "type": "StructuredBody",
-  "profile": "https://curanno.example/profiles/evidence-excerpt/1",
+  "profile": "https://anncur.example/profiles/evidence-excerpt/1",
   "purpose": "classifying",
   "value": { "kind": "case", "identifiers": ["PMID:12345"] }
 }
@@ -67,7 +67,7 @@ The sidebar runs the same registry client-side, with the schemas it fetched from
 `case-individual/1` follows the Case-Individuals template of ClinGen's [Hypothes.is annotation overview](https://www.clinicalgenome.org/site/assets/files/5693/hypothesis_annotation_overview_v1_final.pdf). Each field's `title` is the template's CamelCase label (`CasePresentingHPOs`, `GenotypingMethod`, …), and the JSON keys are their lower-camel-case forms. It departs from the template in these ways:
 
 - A field with no data is omitted, not filled with `n/a`. Empty strings are rejected.
-- `MultipleGeneVariants` becomes `variants`, a list with at least one item. Each item has `GeneName`, `Variant` (required), `ClinVarID`, `CAID`, `gnomAD` and `VariantEvidence`. The template asks for a ClinVarID or a CAID; the schema accepts either, both or neither.
+- `MultipleGeneVariants` becomes `variants`, a list with at least one item. Each item has `GeneName`, `Variant` (required), `ClinVarID`, `CAID`, `gnomAD`, `IDSource` and `VariantEvidence`. `IDSource` is not in the template: it says whether the IDs were `stated` in the article or `looked up`, or that the variant is `unresolvable` (ADR 0039). The template asks for a ClinVarID or a CAID; the schema accepts either, both or neither.
 - `CasePresentingHPOs` and `CaseNOTHPOs` are lists of `{id?, label}` items with HPO lookup ([ontologies.md](ontologies.md)), limited to Phenotypic abnormality (`HP:0000118`). A picked term keeps its `HP:nnnnnnn` ID and its label. Text that matches no term keeps only the label, so the lists also hold what the template's `CaseHPOFreeText` and `CaseNOTHPOFreeText` fields held, and those fields are gone.
 - ClinVarIDs must be numeric and CAIDs must match `CA` followed by digits.
 
@@ -84,7 +84,7 @@ Facts about a case individual are annotated where the article states them ([ADR 
 
 | Profile | Fields | Fills in `case-individual/1` |
 | --- | --- | --- |
-| `case-variant/1` | `variant` (required), `geneName`, `clinVarId`, `caid`, `gnomad`, `variantEvidence` | one item of `variants` |
+| `case-variant/1` | `variant` (required), `geneName`, `clinVarId`, `caid`, `gnomad`, `idSource`, `variantEvidence` | one item of `variants` |
 | `case-phenotypes/1` | `casePresentingHpos`, `caseNotHpos`, `course` (onset and progression) | the two lists; `course` has no field there |
 | `case-family/1` | `familyInfo` (required) | `familyInfo` |
 | `case-testing/1` | `casePreviousTesting`, `genotypingMethod` | the same |
@@ -94,7 +94,7 @@ A fact must state something beyond whom it is about (`minProperties: 2`). A pass
 
 ## 7. Adding a profile
 
-1. Write the JSON Schema. Keep `additionalProperties: false` so that typos in field names are caught. The sidebar builds its form from the top-level `properties`. It handles strings, numbers, booleans, enums, lists of strings and lists of flat objects. A property's `title` labels the field, and an object list's `items.title` names its items. An array with the `ontology` keyword (`{"name": "hp", "root": "HP:0000118"}`) and `{id?, label}` items becomes a term picker that searches that ontology ([ontologies.md](ontologies.md)). A string, or an array of strings, with the `annotation` keyword (`{"profile": "<IRI>", "label": "case"}`) holds the IRIs of annotations with that profile. The editor offers the document's annotations of that profile, named by the field of theirs that `label` names, and readers show that label in place of the IRI. A schema with `derived: true` at its root is computed, not written, and editors do not offer it. These keywords only annotate: validation ignores them, and the server and the sidebar register them so that strict Ajv accepts them.
+1. Write the JSON Schema. Keep `additionalProperties: false` so that typos in field names are caught. The sidebar builds its form from the top-level `properties`. It handles strings, numbers, booleans, enums, lists of strings and lists of flat objects. A property's `title` labels the field, and an object list's `items.title` names its items. An array with the `ontology` keyword (`{"name": "hp", "root": "HP:0000118"}`) and `{id?, label}` items becomes a term picker that searches that ontology ([ontologies.md](ontologies.md)). A string, or an array of strings, with the `annotation` keyword (`{"profile": "<IRI>", "label": "case"}`) holds the IRIs of annotations with that profile. The editor offers the document's annotations of that profile, named by the field of theirs that `label` names, and readers show that label in place of the IRI. A string with the `lookup` keyword (`{"resolver": "variant", "context": {"gene": "geneName"}, "fill": {"caid": "caid", …}, "ids": ["caid", "clinVarId"], "source": "idSource"}`) holds something an authority gives IDs to, and the editor offers to look it up with `GET /x/resolve/{resolver}`. `context` names the sibling fields that give the resolver its context, `fill` the sibling fields each of a candidate's values fills, `ids` those that identify it (every `fill` field by default), and `source` the field that records `looked up` or `unresolvable` (ADR 0039). A schema with `derived: true` at its root is computed, not written, and editors do not offer it. These keywords only annotate: validation ignores them, and the server and the sidebar register them so that strict Ajv accepts them.
 2. For a built-in profile, add it to `builtinProfiles` with a test; for a deployment-specific one, `PUT` it as an administrator.
 3. Document the fields where users will see them: the sidebar's editor for the profile.
 4. Never change a published schema incompatibly. Register `.../name/2` and migrate bodies if needed.

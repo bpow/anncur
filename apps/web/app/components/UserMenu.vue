@@ -8,27 +8,19 @@ const route = useRoute();
 </script>
 
 <template>
-  <div class="user-menu">
+  <div class="flex items-center gap-2.5">
     <template v-if="auth.status.value === 'authenticated'">
       <NuxtLink to="/me">{{ auth.displayName.value }}</NuxtLink>
-      <span v-if="auth.isAdmin.value" class="badge">admin</span>
-      <button type="button" @click="auth.logout()">Sign out</button>
+      <span v-if="auth.isAdmin.value" class="badge badge-sm">admin</span>
+      <button type="button" class="btn" @click="auth.logout()">Sign out</button>
     </template>
     <button
       v-else-if="auth.status.value === 'anonymous'"
       type="button"
-      class="primary"
+      class="btn btn-primary"
       @click="auth.login(route.fullPath)"
     >
       Sign in
     </button>
   </div>
 </template>
-
-<style scoped>
-.user-menu {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-}
-</style>

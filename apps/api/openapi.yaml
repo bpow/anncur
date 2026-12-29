@@ -1,9 +1,9 @@
 openapi: 3.1.0
 info:
-  title: CurAnno API
-  version: 0.1.0
+  title: AnnCur API
+  version: 0.2.0
   description: |
-    The API of CurAnno.
+    The API of AnnCur.
 
     Paths without a prefix implement the [W3C Web Annotation Protocol](https://www.w3.org/TR/annotation-protocol/):
     one annotation container at `/annotations/` with paging and `Prefer` handling, and annotation
@@ -27,6 +27,12 @@ tags:
     description: Search over annotations, filtered by the caller's read permission
   - name: acl
     description: Per-annotation access control (ADR 0006)
+  - name: evaluations
+    description: Readers' agree or disagree verdicts on an annotation (ADR 0050)
+  - name: bulk
+    description: >-
+      Deleting, restoring, sharing, tagging, transferring and exporting many annotations at once
+      (ADR 0042, ADR 0043)
   - name: profiles
     description: Body profile registry
   - name: documents
@@ -43,6 +49,8 @@ tags:
     description: Ontologies loaded for term lookup, such as HPO (docs/ontologies.md)
   - name: tokens
     description: Access tokens the API issues, for engines and scripts (ADR 0038)
+  - name: resolve
+    description: IDs for something an article names, such as a variant's in the ClinGen Allele Registry (ADR 0039, docs/variant-ids-plan.md)
   - name: suggestions
     description: Suggested annotations waiting for review, in batches that belong to a group (ADR 0037)
 security:
@@ -282,85 +290,32 @@ paths:
       summary: Search annotations
       description: >-
         Searches annotations by document, text, body and anchoring properties. Results contain
-        only annotations the caller may read.
+        only annotations the caller may read. `evaluations` summarizes the evaluations of those
+        that have any (ADR 0050).
       security:
         - {}
         - bearerAuth: []
       parameters:
-        - name: uri
-          in: query
-          description: >-
-            Any URI of a document. Matches annotations on the document that URI identifies,
-            including through its equivalent URIs (docs/document-identity.md).
-          schema:
-            type: string
-            format: uri
-        - name: document
-          in: query
-          schema:
-            type: string
-            format: uuid
-        - name: text
-          in: query
-          description: Full-text query over textual bodies and quoted text.
-          schema:
-            type: string
-        - name: motivation
-          in: query
-          schema:
-            $ref: '#/components/schemas/Motivation'
-        - name: purpose
-          in: query
-          description: Body purpose.
-          schema:
-            $ref: '#/components/schemas/Motivation'
-        - name: profile
-          in: query
-          description: Profile IRI of a `StructuredBody`.
-          schema:
-            type: string
-            format: uri
-        - name: creator
-          in: query
-          description: User identifier.
-          schema:
-            type: string
-            format: uuid
-        - name: state
-          in: query
-          description: Anchoring state of at least one target.
-          schema:
-            $ref: '#/components/schemas/AnchoringState'
-        - name: parent
-          in: query
-          description: Replies to this annotation.
-          schema:
-            type: string
-            format: uuid
-        - name: since
-          in: query
-          description: Modified at or after this time.
-          schema:
-            type: string
-            format: date-time
-        - name: until
-          in: query
-          description: Modified before this time.
-          schema:
-            type: string
-            format: date-time
-        - name: sort
-          in: query
-          schema:
-            type: string
-            enum: [created, modified]
-            default: created
-        - name: order
-          in: query
-          schema:
-            type: string
-            enum: [asc, desc]
-            default: desc
+        - $ref: '#/components/parameters/searchUri'
+        - $ref: '#/components/parameters/searchDocument'
+        - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/searchTitle'
+        - $ref: '#/components/parameters/searchMotivation'
+        - $ref: '#/components/parameters/searchPurpose'
+        - $ref: '#/components/parameters/searchProfile'
+        - $ref: '#/components/parameters/searchCreator'
+        - $ref: '#/components/parameters/searchState'
+        - $ref: '#/components/parameters/searchParent'
+        - $ref: '#/components/parameters/searchTag'
+        - $ref: '#/components/parameters/searchTagIgnoreCase'
+        - $ref: '#/components/parameters/searchTagSubstring'
+        - $ref: '#/components/parameters/searchTerm'
+        - $ref: '#/components/parameters/searchPrincipal'
+        - $ref: '#/components/parameters/searchDeleted'
+        - $ref: '#/components/parameters/searchSince'
+        - $ref: '#/components/parameters/searchUntil'
+        - $ref: '#/components/parameters/searchSort'
+        - $ref: '#/components/parameters/searchOrder'
         - $ref: '#/components/parameters/limit'
         - $ref: '#/components/parameters/offset'
       responses:
@@ -374,6 +329,56 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /x/search/documents:
+    get:
+      operationId: searchDocuments
+      tags: [search]
+      summary: Search annotations, grouped by document
+      description: >-
+        Takes the filters of `GET /x/search` and returns the documents that have matching
+        annotations, each with how many, ordered by their latest matching annotation (ADR 0045).
+        Annotations without a document form one item without `document`.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/searchUri'
+        - $ref: '#/components/parameters/searchDocument'
+        - $ref: '#/components/parameters/searchText'
+        - $ref: '#/components/parameters/searchTitle'
+        - $ref: '#/components/parameters/searchMotivation'
+        - $ref: '#/components/parameters/searchPurpose'
+        - $ref: '#/components/parameters/searchProfile'
+        - $ref: '#/components/parameters/searchCreator'
+        - $ref: '#/components/parameters/searchState'
+        - $ref: '#/components/parameters/searchParent'
+        - $ref: '#/components/parameters/searchTag'
+        - $ref: '#/components/parameters/searchTagIgnoreCase'
+        - $ref: '#/components/parameters/searchTagSubstring'
+        - $ref: '#/components/parameters/searchTerm'
+        - $ref: '#/components/parameters/searchPrincipal'
+        - $ref: '#/components/parameters/searchDeleted'
+        - $ref: '#/components/parameters/searchSince'
+        - $ref: '#/components/parameters/searchUntil'
+        - $ref: '#/components/parameters/searchSort'
+        - $ref: '#/components/parameters/searchOrder'
+        - $ref: '#/components/parameters/limit'
+        - $ref: '#/components/parameters/offset'
+      responses:
+        '200':
+          description: Documents with matching annotations
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DocumentSearchResults'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
 
   /x/annotations/{id}/restore:
     parameters:
@@ -518,6 +523,297 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /x/annotations/{id}/evaluations:
+    parameters:
+      - $ref: '#/components/parameters/annotationId'
+    get:
+      operationId: listEvaluations
+      tags: [evaluations]
+      summary: List the evaluations of an annotation
+      description: >-
+        Every evaluation of the annotation, with who made it, and their counts. Whoever may read
+        the annotation may read these (ADR 0050).
+      security:
+        - {}
+        - bearerAuth: []
+      responses:
+        '200':
+          description: The evaluations, latest change first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /x/annotations/{id}/evaluations/mine:
+    parameters:
+      - $ref: '#/components/parameters/annotationId'
+    put:
+      operationId: putEvaluation
+      tags: [evaluations]
+      summary: Evaluate an annotation, or change your evaluation
+      description: >-
+        Makes the caller's evaluation of the annotation, or replaces it: the earlier verdict and
+        comment are not kept. It records the annotation's current version, so replacing a stale
+        evaluation renews it. With `annotationModified`, the annotation must still be as the
+        caller saw it, or the request fails with 409 and changes nothing. Requires the `read`
+        permission. The annotation's creator cannot evaluate it (403). The annotation itself,
+        its `ETag` included, does not change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationInput'
+      responses:
+        '200':
+          description: The caller's evaluation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Evaluation'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+    delete:
+      operationId: deleteEvaluation
+      tags: [evaluations]
+      summary: Withdraw your evaluation
+      description: >-
+        Removes the caller's evaluation of the annotation. Requires the `read` permission.
+        Withdrawing when there is none is a no-op.
+      responses:
+        '204':
+          description: Withdrawn
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /x/annotations/bulk-create:
+    post:
+      operationId: bulkCreateAnnotations
+      tags: [bulk]
+      summary: Create many annotations
+      description: >-
+        Creates up to 100 annotations in one transaction, all or none, each as `createAnnotation`
+        would. A problem in any of them refuses the batch, with error paths starting at
+        `/annotations/{index}`. Share the new annotations with `bulkUpdateAcl` (ADR 0044).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkCreateRequest'
+      responses:
+        '201':
+          description: The new annotations' ids, in the order they were sent
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ids]
+                properties:
+                  ids:
+                    type: array
+                    items:
+                      type: string
+                      format: uuid
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          $ref: '#/components/responses/ContentTooLarge'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /x/annotations/bulk-delete:
+    post:
+      operationId: bulkDeleteAnnotations
+      tags: [bulk]
+      summary: Delete many annotations
+      description: >-
+        Soft-deletes each listed annotation the caller may delete. The others are skipped:
+        `not-found` if the caller cannot read it, `forbidden` if they cannot delete it, `deleted`
+        if it already is. Replies are not deleted with their parent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkIds'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /x/annotations/bulk-restore:
+    post:
+      operationId: bulkRestoreAnnotations
+      tags: [bulk]
+      summary: Restore deleted annotations
+      description: >-
+        Undoes the deletion of each listed annotation the caller may delete. The others are
+        skipped: `not-found` if the caller cannot read it, `forbidden` if they cannot delete it,
+        `not-deleted` if it is not deleted. A restored annotation is reported on the event stream
+        as `annotation.updated`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkIds'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /x/annotations/bulk-acl:
+    post:
+      operationId: bulkUpdateAcl
+      tags: [bulk]
+      summary: Change the permissions of many annotations
+      description: >-
+        On each listed annotation the caller may share, removes the `revoke` rows, then adds the
+        `grant` rows. Moving annotations from one group to another is a revoke of the first group
+        and a grant to the second. The creator's own permissions are never revoked, and `public`
+        and `authenticated` may only be granted `read`. Annotations are skipped as for
+        `bulkDeleteAnnotations`, `forbidden` meaning the caller cannot share it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkAclRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /x/annotations/bulk-replace-term:
+    post:
+      operationId: bulkReplaceTerm
+      tags: [bulk]
+      summary: Replace an ontology term in many annotations
+      description: >-
+        In the structured bodies of each listed annotation the caller may update, replaces every
+        term object (`{id, label}`) whose id is `from` with `to`. Without `to.label`, the loaded
+        ontology's label is used. `from` and `to.id` must share a CURIE prefix. Annotations that
+        don't name `from` are skipped as `unchanged`; others are skipped as for
+        `bulkDeleteAnnotations`, `forbidden` meaning the caller cannot update it (ADR 0043).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTermRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableContent'
+  /x/annotations/bulk-tags:
+    post:
+      operationId: bulkUpdateTags
+      tags: [bulk]
+      summary: Add and remove tags on many annotations
+      description: >-
+        On each listed annotation the caller may update, removes the `remove` tags and adds the
+        `add` tags it lacks. A tag is a `TextualBody` with purpose `tagging`. Annotations left as
+        they were are skipped as `unchanged` (ADR 0043).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTagsRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /x/annotations/bulk-transfer:
+    post:
+      operationId: bulkTransferAnnotations
+      tags: [bulk]
+      summary: Transfer annotations to another user
+      description: >-
+        Administrators only. Makes the active user `to` the creator of each listed annotation,
+        deleted ones included, whatever its ACL: they gain the creator's four permissions and the
+        previous creator loses all of theirs. Annotations `to` already created are skipped as
+        `unchanged`, and ids that name no annotation as `not-found` (ADR 0043).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkTransferRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/BulkResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /x/annotations/export:
+    post:
+      operationId: exportAnnotations
+      tags: [bulk]
+      summary: Export annotations
+      description: >-
+        Returns the listed annotations the caller may read, deleted ones left out, as a W3C
+        `AnnotationCollection` (`jsonld`) or as a table with one row per structured body (`tsv`,
+        ADR 0043). Nothing changes; it is a POST so that 500 ids fit.
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExportRequest'
+      responses:
+        '200':
+          description: The export, offered as a download
+          content:
+            application/ld+json:
+              schema:
+                $ref: '#/components/schemas/ExportCollection'
+            text/tab-separated-values:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /x/profiles:
     get:
       operationId: listProfiles
@@ -688,6 +984,73 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /x/resolve/{resolver}:
+    get:
+      operationId: resolve
+      tags: [resolve]
+      summary: Look up the IDs of something an article names
+      description: |
+        Reads a mention as an article gives it and asks the resolver's outside services for it.
+        Answers with every candidate and what the lookup had to assume or found wrong, and never
+        chooses for the caller. A result with no candidates and a warning is a successful lookup.
+        Each warning's `code` is part of this contract; its `message` is for people.
+
+        The `variant` resolver reads HGVS, a ClinVar-style name, or a cDNA or protein change on its
+        own, and asks the ClinGen Allele Registry, and VariantValidator when the registry does not
+        know the reference sequence. Its context is `gene`. Its candidates fill `caid`,
+        `clinVarId` (only when ClinVar has a single variation) and `gnomad`. Its warning codes
+        are `not-understood`, `gene-needed`, `gene-unknown`, `transcript-assumed`,
+        `version-assumed`, `version-needed`, `mapped`, `numbering-differs`, `not-mapped`,
+        `reference-mismatch`, `protein-only`, `several-candidates`, `not-registered`, `no-clinvar`,
+        `several-clinvar`, `gene-differs` and `protein-differs`. Results are cached for a day.
+      parameters:
+        - name: resolver
+          in: path
+          required: true
+          description: The resolver, for example `variant`.
+          schema:
+            type: string
+            pattern: '^[a-z][a-z0-9-]{0,49}$'
+        - name: q
+          in: query
+          required: true
+          description: The mention, for example the variant `NM_000257.4:c.1208G>A` or `p.R403Q`.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+        - name: gene
+          in: query
+          description: >-
+            Context for `variant`: the HGNC symbol of the gene of interest. A cDNA or protein change
+            on its own is looked up on its MANE Select transcript, and candidates in other genes
+            are flagged.
+          schema:
+            type: string
+            pattern: '^[A-Za-z0-9-]{1,50}$'
+      responses:
+        '200':
+          description: The candidates, with warnings and the requests made
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Resolution'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: There is no such resolver, or it is turned off on this server (`VARIANT_LOOKUP=off`)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '502':
+          description: An outside service is unavailable, is throttling requests, or gave an answer that cannot be read
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /x/documents:
     post:
       operationId: registerDocument
@@ -784,8 +1147,12 @@ paths:
       description: |
         A server-sent events stream of changes to annotations the subscriber may read,
         optionally limited to one document. Event names are `annotation.created`,
-        `annotation.updated` and `annotation.deleted`; the `data` field is a JSON object
-        `{ "id": "<uuid>", "annotation": <Annotation> }`, with `annotation` omitted for deletions.
+        `annotation.updated`, `annotation.deleted` and `annotation.evaluated`; the `data` field
+        is a JSON object `{ "id": "<uuid>", "annotation": <Annotation> }`, with `annotation`
+        omitted for deletions. `annotation.evaluated` reports an evaluation made, changed or
+        withdrawn (ADR 0050): the annotation is unchanged. With `annotation.evaluated` and
+        `annotation.updated`, `data` also has `evaluations`, an `EvaluationSummary` as the
+        subscriber would read it, with zero counts when nobody has evaluated the annotation.
         Each event carries an `id` field; send it back as `Last-Event-ID` to resume after a
         disconnection: every event since then that the subscriber may read is replayed, in
         order, before any new one. The server writes a `: keepalive` comment every 30 seconds.
@@ -1312,7 +1679,8 @@ paths:
         Members of the group only. The document is found or created from `document` as by
         `POST /x/documents`, without merging documents. Items may link to each other by local
         id in their link fields (ADR 0035, 0037). With a `key`, the pending items of earlier
-        batches with the same group, document, engine name and key are removed.
+        batches with the same group, document, engine name and key are removed, unless that would
+        take one named in `keep`: then nothing is stored and the answer is 409.
       requestBody:
         required: true
         content:
@@ -1338,6 +1706,8 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableContent'
     get:
@@ -1500,6 +1870,147 @@ components:
         (ADR 0005), or an access token the API issued (`cat_…`, ADR 0038), which reaches only
         the operations its scopes allow. Reads without a token see public annotations only.
   parameters:
+    searchUri:
+      name: uri
+      in: query
+      description: >-
+        Any URI of a document. Matches annotations on the document that URI identifies,
+        including through its equivalent URIs (docs/document-identity.md).
+      schema:
+        type: string
+        format: uri
+    searchDocument:
+      name: document
+      in: query
+      schema:
+        type: string
+        format: uuid
+    searchText:
+      name: text
+      in: query
+      description: Full-text query over textual bodies and quoted text.
+      schema:
+        type: string
+    searchTitle:
+      name: title
+      in: query
+      description: >-
+        Full-text query over the title of the annotated document, like `text`.
+      schema:
+        type: string
+    searchMotivation:
+      name: motivation
+      in: query
+      schema:
+        $ref: '#/components/schemas/Motivation'
+    searchPurpose:
+      name: purpose
+      in: query
+      description: Body purpose.
+      schema:
+        $ref: '#/components/schemas/Motivation'
+    searchProfile:
+      name: profile
+      in: query
+      description: Profile IRI of a `StructuredBody`.
+      schema:
+        type: string
+        format: uri
+    searchCreator:
+      name: creator
+      in: query
+      description: User identifier.
+      schema:
+        type: string
+        format: uuid
+    searchState:
+      name: state
+      in: query
+      description: Anchoring state of at least one target.
+      schema:
+        $ref: '#/components/schemas/AnchoringState'
+    searchParent:
+      name: parent
+      in: query
+      description: Replies to this annotation.
+      schema:
+        type: string
+        format: uuid
+    searchTag:
+      name: tag
+      in: query
+      description: A tag, as a `TextualBody` with purpose `tagging`.
+      schema:
+        type: string
+        minLength: 1
+    searchTagIgnoreCase:
+      name: tagIgnoreCase
+      in: query
+      description: Match `tag` regardless of case.
+      schema:
+        type: boolean
+        default: false
+    searchTagSubstring:
+      name: tagSubstring
+      in: query
+      description: Match tags that contain `tag` rather than equal it.
+      schema:
+        type: boolean
+        default: false
+    searchTerm:
+      name: term
+      in: query
+      description: >-
+        An ontology term id, such as `HP:0001250`, named by a term object (`{id, label}`) in a
+        structured body (ADR 0043).
+      schema:
+        $ref: '#/components/schemas/TermId'
+    searchPrincipal:
+      name: principal
+      in: query
+      description: >-
+        Annotations this principal may read. Only the caller's own principals are accepted:
+        the caller, their groups, `authenticated` and `public`; any other is 403.
+      schema:
+        type: string
+        format: uuid
+    searchDeleted:
+      name: deleted
+      in: query
+      description: >-
+        `true` for deleted annotations instead of live ones, limited to those the caller may
+        delete (and so restore).
+      schema:
+        type: boolean
+        default: false
+    searchSince:
+      name: since
+      in: query
+      description: Modified at or after this time.
+      schema:
+        type: string
+        format: date-time
+    searchUntil:
+      name: until
+      in: query
+      description: Modified before this time.
+      schema:
+        type: string
+        format: date-time
+    searchSort:
+      name: sort
+      in: query
+      schema:
+        type: string
+        enum: [created, modified]
+        default: created
+    searchOrder:
+      name: order
+      in: query
+      schema:
+        type: string
+        enum: [asc, desc]
+        default: desc
     annotationId:
       name: id
       in: path
@@ -1607,6 +2118,18 @@ components:
           schema:
             $ref: '#/components/schemas/AnnotationInput'
   responses:
+    BulkResult:
+      description: Which annotations were changed, and which were skipped and why
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BulkResult'
+    ContentTooLarge:
+      description: The request body is over the server's 1 MiB limit
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     BadRequest:
       description: The request is malformed or fails schema validation
       content:
@@ -1777,6 +2300,118 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Annotation'
+        evaluations:
+          description: >-
+            Summaries of the evaluations of the annotations in `items`, by annotation IRI. An
+            annotation nobody has evaluated has no entry.
+          type: object
+          additionalProperties:
+            $ref: '#/components/schemas/EvaluationSummary'
+    Verdict:
+      type: string
+      enum: [agree, disagree]
+    EvaluationInput:
+      type: object
+      additionalProperties: false
+      required: [verdict]
+      properties:
+        verdict:
+          $ref: '#/components/schemas/Verdict'
+        comment:
+          description: Plain text. Allowed with either verdict.
+          type: string
+          minLength: 1
+          maxLength: 4000
+        annotationModified:
+          description: >-
+            The `modified` of the annotation as the caller saw it. When given, the evaluation is
+            refused with 409 if the annotation has changed since, so that a verdict is never
+            recorded against a version its evaluator did not see.
+          type: string
+          format: date-time
+    Evaluation:
+      description: One person's verdict on an annotation (ADR 0050).
+      type: object
+      required: [evaluator, verdict, annotationVersion, stale, created, modified]
+      properties:
+        evaluator:
+          $ref: '#/components/schemas/UserRef'
+        verdict:
+          $ref: '#/components/schemas/Verdict'
+        comment:
+          type: string
+        annotationVersion:
+          description: The annotation's version when the verdict was given or last changed.
+          type: integer
+          minimum: 1
+        stale:
+          description: Whether the annotation has been edited since.
+          type: boolean
+        created:
+          type: string
+          format: date-time
+        modified:
+          type: string
+          format: date-time
+    VerdictCounts:
+      type: object
+      required: [agree, disagree]
+      properties:
+        agree:
+          type: integer
+          minimum: 0
+        disagree:
+          type: integer
+          minimum: 0
+    EvaluationSummary:
+      type: object
+      required: [current, stale]
+      properties:
+        current:
+          description: Evaluations of the annotation as it is now.
+          $ref: '#/components/schemas/VerdictCounts'
+        stale:
+          description: Evaluations of an earlier version.
+          $ref: '#/components/schemas/VerdictCounts'
+        mine:
+          description: The caller's own evaluation, if they made one.
+          $ref: '#/components/schemas/Evaluation'
+    EvaluationList:
+      type: object
+      required: [summary, items]
+      properties:
+        summary:
+          $ref: '#/components/schemas/EvaluationSummary'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Evaluation'
+    DocumentSearchResults:
+      type: object
+      required: [total, items]
+      properties:
+        total:
+          description: The number of items, documents and the one without a document.
+          type: integer
+          minimum: 0
+        items:
+          type: array
+          items:
+            type: object
+            required: [count, latest]
+            properties:
+              document:
+                $ref: '#/components/schemas/Document'
+              count:
+                description: Matching annotations on this document.
+                type: integer
+                minimum: 1
+              latest:
+                description: >-
+                  Creation or modification time, as `sort` says, of the latest matching
+                  annotation.
+                type: string
+                format: date-time
     PrincipalKind:
       type: string
       enum: [user, group, public, authenticated]
@@ -1800,6 +2435,178 @@ components:
           format: uuid
         permission:
           $ref: '#/components/schemas/Permission'
+    TermId:
+      description: A CURIE naming an ontology term.
+      type: string
+      pattern: '^[A-Za-z][A-Za-z0-9_]*:[^\s]+$'
+      maxLength: 200
+    AnnotationIds:
+      description: Up to 500 distinct annotation identifiers.
+      type: array
+      minItems: 1
+      maxItems: 500
+      uniqueItems: true
+      items:
+        type: string
+        format: uuid
+    BulkCreateRequest:
+      type: object
+      required: [annotations]
+      additionalProperties: false
+      properties:
+        annotations:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/AnnotationInput'
+    BulkIds:
+      type: object
+      required: [ids]
+      additionalProperties: false
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+    AclRevoke:
+      type: object
+      required: [principal]
+      additionalProperties: false
+      properties:
+        principal:
+          type: string
+          format: uuid
+        permission:
+          $ref: '#/components/schemas/Permission'
+          description: The permission to remove; without it, all of the principal's.
+    BulkAclRequest:
+      type: object
+      required: [ids]
+      additionalProperties: false
+      description: At least one of `revoke` and `grant` is required.
+      minProperties: 2
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        revoke:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AclRevoke'
+        grant:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/AclGrant'
+    BulkSkip:
+      type: object
+      required: [id, reason]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          enum: [not-found, forbidden, deleted, not-deleted, unchanged]
+    BulkResult:
+      type: object
+      required: [done, skipped]
+      properties:
+        done:
+          type: array
+          items:
+            type: string
+            format: uuid
+        skipped:
+          type: array
+          items:
+            $ref: '#/components/schemas/BulkSkip'
+    BulkTermRequest:
+      type: object
+      required: [ids, from, to]
+      additionalProperties: false
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        from:
+          $ref: '#/components/schemas/TermId'
+        to:
+          type: object
+          required: [id]
+          additionalProperties: false
+          properties:
+            id:
+              $ref: '#/components/schemas/TermId'
+            label:
+              type: string
+              minLength: 1
+              maxLength: 500
+    BulkTagsRequest:
+      type: object
+      required: [ids]
+      additionalProperties: false
+      description: At least one of `add` and `remove` is required.
+      minProperties: 2
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        add:
+          $ref: '#/components/schemas/TagList'
+        remove:
+          $ref: '#/components/schemas/TagList'
+    TagList:
+      type: array
+      minItems: 1
+      maxItems: 20
+      items:
+        type: string
+        minLength: 1
+        maxLength: 100
+        pattern: '\S'
+    BulkTransferRequest:
+      type: object
+      required: [ids, to]
+      additionalProperties: false
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        to:
+          description: The user who becomes the creator.
+          type: string
+          format: uuid
+    ExportRequest:
+      type: object
+      required: [ids, format]
+      additionalProperties: false
+      properties:
+        ids:
+          $ref: '#/components/schemas/AnnotationIds'
+        format:
+          type: string
+          enum: [jsonld, tsv]
+    ExportCollection:
+      type: object
+      required: ['@context', type, total, first]
+      properties:
+        '@context':
+          type: string
+        type:
+          const: AnnotationCollection
+        total:
+          type: integer
+        first:
+          type: object
+          required: [type, items]
+          properties:
+            type:
+              const: AnnotationPage
+            startIndex:
+              type: integer
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Annotation'
     AclEntry:
       type: object
       required: [principal, permission]
@@ -1894,6 +2701,95 @@ components:
         synonym:
           description: The synonym that matched, when it was not the label.
           type: string
+    ResolutionWarning:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          description: Part of the contract. Each resolver lists its codes under `resolve`.
+          type: string
+        message:
+          type: string
+    ResolutionCandidate:
+      type: object
+      required: [label, fill, facts, warnings]
+      properties:
+        label:
+          description: The authority's name for the candidate, for example `NM_000257.4(MYH7):c.1208G>A (p.Arg403Gln)`.
+          type: string
+        fill:
+          description: >-
+            The values this candidate gives, under names the resolver documents. A profile's
+            `lookup` keyword maps them to its fields.
+          type: object
+          additionalProperties:
+            type: string
+        facts:
+          description: What an editor shows about the candidate, in order. A fact with no values reads as none.
+          type: array
+          items:
+            type: object
+            required: [label, values]
+            properties:
+              label:
+                type: string
+              values:
+                type: array
+                items:
+                  type: object
+                  required: [text]
+                  properties:
+                    text:
+                      type: string
+                    url:
+                      type: string
+                      format: uri
+        autoFill:
+          description: >-
+            Present on the one candidate a program may fill without asking a curator. For
+            `variant`: the only candidate, registered, with no warning but `no-clinvar`, and, if
+            the lookup assumed the MANE Select transcript or its version, a protein change in the
+            query that agrees.
+          type: boolean
+          enum: [true]
+        warnings:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolutionWarning'
+    Resolution:
+      type: object
+      required: [query, context, candidates, warnings, steps]
+      properties:
+        query:
+          type: string
+        context:
+          description: The context as the resolver used it, for example a gene symbol in its approved case.
+          type: object
+          additionalProperties:
+            type: string
+        candidates:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolutionCandidate'
+        warnings:
+          description: What the lookup assumed or found about the query as a whole.
+          type: array
+          items:
+            $ref: '#/components/schemas/ResolutionWarning'
+        steps:
+          description: Each request made to an outside service, in order.
+          type: array
+          items:
+            type: object
+            required: [service, request, outcome]
+            properties:
+              service:
+                description: The service, named for people.
+                type: string
+              request:
+                type: string
+              outcome:
+                type: string
     DocumentUriRelation:
       description: How a URI relates to the page that reported it (docs/document-identity.md).
       type: string
@@ -1908,6 +2804,7 @@ components:
           doi,
           pdf_fingerprint,
           pdf_url,
+          unproxied,
         ]
     DocumentLink:
       type: object
@@ -1948,6 +2845,13 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/DocumentLink'
+        preferred:
+          description: >-
+            The address to show for the document: an open repository's, else the publisher's, else
+            the DOI's, and one through an institutional proxy only when there is no other (ADR
+            0049). Absent when none of the URIs is a web address.
+          type: string
+          format: uri
         created:
           type: string
           format: date-time
@@ -2008,6 +2912,15 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        keep:
+          description: >-
+            Batches whose pending items this one must not replace, such as those made from another
+            copy of the article (ADR 0051).
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            format: uuid
         items:
           type: array
           minItems: 1
@@ -2069,7 +2982,9 @@ components:
           type: string
           format: uuid
         documentUri:
-          description: A URL that opens the document, its own page's when known.
+          description: >-
+            The document's preferred address (as `Document.preferred`), or its oldest URI when none
+            is a web address.
           type: string
         documentTitle:
           type: string

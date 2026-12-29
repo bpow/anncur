@@ -13,10 +13,11 @@ import openapiGlue from 'fastify-openapi-glue';
 import type { Kysely } from 'kysely';
 import { sql } from 'kysely';
 import { parse } from 'yaml';
-import { TEXT_MODEL_VERSION } from '@curanno/model';
+import { TEXT_MODEL_VERSION } from '@anncur/model';
 import { createCoercingAjv, createStrictAjv } from './ajv.js';
 import { AnnotationStore } from './annotations/store.js';
 import { SuggestionStore } from './suggestions/store.js';
+import { EvaluationStore } from './evaluations/store.js';
 import { installAuth, securityHandlers } from './auth/plugin.js';
 import type { EmbeddedIssuer } from './auth/embedded/index.js';
 import type { TokenVerifier } from './auth/verifier.js';
@@ -29,6 +30,8 @@ import { ProfileService } from './profiles/service.js';
 import { createHandlers } from './routes/index.js';
 import type { AppContext } from './routes/context.js';
 import { installStatic } from './static.js';
+import { variantResolver } from './variants/resolution.js';
+import { VariantResolver } from './variants/resolver.js';
 
 export const OPENAPI_PATH = fileURLToPath(new URL('../openapi.yaml', import.meta.url));
 
@@ -45,6 +48,8 @@ export interface ServerOptions {
   replayPageSize?: number;
   /** How long a validated token is reused before the user row is refreshed. */
   authCacheMs?: number;
+  /** The `fetch` variant lookup uses; the global one by default. Tests replay recordings. */
+  variantFetch?: typeof fetch;
 }
 
 interface OpenApiPaths {
@@ -98,18 +103,34 @@ export async function buildServer(options: ServerOptions): Promise<FastifyInstan
 
   const profiles = new ProfileService(db, strict);
   const bridge = new EventBridge(config.databaseUrl, app.log);
-  const store = new AnnotationStore(db, config.publicUrl);
+  const store = new AnnotationStore(db, config.publicUrl, config.proxySuffixes);
   const ctx: AppContext = {
     db,
     config,
     store,
-    suggestions: new SuggestionStore(db, store, profiles, config.publicUrl),
+    suggestions: new SuggestionStore(db, store, profiles, config.publicUrl, config.proxySuffixes),
+    evaluations: new EvaluationStore(db),
     profiles,
     bridge,
     metrics,
     keepaliveMs: options.keepaliveMs ?? 30_000,
     replayPageSize: options.replayPageSize ?? 1000,
     accountMail: options.embedded?.accountMail,
+    resolvers: new Map(
+      config.variantLookup.enabled
+        ? [
+            [
+              'variant',
+              variantResolver(
+                new VariantResolver({
+                  ...config.variantLookup,
+                  ...(options.variantFetch ? { fetch: options.variantFetch } : {}),
+                }),
+              ),
+            ],
+          ]
+        : [],
+    ),
   };
 
   await app.register(openapiGlue, {

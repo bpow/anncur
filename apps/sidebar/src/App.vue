@@ -1,19 +1,18 @@
 <script setup lang="ts">
+import { AArrowDown, AArrowUp, Eye, EyeOff, RefreshCw } from '@lucide/vue';
 import { Toggle, ToolbarButton, ToolbarRoot, TooltipProvider } from 'reka-ui';
 import { watch } from 'vue';
 import { useAuthStore } from './auth/store';
 import AnnotationList from './components/AnnotationList.vue';
-import BatchReview from './components/BatchReview.vue';
-import IndividualsPanel from './components/IndividualsPanel.vue';
 import AnnotationComposer from './components/AnnotationComposer.vue';
-import AppIcon from './components/AppIcon.vue';
-import FakeGuestPanel from './components/FakeGuestPanel.vue';
-import HintTooltip from './components/HintTooltip.vue';
-import ProblemAlert from './components/ProblemAlert.vue';
-import SuggestPanel from './components/SuggestPanel.vue';
+import ColorSchemeMenu from '@anncur/ui/ColorSchemeMenu.vue';
+import HintTooltip from '@anncur/ui/HintTooltip.vue';
+import { BatchReview, FakeGuestPanel, IndividualsPanel, SuggestPanel } from './components/lazy';
+import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
 import UndoList from './components/UndoList.vue';
 import UserMenu from './components/UserMenu.vue';
 import { forgetCurrentUser } from './current-user';
+import { partFailed } from './failed-parts';
 import { createGuest, isFakeGuest, provideGuest } from './guest';
 import { useAnnotationsStore } from './stores/annotations';
 import { useProfilesStore } from './stores/profiles';
@@ -33,6 +32,7 @@ const suggestions = useSuggestionsStore();
 const batches = useBatchesStore();
 const undo = useUndoStore();
 const textSize = useTextSize();
+const reload = () => location.reload();
 
 // Everything the list shows depends on who is asking (ADR 0006), so a new
 // identity (signing in or out, or another account) starts the store afresh,
@@ -54,7 +54,8 @@ watch(
     if (!joined) return;
     const uris = joined.split('\n');
     void profiles.load();
-    void store.load(uris).then((current) => {
+    const register = status === 'authenticated' ? guest.documents.value : [];
+    void store.load(uris, { register }).then((current) => {
       if (current) store.startLive(uris);
     });
   },
@@ -66,52 +67,80 @@ useGuestSync(guest, store);
 
 <template>
   <TooltipProvider>
-    <header class="toolbar">
-      <h1>CurAnno</h1>
-      <ToolbarRoot class="view-controls" aria-label="Display">
+    <header
+      class="flex flex-wrap items-center gap-2 border-b border-base-300 bg-base-200 px-3 py-2"
+    >
+      <h1 class="text-base font-semibold">AnnCur</h1>
+      <ToolbarRoot class="flex gap-1" aria-label="Display">
         <HintTooltip :text="guest.highlightsVisible.value ? 'Hide highlights' : 'Show highlights'">
           <ToolbarButton as-child>
             <Toggle
-              class="icon"
+              class="btn btn-sm btn-square btn-ghost aria-pressed:bg-base-200 aria-pressed:text-primary"
               aria-label="Hide highlights"
               :model-value="!guest.highlightsVisible.value"
               @update:model-value="guest.showHighlights(!$event)"
             >
-              <AppIcon :name="guest.highlightsVisible.value ? 'eye' : 'eye-off'" />
+              <component
+                :is="guest.highlightsVisible.value ? Eye : EyeOff"
+                class="size-5"
+                aria-hidden="true"
+              />
             </Toggle>
           </ToolbarButton>
         </HintTooltip>
         <HintTooltip text="Smaller text">
           <ToolbarButton
-            class="icon"
+            class="btn btn-sm btn-square btn-ghost aria-pressed:bg-base-200 aria-pressed:text-primary"
             aria-label="Smaller text"
             :disabled="!textSize.canShrink.value"
             @click="textSize.shrink()"
           >
-            <AppIcon name="text-smaller" />
+            <AArrowDown class="size-5" aria-hidden="true" />
           </ToolbarButton>
         </HintTooltip>
         <HintTooltip text="Larger text">
           <ToolbarButton
-            class="icon"
+            class="btn btn-sm btn-square btn-ghost aria-pressed:bg-base-200 aria-pressed:text-primary"
             aria-label="Larger text"
             :disabled="!textSize.canGrow.value"
             @click="textSize.grow()"
           >
-            <AppIcon name="text-larger" />
+            <AArrowUp class="size-5" aria-hidden="true" />
           </ToolbarButton>
         </HintTooltip>
+        <ColorSchemeMenu toolbar />
       </ToolbarRoot>
       <UserMenu />
     </header>
     <FakeGuestPanel v-if="isFakeGuest(guest)" :guest="guest" />
-    <p v-if="auth.error" class="alert" role="alert">{{ auth.error }}</p>
-    <main class="content" :style="{ fontSize: `${textSize.size.value}px` }">
-      <p v-if="guest.document.value" class="document muted" :title="guest.document.value.uri">
-        <span class="live" :class="store.live" aria-hidden="true"></span>
-        <span class="visually-hidden" role="status">Live updates: {{ store.live }}.</span>
+    <p v-if="auth.error" class="alert alert-soft alert-error mx-3 my-2" role="alert">
+      {{ auth.error }}
+    </p>
+    <div v-if="partFailed" class="alert alert-soft alert-warning mx-3 my-2" role="alert">
+      <RefreshCw class="size-5" aria-hidden="true" />
+      <div>
+        <p class="m-0 font-semibold">Part of the sidebar could not be loaded</p>
+        <p class="m-0">
+          It may have been updated since you opened it. Reloading brings it back; anything you have
+          not saved is lost.
+        </p>
+      </div>
+      <button type="button" class="btn btn-sm btn-warning" @click="reload">Reload</button>
+    </div>
+    <main class="p-3">
+      <p
+        v-if="guest.document.value"
+        class="mb-2 truncate text-xs text-muted"
+        :title="guest.document.value.uri"
+      >
+        <span
+          class="mr-1 inline-block size-2 rounded-full"
+          :class="store.live === 'open' ? 'bg-success' : 'bg-muted'"
+          aria-hidden="true"
+        ></span>
+        <span class="sr-only" role="status">Live updates: {{ store.live }}.</span>
         {{ guest.document.value.title ?? guest.document.value.uri }}
-        <span v-if="guest.documents.value.length > 1" class="frames">
+        <span v-if="guest.documents.value.length > 1">
           and {{ guest.documents.value.length - 1 }} framed document{{
             guest.documents.value.length > 2 ? 's' : ''
           }}
@@ -122,7 +151,7 @@ useGuestSync(guest, store);
       <AnnotationComposer v-if="auth.status === 'authenticated' && guest.document.value" />
       <SuggestPanel v-if="auth.status === 'authenticated' && guest.document.value" />
       <BatchReview v-if="auth.status === 'authenticated' && guest.document.value" />
-      <p v-else-if="auth.status === 'anonymous'" class="muted">
+      <p v-else-if="auth.status === 'anonymous'" class="text-muted">
         Public annotations are shown. Log in to annotate.
       </p>
       <IndividualsPanel />
@@ -130,31 +159,3 @@ useGuestSync(guest, store);
     </main>
   </TooltipProvider>
 </template>
-
-<style scoped>
-.live {
-  display: inline-block;
-  width: 0.5em;
-  height: 0.5em;
-  border-radius: 50%;
-  background: var(--muted);
-  margin-right: 0.3em;
-}
-
-.live.open {
-  background: light-dark(#1f8f4e, #5fd38d);
-}
-
-.view-controls {
-  display: flex;
-  gap: 0.25rem;
-}
-
-.document {
-  margin: 0 0 0.5rem;
-  font-size: 0.85em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-</style>
