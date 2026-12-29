@@ -71,7 +71,9 @@ export default defineConfig(({ mode }) => {
     } catch {
       // Left as sent: it names no file.
     }
-    const topLevel = pathname.toLowerCase() === '/sidebar/popup-callback.html';
+    // By its last segment, wherever the path says it is: these servers also answer with the file
+    // for `/sidebar/popup-callback` and `/sidebar//popup-callback.html`.
+    const topLevel = /(^|\/)popup-callback(\.html)?\/*$/i.test(pathname);
     return `frame-ancestors ${topLevel ? "'none'" : frameAncestors}`;
   };
   const sendFramePolicy = (server: PreviewServer | ViteDevServer): void => {
