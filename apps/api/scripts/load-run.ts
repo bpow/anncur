@@ -580,7 +580,7 @@ async function explainQueries(
       const queries = store.listQueries(caller, options);
       await explain(`${title}: total and page ids`, queries.page.compile());
       const page = await queries.page.executeTakeFirstOrThrow();
-      const ids = page.ids.map((row) => row.id);
+      const ids = page.ids.slice(0, options.limit).map((row) => row.id);
       if (ids.length > 0) await explain(`${title}: records`, queries.records(ids).compile());
     }
   } finally {
