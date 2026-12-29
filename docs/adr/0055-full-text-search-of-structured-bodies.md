@@ -1,4 +1,4 @@
-# 0052. Full-text search covers every string inside a structured body
+# 0055. Full-text search covers every string inside a structured body
 
 **Status:** Accepted
 
@@ -33,5 +33,5 @@ Options considered for what to index:
 ## References
 
 - ADR 0004, ADR 0016, ADR 0035
-- `apps/api/migrations/0026_structured_body_search.sql`, `apps/api/src/annotations/store.ts`
+- `apps/api/migrations/0027_structured_body_search.sql`, `apps/api/src/annotations/store.ts`
 - `docs/body-profiles.md`, section 4; `docs/performance.md`, section 5.1

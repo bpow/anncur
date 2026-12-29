@@ -1,5 +1,5 @@
 -- The text filter of /x/search also finds text inside structured bodies
--- (ADR 0052): every string in a StructuredBody's value, at any depth.
+-- (ADR 0055): every string in a StructuredBody's value, at any depth.
 
 -- The strings of a JSON value, one per line. A string that is only an http(s)
 -- IRI is a link, not text, and is left out. The result is cut at the length

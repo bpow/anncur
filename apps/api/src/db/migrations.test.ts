@@ -143,7 +143,7 @@ describe.skipIf(!adminUrl)('migrations', () => {
         );
         expect(hit.rows.map((r: { id: string }) => r.id)).toEqual([ann.id]);
 
-        // A structured body is indexed by its strings (0026), up to the
+        // A structured body is indexed by its strings (0027), up to the
         // length a textual body may have.
         await client.query(
           `insert into bodies (annotation_id, position, body) values ($1, 1, $2)`,
