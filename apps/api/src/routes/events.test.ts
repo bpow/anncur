@@ -536,6 +536,8 @@ describe.skipIf(!databaseUrl)('events', () => {
     expect((await stream.next()).event).toBe('annotation.deleted');
 
     const url = `/x/annotations/${shared.id}/restore`;
+    // Reading it is not enough to bring it back.
+    expect((await ctx.as(bob, { method: 'POST', url })).statusCode).toBe(403);
     expect((await ctx.as(alice, { method: 'POST', url })).statusCode).toBe(200);
     const event = await stream.next();
     expect(event.event).toBe('annotation.updated');
