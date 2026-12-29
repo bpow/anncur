@@ -273,6 +273,8 @@ export function eventHandlers(ctx: AppContext): Handlers {
       }, ctx.keepaliveMs);
       if (ctx.closing) end();
       request.raw.on('close', end);
+      // A client that left while the document was looked up closed before anyone listened.
+      if (raw.destroyed) end();
     },
   };
 }
