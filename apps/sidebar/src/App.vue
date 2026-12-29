@@ -9,6 +9,7 @@ import ColorSchemeMenu from '@anncur/ui/ColorSchemeMenu.vue';
 import HintTooltip from '@anncur/ui/HintTooltip.vue';
 import { BatchReview, FakeGuestPanel, IndividualsPanel, SuggestPanel } from './components/lazy';
 import ProblemAlert from '@anncur/ui/ProblemAlert.vue';
+import UndoList from './components/UndoList.vue';
 import UserMenu from './components/UserMenu.vue';
 import { forgetCurrentUser } from './current-user';
 import { partFailed } from './failed-parts';
@@ -17,6 +18,7 @@ import { useAnnotationsStore } from './stores/annotations';
 import { useProfilesStore } from './stores/profiles';
 import { useBatchesStore } from './stores/batches';
 import { useSuggestionsStore } from './stores/suggestions';
+import { useUndoStore } from './stores/undo';
 import { useTextSize } from './text-size';
 import { useGuestSync } from './use-guest-sync';
 
@@ -28,6 +30,7 @@ const store = useAnnotationsStore();
 const profiles = useProfilesStore();
 const suggestions = useSuggestionsStore();
 const batches = useBatchesStore();
+const undo = useUndoStore();
 const textSize = useTextSize();
 const reload = () => location.reload();
 
@@ -46,6 +49,7 @@ watch(
       forgetCurrentUser();
       suggestions.clear();
       batches.clear(guest);
+      undo.clear();
     }
     if (!joined) return;
     const uris = joined.split('\n');
@@ -143,6 +147,7 @@ useGuestSync(guest, store);
         </span>
       </p>
       <ProblemAlert :problem="profiles.problem" />
+      <UndoList />
       <AnnotationComposer v-if="auth.status === 'authenticated' && guest.document.value" />
       <SuggestPanel v-if="auth.status === 'authenticated' && guest.document.value" />
       <BatchReview v-if="auth.status === 'authenticated' && guest.document.value" />

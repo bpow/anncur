@@ -80,6 +80,29 @@ describe('annotations store across sessions', () => {
     expect(store.all).toEqual([]);
   });
 
+  it('restores an annotation into the list only while its document is still shown', async () => {
+    const OTHER = 'https://example.org/other';
+    installFakeApi(({ method, url }) => {
+      if (url.pathname === '/x/search') return json({ total: 0, items: [] });
+      if (method === 'POST' && url.pathname.endsWith('/restore')) {
+        return json(annotation(1), { headers: { etag: '"3"' } });
+      }
+      return undefined;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE]);
+    const back = await store.restore(annotation(1).id, PAGE);
+    expect(back.etag).toBe('"3"');
+    expect(store.documentOf.get(annotation(1).id)).toBe(PAGE);
+    store.remove(annotation(1).id);
+
+    // The page moved on to another document, as a single-page site does, with the offer to
+    // undo still there: the annotation is restored, but is not this document's to list.
+    await store.load([OTHER]);
+    await store.restore(annotation(1).id, PAGE);
+    expect(store.all).toEqual([]);
+  });
+
   it("drops what an earlier session's stream delivers and subscribes again", async () => {
     const streams: ReturnType<typeof openEventStream>[] = [];
     const api = installFakeApi(({ url }) => {

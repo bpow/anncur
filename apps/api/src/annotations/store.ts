@@ -434,6 +434,30 @@ export class AnnotationStore {
     });
   }
 
+  /** Undo `softDelete`. A no-op for an annotation that is not deleted. */
+  async restore(current: AnnotationRecord, caller: UserCaller): Promise<void> {
+    await this.db.transaction().execute(async (trx) => {
+      const restored = await trx
+        .updateTable('annotations')
+        .set({ deleted_at: null, updated_at: nextModified, version: sql`version + 1` })
+        .where('id', '=', current.id)
+        .where('deleted_at', 'is not', null)
+        .executeTakeFirst();
+      if (restored.numUpdatedRows === 0n) return;
+      // `updated`, as for a bulk restore (ADR 0042): it carries the evaluations that come back
+      // with the annotation (ADR 0050), and subscribers add an update for one they do not hold.
+      await trx
+        .insertInto('annotation_events')
+        .values({
+          annotation_id: current.id,
+          document_id: current.document_id,
+          kind: 'updated',
+          actor_id: caller.userId,
+        })
+        .execute();
+    });
+  }
+
   /** Whether the caller may currently read the annotation (deleted or not). */
   async canRead(id: string, caller: Caller): Promise<boolean> {
     const row = await this.visible(this.db, caller)

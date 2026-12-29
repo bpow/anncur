@@ -61,3 +61,4 @@ An architecture decision record (ADR) captures one decision that shapes the syst
 | [0049](0049-unproxied-links-and-preferred-uri.md) | A proxied page also identifies its unproxied address, and the server names each document's preferred link | Proposed |
 | [0050](0050-evaluations.md) | Readers evaluate an annotation with an agree or disagree verdict, stored outside the annotation tables | Proposed |
 | [0051](0051-suggestion-batches-to-keep.md) | A suggestion batch may name batches it must not replace | Accepted |
+| [0056](0056-clickjacking-defences.md) | Against clickjacking, deletions can be undone and the sign-in return page is never framed | Proposed |
