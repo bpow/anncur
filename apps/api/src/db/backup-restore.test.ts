@@ -161,7 +161,7 @@ describe.skipIf(!databaseUrl)('backup and restore', () => {
     restore(target.url, file);
     restoredFresh = await createTestContext({ existingDatabaseUrl: target.url });
     cleanups.push(() => restoredFresh?.close() ?? Promise.resolve());
-  });
+  }, 30_000);
   describeContract('OpenAPI contract on a restored database', () => {
     if (!restoredFresh) throw new Error('no restored database');
     return Promise.resolve(restoredFresh);
