@@ -133,6 +133,9 @@ so set it in your shell:
 export DATABASE_URL=postgres://anncur:anncur@localhost/anncur
 ```
 
+If you set `PGPORT` in `.env`, export it in this shell too, with the same value:
+`export PGPORT=<port>`.
+
 Each test file creates a scratch database and drops it afterwards. Your own data
 is not touched.
 
