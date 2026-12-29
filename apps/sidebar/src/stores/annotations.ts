@@ -400,14 +400,19 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     remove(iri);
   }
 
-  /** Undoes `destroy`, putting the annotation back under the document it was shown for. */
+  /**
+   * Undoes `destroy`, putting the annotation back under the document it was
+   * shown for. An undo can come long after the deletion: when that document
+   * is no longer shown, the annotation is restored but not listed.
+   */
   async function restore(iri: string, uri?: string): Promise<Versioned> {
     const started = session;
     const result = await useApi().POST('/x/annotations/{id}/restore', {
       params: { path: { id: annotationUuid(iri) } },
     });
     const annotation = unwrap(result);
-    if (started === session) upsert(annotation, uri ?? documentUri.value);
+    const shown = uri === undefined || documentUris.value.includes(uri);
+    if (started === session && shown) upsert(annotation, uri ?? documentUri.value);
     return { annotation, etag: result.response.headers.get('etag') ?? undefined };
   }
 

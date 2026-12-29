@@ -81,6 +81,10 @@ describe('AnnotationCard', () => {
         );
       }
       if (path === '/x/me') return json({ iri: ME });
+      if (path === '/x/search') {
+        const items = [individual(1, 'II-1'), individual(2, 'II-2'), fact];
+        return json({ total: items.length, items });
+      }
       if (path === `/annotations/${iri(9).slice(BASE.length)}` && method === 'GET') {
         return json(fact, { headers: { etag: '"1"' } });
       }
@@ -166,6 +170,8 @@ describe('AnnotationCard', () => {
   });
 
   it('offers to undo a deletion, and the undo puts the annotation back', async () => {
+    // Shown for the page, as in the sidebar: an undo lists the annotation only while it is.
+    await useAnnotationsStore().load([PAGE]);
     const wrapper = mountCard({ attachTo: document.body });
     await wrapper.find('button[aria-label="Delete"]').trigger('click');
     await flushPromises();
