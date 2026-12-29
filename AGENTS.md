@@ -61,6 +61,13 @@ pnpm build
 - **`README.md` is for people seeing the project for the first time.** Keep it short and readable as plain text: prose wrapped at 80 columns, tables aligned and narrow enough not to wrap, no ADR numbers or internal vocabulary. Put detail in `docs/` and link to it.
 - **Update the document whose reader is affected:** `docs/user-guide.md` for what people see and click (use the labels in the UI), `docs/operator-guide.md` and `.env.example` for settings, `docs/development.md` for scripts, ports and setup, a package's README for its internals, and this file for what an agent would otherwise get wrong.
 - **List new files under `docs/` in `docs/README.md`,** and new ADRs in `docs/adr/README.md`. The `docs/*-plan.md` files are history: change their status line, not their content, and don't take them as a description of the code.
+- **Before numbering an ADR, check the numbers taken on unmerged branches,** local and on GitHub, whether the ADR there is Proposed or Accepted. Git doesn't reliably report two ADRs with one number, because their file names differ. Take the next number after the highest that this prints:
+
+  ```bash
+  git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+  git for-each-ref --format='%(refname)' refs/heads refs/remotes/origin |
+    while read -r ref; do git ls-tree --full-tree --name-only "$ref" docs/adr/; done | sort -u | tail -n 5
+  ```
 
 ## Conventions (from CONTRIBUTING.md)
 
