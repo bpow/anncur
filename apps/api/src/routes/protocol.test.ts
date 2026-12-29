@@ -172,7 +172,10 @@ describe.skipIf(!databaseUrl)('W3C protocol', () => {
       expect(res.statusCode).toBe(200);
       expect(res.headers['etag']).not.toBe(etag);
       expect(res.json<{ body: { value: string } }>().body.value).toBe('Third');
-      expect(res.json<{ modified: string }>().modified).toBe(modified);
+      // Deleting and restoring are writes: each moves `modified` on (ADR 0050).
+      expect(Date.parse(res.json<{ modified: string }>().modified)).toBeGreaterThan(
+        Date.parse(modified),
+      );
       const back = await ctx.as(alice, { method: 'GET', url: `/annotations/${id}` });
       expect(back.statusCode).toBe(200);
       const again = await ctx.as(alice, { method: 'POST', url });

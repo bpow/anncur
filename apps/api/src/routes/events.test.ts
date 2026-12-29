@@ -512,6 +512,45 @@ describe.skipIf(!databaseUrl)('events', () => {
     await replayed.expectSilence(200);
   });
 
+  it('reports a restore as an update that brings the evaluations back, stale', async () => {
+    const shared = await create(alice, 'deleted by mistake', true);
+    const made = await ctx.as(bob, {
+      method: 'PUT',
+      url: `/x/annotations/${shared.id}/evaluations/mine`,
+      payload: { verdict: 'agree' },
+    });
+    expect(made.statusCode).toBe(200);
+    const stream = await openStream(
+      base,
+      `/x/events?uri=${encodeURIComponent(PAGE)}`,
+      await ctx.token(bob),
+    );
+    streams.push(stream);
+
+    const deleted = await ctx.as(alice, {
+      method: 'DELETE',
+      url: `/annotations/${shared.id}`,
+      headers: { 'if-match': '*' },
+    });
+    expect(deleted.statusCode).toBe(204);
+    expect((await stream.next()).event).toBe('annotation.deleted');
+
+    const url = `/x/annotations/${shared.id}/restore`;
+    expect((await ctx.as(alice, { method: 'POST', url })).statusCode).toBe(200);
+    const event = await stream.next();
+    expect(event.event).toBe('annotation.updated');
+    expect(event.data.annotation?.body?.value).toBe('deleted by mistake');
+    // Deleting and restoring each moved the version on (ADR 0050).
+    expect(event.data.evaluations).toMatchObject({
+      current: { agree: 0, disagree: 0 },
+      stale: { agree: 1, disagree: 0 },
+    });
+
+    // Restoring what is not deleted changes nothing, and says nothing.
+    expect((await ctx.as(alice, { method: 'POST', url })).statusCode).toBe(200);
+    await stream.expectSilence(200);
+  });
+
   it('reports zero counts with an update to an annotation nobody evaluated', async () => {
     const quiet = await create(alice, 'never evaluated', true);
     const stream = await openStream(

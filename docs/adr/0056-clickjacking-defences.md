@@ -19,4 +19,4 @@ The defences considered were moving sensitive actions to top-level pages, checki
 ## Consequences
 
 - Deleting is the only action a forced click cannot make stick. A page that can frame the sidebar can still force single clicks on a sharing checkbox, "Highlight on <site>", accepting or rejecting a suggestion, and discarding a batch, none of which is confirmed or undoable. Confirmation or undo for those is the next step, since it works in every browser and no overlay breaks it.
-- Restoring makes a deleted annotation readable again, with a new ETag. Event streams report it as `created`. Rejecting a suggestion and discarding a batch are not yet undoable: discarding deletes the batch's pending items.
+- Restoring makes a deleted annotation readable again, with a new ETag and `modified`. Event streams report it as `updated`, as for a bulk restore (ADR 0042), so its evaluations come back with it, stale (ADR 0050). Rejecting a suggestion and discarding a batch are not yet undoable: discarding deletes the batch's pending items.

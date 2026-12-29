@@ -439,18 +439,19 @@ export class AnnotationStore {
     await this.db.transaction().execute(async (trx) => {
       const restored = await trx
         .updateTable('annotations')
-        .set({ deleted_at: null, version: sql`version + 1` })
+        .set({ deleted_at: null, updated_at: nextModified, version: sql`version + 1` })
         .where('id', '=', current.id)
         .where('deleted_at', 'is not', null)
         .executeTakeFirst();
       if (restored.numUpdatedRows === 0n) return;
-      // Streams treat it as new: subscribers dropped it on the deletion event.
+      // `updated`, as for a bulk restore (ADR 0042): it carries the evaluations that come back
+      // with the annotation (ADR 0050), and subscribers add an update for one they do not hold.
       await trx
         .insertInto('annotation_events')
         .values({
           annotation_id: current.id,
           document_id: current.document_id,
-          kind: 'created',
+          kind: 'updated',
           actor_id: caller.userId,
         })
         .execute();
