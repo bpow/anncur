@@ -180,3 +180,42 @@ describe('batch review sessions', () => {
     expect(guest.anchoring.value.size).toBe(0);
   });
 });
+
+describe('saving an accepted suggestion', () => {
+  const searching = ({ url }: { url: URL }) =>
+    url.pathname === '/x/search' ? json({ total: 0, items: [] }) : undefined;
+
+  it('lists the saved annotation under its page', async () => {
+    const { accept } = await setup(searching);
+    const annotations = useAnnotationsStore();
+    await annotations.load([PAGE]);
+    await accept();
+    expect([...annotations.items.keys()]).toEqual([IRI]);
+    expect(annotations.documentOf.get(IRI)).toBe(PAGE);
+  });
+
+  it('keeps it out of the list when its page closes while it is read', async () => {
+    const response = deferred<Response>();
+    const { api, accept } = await setup(
+      (call) =>
+        searching(call) ??
+        (call.url.pathname.startsWith('/annotations/') ? response.promise : undefined),
+    );
+    const annotations = useAnnotationsStore();
+    await annotations.load([PAGE]);
+    const accepting = accept();
+    await flushPromises();
+    expect(api.calls.some((c) => c.url.pathname.startsWith('/annotations/'))).toBe(true);
+    await annotations.load([]);
+    response.resolve(
+      json({
+        id: IRI,
+        type: 'Annotation',
+        target: { source: PAGE },
+        body: { type: 'TextualBody', value: 'Saved' },
+      }),
+    );
+    await accepting;
+    expect(annotations.all).toEqual([]);
+  });
+});

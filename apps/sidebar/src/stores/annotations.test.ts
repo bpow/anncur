@@ -183,6 +183,29 @@ describe('sharing a new annotation', () => {
     expect([...store.items.keys()]).toEqual([]);
   });
 
+  it('keeps an annotation out of the list when its frame closes while it is read again', async () => {
+    const FRAME = 'https://example.org/frame';
+    const a = { ...annotation(1), target: FRAME };
+    const read = delayed(a);
+    installFakeApi(({ method, url }) => {
+      if (url.pathname === '/x/search') return json({ total: 0, items: [] });
+      if (method === 'POST' && url.pathname === '/annotations/') return json(a, { status: 201 });
+      if (method === 'PUT' && url.pathname.endsWith('/acl')) return json([]);
+      if (method === 'GET') return read.response;
+      return undefined;
+    });
+    const store = useAnnotationsStore();
+    await store.load([PAGE, FRAME]);
+    const created = await store.create({ target: FRAME } as never, FRAME);
+    expect([...store.items.keys()]).toEqual([a.id]);
+    const sharing = store.share(created.annotation.id, [{ principal: bob, permission: 'read' }]);
+    await flushPromises();
+    await store.load([PAGE]);
+    read.send();
+    await sharing;
+    expect([...store.items.keys()]).toEqual([]);
+  });
+
   it('says the annotation was saved when sharing fails', async () => {
     installFakeApi(() => new Response(null, { status: 403, statusText: 'Forbidden' }));
     await expect(
