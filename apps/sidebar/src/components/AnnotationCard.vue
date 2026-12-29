@@ -206,6 +206,7 @@ async function saveReply(draft: AnnotationDraft): Promise<void> {
         reply: true,
         ...(structuredPurpose ? { structuredPurpose } : {}),
       }),
+      store.documentOf.get(props.annotation.id),
     );
     replyDraft.value = { text: '', tags: [] };
     // Back to view before sharing so that a failed share cannot be retried as a second reply.
