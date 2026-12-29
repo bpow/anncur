@@ -1040,7 +1040,9 @@ export interface components {
             evaluations?: {
                 [key: string]: components["schemas"]["EvaluationSummary"];
             };
-            /** @description Send it as `Last-Event-ID` to `GET /x/events` to receive every change these results may not include. With several pages, use the first page's, and overlap the pages by an item: when it is not the one it was, something was deleted or added before it, and an item may have been passed over, so read them all again. Left out by a server that has only just started. */
+            /** @description Send it as `after` to get the page that follows. Left out on the last page. A page can have fewer items than `limit`, or none, and still have one that follows. */
+            next?: string;
+            /** @description Send it as `Last-Event-ID` to `GET /x/events` to receive every change these results may not include. With several pages, use the first page's, and follow `next` to read them: with `offset`, a deletion can make an item be passed over. Left out by a server that has only just started. */
             position?: string;
         } & {
             [key: string]: unknown;
@@ -2109,6 +2111,8 @@ export interface components {
         /** @description Modified before this time. */
         searchUntil: string;
         searchSort: "created" | "modified";
+        /** @description The `next` of an earlier page of the same search, to get the page that follows it. `sort` and `order` must be the same as for that page. What is added or deleted in between moves nothing, as it does with `offset`. An `offset` sent as well counts from there. */
+        searchAfter: string;
         searchOrder: "asc" | "desc";
         annotationId: string;
         userId: string;
@@ -2270,6 +2274,7 @@ export type ParameterSearchDeleted = components['parameters']['searchDeleted'];
 export type ParameterSearchSince = components['parameters']['searchSince'];
 export type ParameterSearchUntil = components['parameters']['searchUntil'];
 export type ParameterSearchSort = components['parameters']['searchSort'];
+export type ParameterSearchAfter = components['parameters']['searchAfter'];
 export type ParameterSearchOrder = components['parameters']['searchOrder'];
 export type ParameterAnnotationId = components['parameters']['annotationId'];
 export type ParameterUserId = components['parameters']['userId'];
@@ -2522,6 +2527,8 @@ export interface operations {
                 until?: components["parameters"]["searchUntil"];
                 sort?: components["parameters"]["searchSort"];
                 order?: components["parameters"]["searchOrder"];
+                /** @description The `next` of an earlier page of the same search, to get the page that follows it. `sort` and `order` must be the same as for that page. What is added or deleted in between moves nothing, as it does with `offset`. An `offset` sent as well counts from there. */
+                after?: components["parameters"]["searchAfter"];
                 limit?: components["parameters"]["limit"];
                 offset?: components["parameters"]["offset"];
             };
