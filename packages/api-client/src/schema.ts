@@ -142,7 +142,7 @@ export interface paths {
         put?: never;
         /**
          * Restore a deleted annotation
-         * @description Undoes a deletion: the annotation is served again, with a new ETag, and event streams report it as `created`. Requires the `delete` permission. Restoring an annotation that is not deleted changes nothing.
+         * @description Undoes a deletion: the annotation is served again, with a new ETag and `modified`, and event streams report it as `annotation.updated`, as for `bulkRestoreAnnotations`. Requires the `delete` permission. Restoring an annotation that is not deleted changes nothing.
          */
         post: operations["restoreAnnotation"];
         delete?: never;
