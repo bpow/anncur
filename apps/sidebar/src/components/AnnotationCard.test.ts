@@ -3,7 +3,7 @@ import { caseFamilyProfile, individualProfile } from '@anncur/model';
 import { flushPromises, mount } from '@vue/test-utils';
 import { createPinia, setActivePinia } from 'pinia';
 import { TooltipProvider } from 'reka-ui';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { h } from 'vue';
 import { setUserManagerFactory, useAuthStore } from '../auth/store';
 import { forgetCurrentUser } from '../current-user';
@@ -122,6 +122,19 @@ describe('AnnotationCard', () => {
   it('shows the linked individuals by their labels', () => {
     const wrapper = mountCard();
     expect(wrapper.get('dl').text()).toContain('II-1, II-2');
+  });
+
+  it('files a reply under the document of the annotation it answers', async () => {
+    const store = useAnnotationsStore();
+    await store.load([PAGE, 'https://example.org/frame']);
+    store.upsert(fact, 'https://example.org/frame');
+    const wrapper = mountCard();
+    await wrapper.get('button[aria-label="Reply"]').trigger('click');
+    // The editor is loaded when it is first needed.
+    await vi.waitFor(() => wrapper.get('textarea[name="text"]'));
+    await wrapper.get('textarea[name="text"]').setValue('Agreed');
+    await wrapper.get('form').trigger('submit');
+    await vi.waitFor(() => expect(store.documentOf.get(iri(8))).toBe('https://example.org/frame'));
   });
 
   it('splits one individual off into a copy shared like the original', async () => {
