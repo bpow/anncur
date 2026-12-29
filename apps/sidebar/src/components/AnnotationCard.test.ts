@@ -169,7 +169,7 @@ describe('AnnotationCard', () => {
     const wrapper = mountCard({ attachTo: document.body });
     await wrapper.find('button[aria-label="Delete"]').trigger('click');
     await flushPromises();
-    const confirm = [...document.querySelectorAll('.confirm button')].find(
+    const confirm = [...document.querySelectorAll('[role="alertdialog"] button')].find(
       (b) => b.textContent?.trim() === 'Delete',
     ) as HTMLElement;
     confirm.click();

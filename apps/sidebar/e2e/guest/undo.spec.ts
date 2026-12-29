@@ -14,7 +14,9 @@ test('a deleted annotation can be restored from the undo offer', async ({ contex
   await sidebar.getByRole('button', { name: 'New page note' }).click();
   await sidebar.getByLabel('Comment').fill('A note to bring back');
   await sidebar.getByRole('button', { name: 'Post' }).click();
-  const card = sidebar.locator('article.card', { hasText: 'A note to bring back' });
+  const card = sidebar.locator('article[aria-label^="Annotation by "]', {
+    hasText: 'A note to bring back',
+  });
   await card.getByRole('button', { name: 'Delete' }).click();
   await sidebar
     .getByRole('alertdialog', { name: 'Delete this annotation?' })
