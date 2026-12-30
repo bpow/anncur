@@ -27,7 +27,7 @@ const PAGE_URL = `${VIEWER_URL}?file=${encodeURIComponent(PDF_URL)}`;
 const PAGE_ONE_QUOTE = 'Replication is the cornerstone of a';
 /** Page 4, which the viewer renders only when scrolled near. */
 const PAGE_FOUR_ID = `${API_ORIGIN}/annotations/66666666-6666-4666-8666-666666666666`;
-const PAGE_FOUR_QUOTE = 'Rule 10: Provide Public Access to Scripts, Runs, and Results';
+const PAGE_FOUR_QUOTE = 'Data replication & reproducibility';
 const BODY_FOUR = 'Fourth page note: not visible until the page renders';
 
 function pdfAnnotation(id: string, page: number, exact: string, body: string) {
@@ -101,14 +101,9 @@ test('the viewer identifies the PDF by its fingerprint and anchors in the text l
 
   // Scrolling the card's quote into view renders the page, and the highlight follows.
   await cards.filter({ hasText: BODY_FOUR }).locator('blockquote').click();
-  // (The text layer breaks the line after "Access"; a DOM range's text has no separator there.)
   await expect
     .poll(() => highlightedTexts(page), { timeout: 20_000 })
-    .toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/^Rule 10: Provide Public Access ?to Scripts, Runs, and Results$/),
-      ]),
-    );
+    .toEqual(expect.arrayContaining([PAGE_FOUR_QUOTE]));
   expect(
     await page.evaluate(() => document.querySelector('.page[data-page-number="4"] .textLayer')),
   ).not.toBeNull();
