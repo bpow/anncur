@@ -35,7 +35,7 @@ import {
 import { useAuthStore } from '../auth/store';
 import { currentUserIri } from '../current-user';
 import { useGuest } from '../guest';
-import { linkFieldOf, linkLabels } from '../profiles/links';
+import { linkFieldOf } from '../profiles/links';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 import { formatTime } from '../util/time';
@@ -104,7 +104,7 @@ const splittable = computed(() => {
         : undefined,
     );
     if (ids.length < 2) continue;
-    const labels = linkLabels(store.all, field.link);
+    const labels = store.labelsFor(field.link);
     const missing = {
       loading: 'one still loading',
       failed: 'one not loaded',

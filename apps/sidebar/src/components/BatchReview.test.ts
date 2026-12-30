@@ -357,6 +357,32 @@ describe('BatchReview', () => {
     expect(wrapper.text()).toContain('An annotation on this page already says this.');
   });
 
+  it('looks through the saved annotations once, however many suggestions there are', async () => {
+    // Five individuals, each with a fact of its own.
+    const [head, fact] = batch.items;
+    const items = [0, 1, 2, 3, 4].flatMap((i) => [
+      { ...head!, id: `_:i${i}` },
+      { ...fact!, id: `_:f${i}`, body: { ...fact!.body, value: { individuals: [`_:i${i}`] } } },
+    ]);
+    batch = { ...batch, items, counts: { pending: 10, accepted: 0, rejected: 0 } };
+    const store = useAnnotationsStore();
+    store.upsert(
+      {
+        id: `${BASE}99`,
+        type: 'Annotation',
+        target: { source: PAGE },
+        body: { type: 'StructuredBody', profile: individualProfile.iri, value: { case: 'II-9' } },
+      } as unknown as Annotation,
+      PAGE,
+    );
+    let scans = 0;
+    store.$onAction(({ name }) => void (name === 'savedOn' && scans++));
+    const wrapper = mountReview();
+    await flushPromises();
+    expect(wrapper.findAll('option').filter((o) => o.text() === 'II-9')).toHaveLength(5);
+    expect(scans).toBe(1);
+  });
+
   describe('while older annotations load', () => {
     const SAVING = ['Review and save', 'Accept as-is', 'Save with its 1 suggestion'];
     const older = {

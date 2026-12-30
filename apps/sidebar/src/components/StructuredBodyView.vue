@@ -3,7 +3,7 @@ import type { StructuredBody } from '@anncur/model';
 import type { LinkLabel } from '@anncur/ui/entries';
 import StructuredBodyView from '@anncur/ui/StructuredBodyView.vue';
 import { computed, inject } from 'vue';
-import { EXTRA_LINKS, extraCandidates, linkLabels } from '../profiles/links';
+import { EXTRA_LINKS, extraCandidates } from '../profiles/links';
 import { useAnnotationsStore } from '../stores/annotations';
 import { useProfilesStore } from '../stores/profiles';
 
@@ -18,7 +18,7 @@ const linkLabelOf: LinkLabel = (field, iri) => {
   if (iri.startsWith('_:')) {
     return extraCandidates(extras?.value ?? [], field.link).find((c) => c.id === iri)?.label;
   }
-  const label = linkLabels(annotations.all, field.link).get(iri);
+  const label = annotations.labelsFor(field.link).get(iri);
   if (label !== undefined || annotations.loadState === 'complete') return label;
   return annotations.loadState === 'loading' ? 'still loading' : 'not loaded';
 };

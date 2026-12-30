@@ -25,12 +25,13 @@ import {
 } from '@anncur/api-client';
 import { until } from '@vueuse/core';
 import { defineStore } from 'pinia';
-import { computed, ref, shallowRef } from 'vue';
-import { annotationUuid, parentIri } from '@anncur/model';
+import { computed, ref, shallowRef, type ComputedRef } from 'vue';
+import { annotationUuid, parentIri, type AnnotationLink } from '@anncur/model';
 import { withOwnEvaluation } from '@anncur/ui/evaluations';
 import { useApi } from '../api/client';
 import { pause, subscribeAnnotationEvents, type LiveStatus } from '../events/subscribe';
 import type { GuestDocument } from '../guest';
+import { linkLabels } from '../profiles/links';
 
 /** One page of what a search finds on a document. */
 interface Page {
@@ -303,6 +304,18 @@ export const useAnnotationsStore = defineStore('annotations', () => {
   /** All top-level annotations a document has, those listed under another included. */
   function savedOn(uri: string): Annotation[] {
     return roots.value.filter((a) => documentsWith(a.id).includes(uri));
+  }
+
+  const labels = new Map<string, ComputedRef<ReadonlyMap<string, string>>>();
+  /**
+   * The labels of all annotations that `link` may name, by IRI. Kept until the list changes:
+   * every card that shows a link asks, and there can be tens of thousands of annotations.
+   */
+  function labelsFor(link: AnnotationLink): ReadonlyMap<string, string> {
+    const key = JSON.stringify([link.profile, link.label]);
+    const known = labels.get(key) ?? computed(() => linkLabels(all.value, link));
+    labels.set(key, known);
+    return known.value;
   }
 
   async function readPage(uri: string, signal: AbortSignal, after?: string): Promise<Page> {
@@ -899,6 +912,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
     rootsOf,
     documentsWith,
     savedOn,
+    labelsFor,
     repliesTo,
     load,
     ensureDocument,

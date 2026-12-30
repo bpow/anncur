@@ -55,25 +55,33 @@ const loadState = computed(() => annotations.loadStateOf(props.documentUri));
 /** Until all are here, a duplicate or the individual to link to may be among the rest. */
 const held = computed(() => loadState.value === 'loading');
 
-const saved = computed(() =>
-  annotations
-    .savedOn(props.documentUri)
-    .flatMap((a) => structuredBodies(a).map((b) => `${b.profile}\n${stableStringify(b.value)}`)),
+const onDocument = computed(() => annotations.savedOn(props.documentUri));
+const saved = computed(
+  () =>
+    new Set(
+      onDocument.value.flatMap((a) =>
+        structuredBodies(a).map((b) => `${b.profile}\n${stableStringify(b.value)}`),
+      ),
+    ),
 );
 const isDuplicate = (review: ReviewItem): boolean =>
   localLinksOf(review.item, profileOf).length === 0 &&
-  saved.value.includes(`${review.item.body.profile}\n${stableStringify(review.item.body.value)}`);
+  saved.value.has(`${review.item.body.profile}\n${stableStringify(review.item.body.value)}`);
 
-/** Saved annotations a head item might be the same as: those of its profile on the page. */
-function sameAs(head: ReviewItem) {
-  const label = profiles.profiles
-    .flatMap((p) => linkFieldsOf(p.schema))
-    .find((f) => f.link.profile === head.item.body.profile)?.link.label;
-  return linkCandidates(annotations.savedOn(props.documentUri), {
-    profile: head.item.body.profile,
-    ...(label ? { label } : {}),
-  });
-}
+/** Saved annotations a head item might be the same as, by its profile: those of that profile. */
+const candidates = computed(() => {
+  const heads = groups.value.flatMap(({ head }) => (head ? [head.item.body.profile] : []));
+  return new Map(
+    [...new Set(heads)].map((profile) => {
+      const label = profiles.profiles
+        .flatMap((p) => linkFieldsOf(p.schema))
+        .find((f) => f.link.profile === profile)?.link.label;
+      const link = { profile, ...(label ? { label } : {}) };
+      return [profile, linkCandidates(onDocument.value, link)];
+    }),
+  );
+});
+const sameAs = (head: ReviewItem) => candidates.value.get(head.item.body.profile) ?? [];
 
 /** The saved annotation picked for each head item, by its key; nothing is accepted until confirmed. */
 const picked = ref<Record<string, string>>({});
