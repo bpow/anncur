@@ -252,6 +252,43 @@ describe('StructuredBodyEditor', () => {
     expect(view.text()).not.toContain('not on this page');
   });
 
+  it('looks through the annotations once for the labels of all links shown', async () => {
+    setActivePinia(createPinia());
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/profiles'
+        ? json([{ ...caseFamilyProfile, builtin: true, enabled: true }])
+        : undefined,
+    );
+    await useProfilesStore().load();
+    const store = useAnnotationsStore();
+    let reads = 0;
+    const id = 'https://x.example/annotations/1';
+    const individual = (name: string) => ({
+      id,
+      type: 'Annotation',
+      target: 'https://example.org/article',
+      get body() {
+        reads++;
+        return { type: 'StructuredBody', profile: individualProfile.iri, value: { case: name } };
+      },
+    });
+    store.upsert(individual('II-1') as never);
+    const body = {
+      type: 'StructuredBody' as const,
+      profile: caseFamilyProfile.iri,
+      value: { individuals: [id] },
+    };
+    const first = mount(StructuredBodyView, { props: { body } });
+    expect(first.text()).toContain('II-1');
+    const once = reads;
+    expect(once).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) mount(StructuredBodyView, { props: { body } });
+    expect(reads).toBe(once);
+    store.upsert(individual('II-2') as never);
+    await flushPromises();
+    expect(first.text()).toContain('II-2');
+  });
+
   it('keeps a link to an individual that is not loaded', () => {
     setActivePinia(createPinia());
     const wrapper = mount(StructuredBodyEditor, {
