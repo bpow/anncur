@@ -146,13 +146,13 @@ export function summarizeIndividuals(
     }
   }
 
-  const unlinked: string[] = [];
+  const unlinked = new Set<string>();
   for (const { id, body, value } of facts) {
     const linked = linkedIris(value['individuals']).flatMap((link) => {
       const summary = byIndividual.get(link);
       return summary ? [summary] : [];
     });
-    if (!linked.length && !unlinked.includes(id)) unlinked.push(id);
+    if (!linked.length) unlinked.add(id);
     for (const summary of linked) addFact(summary, id, body, value);
   }
 
@@ -166,5 +166,5 @@ export function summarizeIndividuals(
       });
     }
   }
-  return { individuals, unlinked };
+  return { individuals, unlinked: [...unlinked] };
 }

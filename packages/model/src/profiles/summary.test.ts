@@ -35,6 +35,16 @@ const fact = (
 ) => annotation(n, profile, { individuals: [individuals].flat().map(iri), ...value });
 
 describe('summarizeIndividuals', () => {
+  it('is quick with tens of thousands of facts whose individuals are not there', () => {
+    const facts = Array.from({ length: 40_000 }, (_, n) =>
+      fact(n + 2, caseFamilyProfile.iri, 1, { familyInfo: 'x' }),
+    );
+    const started = performance.now();
+    expect(summarizeIndividuals([...facts, facts[0]!]).unlinked).toHaveLength(40_000);
+    // Tens of milliseconds; many seconds if each fact is looked for among all the others.
+    expect(performance.now() - started).toBeLessThan(1500);
+  });
+
   it('computes a case-individual value from the facts that link to each individual', () => {
     const { individuals, unlinked } = summarizeIndividuals(
       [
