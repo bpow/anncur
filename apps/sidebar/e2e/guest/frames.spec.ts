@@ -145,3 +145,26 @@ test('one sidebar serves the page and both of its frames', async () => {
     sidebar.getByRole('region', { name: 'Annotations' }).getByRole('heading'),
   ).toHaveCount(1);
 });
+
+test('a frame that is the same document as the page shares its annotations', async ({
+  context,
+}) => {
+  // The server finds the framed document's annotations by the page's address too.
+  api.aliases.set(PAGE_URL, SAME_URL);
+  page = await context.newPage();
+  await page.goto(PAGE_URL);
+  await page.waitForLoadState('networkidle');
+  sidebar = await injectGuest(page);
+  const card = sidebar.getByRole('article').filter({ hasText: SECRETS.body });
+  await expect(card).toHaveCount(1);
+  // Listed under the page, and highlighted in the frame, the only one with the passage.
+  await expect(
+    sidebar.getByRole('region', { name: 'Annotations' }).getByRole('heading').first(),
+  ).toHaveAttribute('title', PAGE_URL);
+  await expect.poll(() => highlightsIn(frameOn(SAME_URL))).toEqual([PUBLIC_QUOTE]);
+  await expect(card.getByText(/^orphaned$/i)).toHaveCount(0);
+
+  await page.evaluate(() => document.getElementById('same')?.remove());
+  await expect(sidebar.locator(`p[title="${PAGE_URL}"]`)).toContainText('1 framed document');
+  await expect(card).toHaveCount(1);
+});
