@@ -250,9 +250,15 @@ export const useAnnotationsStore = defineStore('annotations', () => {
   function upsert(annotation: Annotation, uri?: string): void {
     noteChange(annotationUuid(annotation.id), annotation);
     items.value.set(annotation.id, annotation);
-    if (!uri) return;
-    documentOf.value.set(annotation.id, uri);
-    heldBy.value.get(uri)?.add(annotation.id);
+    if (uri) attach(annotation.id, uri);
+  }
+
+  /** Notes that a document has an annotation. The first shown of those that do lists it. */
+  function attach(iri: string, uri: string): void {
+    heldBy.value.get(uri)?.add(iri);
+    const known = documentOf.value.get(iri);
+    const first = documentUris.value.find((shown) => shown === uri || shown === known);
+    documentOf.value.set(iri, first ?? known ?? uri);
   }
 
   /** Puts in what a request answered, unless an event has brought a later version meanwhile. */
@@ -405,7 +411,6 @@ export const useAnnotationsStore = defineStore('annotations', () => {
   }
 
   function merge(uri: string, { found, changed, evaluated }: Pass, pages: Page[]): void {
-    const order = documentUris.value;
     for (const { annotations, summaries } of pages) {
       for (const a of annotations) {
         const uuid = annotationUuid(a.id);
@@ -416,12 +421,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
         if (!noted && changed.has(uuid)) continue;
         // What was noted can be the answer to a request made before the page was read.
         items.value.set(a.id, noted && !isLater(a, noted) ? noted : a);
-        heldBy.value.get(uri)?.add(a.id);
-        // Of several documents that have it, the first shown keeps it, whichever loads last.
-        const known = documentOf.value.get(a.id);
-        if (known === undefined || order.indexOf(uri) < order.indexOf(known)) {
-          documentOf.value.set(a.id, uri);
-        }
+        attach(a.id, uri);
         // Reading or editing an annotation does not bring its evaluations; the page does.
         if (held && evaluated.has(uuid)) continue;
         const summary = evaluated.has(uuid) ? evaluated.get(uuid) : summaries[a.id];
@@ -808,8 +808,7 @@ export const useAnnotationsStore = defineStore('annotations', () => {
         kind !== 'evaluated' &&
         !items.value.has(annotation.id) &&
         (oldest === undefined || (annotation.created ?? '') > oldest);
-      upsert(annotation, documentOf.value.get(annotation.id) ?? uri);
-      if (uri !== undefined) heldBy.value.get(uri)?.add(annotation.id);
+      upsert(annotation, uri);
       // Updates carry the summary as well: an edit makes evaluations stale, and sharing,
       // restoring or a transfer can show this reader evaluations they did not have.
       if (summary) {

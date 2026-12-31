@@ -148,8 +148,9 @@ describe('AnnotationCard', () => {
   it('files a reply under the document of the annotation it answers', async () => {
     const store = useAnnotationsStore();
     await store.load([PAGE, 'https://example.org/frame']);
-    store.upsert(fact, 'https://example.org/frame');
-    const wrapper = mountCard();
+    const framed = { ...fact, id: iri(7) };
+    store.upsert(framed, 'https://example.org/frame');
+    const wrapper = mountCard({ annotation: framed });
     await wrapper.get('button[aria-label="Reply"]').trigger('click');
     // The editor is loaded when it is first needed.
     await vi.waitFor(() => wrapper.get('textarea[name="text"]'));
