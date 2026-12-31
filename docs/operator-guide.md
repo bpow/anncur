@@ -171,6 +171,7 @@ The ConfigMap `anncur-oidc` is not managed by Helm, so it survives `helm uninsta
 - Route `/annotations`, `/x`, `/sidebar`, `/guest.js`, `/healthz`, `/readyz` (and `/metrics` if exposed) on the main host to the API Service and everything else to the site; route `/pdf` on the viewer host to the API Service. The chart's Ingress does this.
 - Server-sent events hold responses open for as long as a sidebar is open. Raise idle and read timeouts above the 30 s keepalive and turn response buffering off; `values.yaml` carries the ingress-nginx annotations and `templates/NOTES.txt` the equivalents for Traefik, HAProxy and cloud load balancers.
 - TLS on both hosts. The API sends `Strict-Transport-Security` when `publicUrl` is https.
+- Serve the main host to browsers over HTTP/2. Each open sidebar holds one connection for its event stream, and one more for each framed document. Over HTTP/1.1 a browser opens only about six connections to a host, shared by all its tabs, so with about six sidebars open, annotations stop loading and an error appears until a tab is closed. Over HTTP/2 the streams share one connection. Browsers use HTTP/2 only with TLS. The connection from the ingress to the API can stay HTTP/1.1. `curl -s --http2 -o /dev/null -w '%{http_version}\n' https://anncur.example/healthz` prints `2` when it is on.
 - Rate limiting and connection limits are the ingress's job; the chart sets none.
 
 ### OpenShift Routes
@@ -187,6 +188,8 @@ route:
 ```
 
 The default `route.annotations` raise the router's timeout to an hour for server-sent events and make it replace, rather than append to, a client's `X-Forwarded-For`, which the sign-in and sign-up limits rely on. Keep both if you override the annotations.
+
+The router speaks HTTP/2 to browsers (see above) only when an administrator has turned it on, with the annotation `ingress.operator.openshift.io/default-enable-http2=true` on the IngressController or the cluster's ingress configuration, and only for routes with a certificate of their own. With the router's default certificate, as in the example, browsers get HTTP/1.1, so set one in `route.tls` if people keep many annotated pages open.
 
 ### Health and observability
 
