@@ -953,6 +953,22 @@ describe('annotations store across sessions', () => {
     expect(store.savedOn(FRAME)).toEqual([]);
   });
 
+  it('lists what arrives for a frame first under the page, once the page has it too', async () => {
+    const FRAME = 'https://example.org/frame';
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search' ? json({ total: 0, items: [] }) : undefined,
+    );
+    const store = useAnnotationsStore();
+    await store.load([PAGE, FRAME]);
+    const shared = annotation(1);
+    const uuid = shared.id.split('/').pop() ?? '';
+    store.applyEvent('created', uuid, shared, FRAME);
+    expect(store.rootsOf(FRAME)).toHaveLength(1);
+    store.applyEvent('created', uuid, shared, PAGE);
+    expect(store.rootsOf(PAGE)).toHaveLength(1);
+    expect(store.rootsOf(FRAME)).toEqual([]);
+  });
+
   it('says so when a document cannot be loaded again', async () => {
     const stream = openEventStream();
     let searches = 0;

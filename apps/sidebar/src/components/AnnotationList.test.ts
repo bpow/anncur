@@ -102,6 +102,10 @@ describe('AnnotationList', () => {
       { uri: PAGE, links: [] },
       { uri: FRAME, links: [] },
     ]);
+    installFakeApi(({ url }) =>
+      url.pathname === '/x/search' ? json({ total: 0, items: [] }) : undefined,
+    );
+    await useAnnotationsStore().load([PAGE, FRAME]);
     const { store, wrapper } = mountList(1, { ...createFakeGuest(), documents });
     const shared = annotation(2);
     store.upsert(shared, FRAME);
