@@ -147,7 +147,7 @@ describe('State', () => {
     { ...identity, endpoint: { ...identity.endpoint, structuredOutput: false } },
     { ...identity, endpoint: { ...identity.endpoint, temperature: 1 } },
     { ...identity, endpoint: { ...identity.endpoint, topP: 0.95 } },
-    { ...identity, endpoint: { ...identity.endpoint, thinking: false } },
+    { ...identity, endpoint: { ...identity.endpoint, reasoningEffort: 'none' as const } },
     { ...identity, chunkChars: 24_000 },
     { ...identity, instructions: 'Only cases in MYBPC3' },
     {

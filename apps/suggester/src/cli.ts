@@ -4,7 +4,7 @@
  * review in AnnCur (ADR 0037, 0038). Commands:
  *
  *   run    --pmcid … | --bioc FILE | --html FILE [--url URL] | --pdf FILE [--url URL]
- *          --profile … --endpoint URL --model NAME --group ID [--max-tokens N] [--timeout MINUTES] [--no-schema] [--chunk-chars N] [--temperature T] [--top-p P] [--no-thinking]
+ *          --profile … --endpoint URL --model NAME --group ID [--max-tokens N] [--timeout MINUTES] [--no-schema] [--chunk-chars N] [--temperature T] [--top-p P] [--reasoning-effort LEVEL]
  *          a model behind an OpenAI-compatible endpoint suggests, and the batch is posted
  *   text   --pmcid … | --bioc FILE | --html FILE [--url URL] | --pdf FILE [--url URL] [--save FILE] [--out FILE]
  *          the article as numbered passages (JSON), for an assistant to read
@@ -36,7 +36,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { Agent, setGlobalDispatcher } from 'undici';
 import { ApiError, createApiClient, unwrap, type ApiClient } from '@anncur/api-client';
-import { outputSchema } from '@anncur/extract';
+import { isReasoningEffort, outputSchema, REASONING_EFFORTS } from '@anncur/extract';
 import {
   linkFieldsOf,
   summarizeIndividuals,
@@ -77,7 +77,7 @@ const { values, positionals } = parseArgs({
     'chunk-chars': { type: 'string' },
     temperature: { type: 'string' },
     'top-p': { type: 'string' },
-    'no-thinking': { type: 'boolean', default: false },
+    'reasoning-effort': { type: 'string' },
     profile: { type: 'string', multiple: true, default: [] },
     pmcid: { type: 'string', multiple: true, default: [] },
     annotations: { type: 'string' },
@@ -383,6 +383,9 @@ const commands: Record<string, () => Promise<number>> = {
     const chunkChars = values['chunk-chars'] ? positiveNumber('chunk-chars') : undefined;
     const temperature = between('temperature', 0, 2);
     const topP = between('top-p', 0, 1);
+    const reasoningEffort = values['reasoning-effort'];
+    if (reasoningEffort !== undefined && !isReasoningEffort(reasoningEffort))
+      throw new Error(`--reasoning-effort must be one of ${REASONING_EFFORTS.join(', ')}`);
     // fetch gives up on a response whose headers take five minutes; a local model answers a long
     // chunk only when it has finished it, which can take longer.
     const timeout = positiveNumber('timeout') * 60_000;
@@ -395,7 +398,7 @@ const commands: Record<string, () => Promise<number>> = {
       ...(values['no-schema'] ? { structuredOutput: false } : {}),
       ...(temperature === undefined ? {} : { temperature }),
       ...(topP === undefined ? {} : { topP }),
-      ...(values['no-thinking'] ? { thinking: false } : {}),
+      ...(reasoningEffort ? { reasoningEffort } : {}),
     };
     const group = values['dry-run'] ? (values.group ?? '') : required('group');
     if (!values.profile.length) throw new Error('name at least one --profile, such as individual');

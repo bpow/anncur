@@ -74,7 +74,9 @@ export function runKey(
     // Only when set, so that runs from before these options keep their checkpoints.
     ...(config.endpoint.temperature ? { temperature: config.endpoint.temperature } : {}),
     ...(config.endpoint.topP === undefined ? {} : { topP: config.endpoint.topP }),
-    ...(config.endpoint.thinking === false ? { thinking: false } : {}),
+    ...(config.endpoint.reasoningEffort
+      ? { reasoningEffort: config.endpoint.reasoningEffort }
+      : {}),
     profiles: [...config.kinds]
       .sort((a, b) => (a.iri < b.iri ? -1 : a.iri > b.iri ? 1 : 0))
       .map((p) => ({

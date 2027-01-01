@@ -83,11 +83,11 @@ describe('complete', () => {
     expect(sampled.top_p).toBe(0.95);
   });
 
-  it('asks for no reasoning only when the endpoint turns thinking off', () => {
+  it('asks for a reasoning effort only when the endpoint sets one', () => {
     expect(request).not.toHaveProperty('reasoning_effort');
-    expect(completionRequest({ ...endpoint, thinking: false }, [], {}).reasoning_effort).toBe(
-      'none',
-    );
+    expect(
+      completionRequest({ ...endpoint, reasoningEffort: 'medium' }, [], {}).reasoning_effort,
+    ).toBe('medium');
   });
 
   it('leaves the schema to the prompt when the endpoint turns structured output off', () => {

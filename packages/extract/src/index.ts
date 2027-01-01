@@ -30,11 +30,14 @@ export {
   complete,
   completionRequest,
   completionsUrl,
+  isReasoningEffort,
   parseAnswer,
+  REASONING_EFFORTS,
   readAnswer,
   type CompletionRequest,
   type Endpoint,
   type RawSuggestion,
+  type ReasoningEffort,
 } from './endpoint.js';
 export {
   AllChunksFailed,

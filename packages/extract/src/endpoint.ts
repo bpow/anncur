@@ -29,8 +29,18 @@ export interface Endpoint {
   temperature?: number;
   /** Nucleus sampling, sent only when set. */
   topP?: number;
-  /** False asks a reasoning model to answer without thinking first, as `reasoning_effort: "none"`. */
-  thinking?: boolean;
+  /**
+   * How long a reasoning model thinks before answering, sent only when set; `none` asks it to
+   * answer straight away. Models offer different levels: LM Studio lists each one's.
+   */
+  reasoningEffort?: ReasoningEffort;
+}
+
+export const REASONING_EFFORTS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh'] as const;
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
+export function isReasoningEffort(value: string): value is ReasoningEffort {
+  return (REASONING_EFFORTS as readonly string[]).includes(value);
 }
 
 const REASONING_TOKENS = 8192;
@@ -51,7 +61,7 @@ export interface CompletionRequest {
   messages: ChatMessage[];
   temperature: number;
   top_p?: number;
-  reasoning_effort?: 'none';
+  reasoning_effort?: ReasoningEffort;
   max_tokens: number;
   stream: false;
   response_format?: {
@@ -110,7 +120,7 @@ export function completionRequest(
     messages,
     temperature: endpoint.temperature ?? 0,
     ...(endpoint.topP === undefined ? {} : { top_p: endpoint.topP }),
-    ...(endpoint.thinking === false ? { reasoning_effort: 'none' as const } : {}),
+    ...(endpoint.reasoningEffort ? { reasoning_effort: endpoint.reasoningEffort } : {}),
     max_tokens: endpoint.maxTokens ?? answerCap(chunkChars),
     stream: false,
     ...(endpoint.structuredOutput === false
